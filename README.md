@@ -1,5 +1,3 @@
-# Mruczek.github.io
-
 # 🎮 TURNIEJ O GRACH — Interaktywny Panel Hosta + Tryb Sieciowy
 
 Gotowa aplikacja HTML/CSS/JS z pełnym panelem Hosta, kamerkami, obwódkami mówienia (Voice Activity Glow), buzzerem i sugestiami Kapitanów!
