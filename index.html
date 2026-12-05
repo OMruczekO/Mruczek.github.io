@@ -82,20 +82,27 @@
           </div>
 
           <div class="gate-media-controls">
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-sm btn-secondary" type="button" id="btn-gate-cam">📷 Włącz Kamerkę</button>
-              <button class="btn btn-sm btn-secondary" type="button" id="btn-gate-mic">🎙️ Włącz Mikrofon (Obwódka)</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-xs btn-secondary" type="button" id="btn-gate-cam">📷 Kamera</button>
+              <button class="btn btn-xs btn-secondary" type="button" id="btn-gate-mic">🎙️ Mikrofon</button>
+              <button class="btn btn-xs btn-primary" type="button" id="btn-gate-av">🎥+🎙️ Razem</button>
             </div>
 
             <div class="mic-meter-wrap">
-              <span class="muted" style="font-size:0.75rem">Poziom mikrofonu (obwódka):</span>
+              <span class="muted" style="font-size:0.74rem">Poziom mikrofonu (obwódka):</span>
               <div class="mic-meter-track"><div class="mic-meter-fill" id="gate-mic-meter"></div></div>
             </div>
 
             <div class="gate-volume-row">
-              <label class="muted" for="gate-volume-slider" style="font-size:0.8rem">🔊 Głośność efektów gry:</label>
+              <label class="muted" for="gate-mic-gain" style="font-size:0.78rem">🎙️ Głośność mikrofonu:</label>
+              <input type="range" id="gate-mic-gain" min="0" max="200" value="100" />
+              <span id="gate-mic-gain-label" style="font-family:var(--font-mono);font-size:0.78rem;min-width:42px">100%</span>
+            </div>
+
+            <div class="gate-volume-row">
+              <label class="muted" for="gate-volume-slider" style="font-size:0.78rem">🔊 Efekty gry:</label>
               <input type="range" id="gate-volume-slider" min="0" max="100" value="35" />
-              <span id="gate-volume-label" style="font-family:var(--font-mono);font-size:0.82rem;min-width:38px">35%</span>
+              <span id="gate-volume-label" style="font-family:var(--font-mono);font-size:0.78rem;min-width:42px">35%</span>
             </div>
           </div>
         </div>
@@ -211,8 +218,18 @@
 
           <div class="lobby-center-card glass-panel">
             <div class="section-pill">REGULAMIN</div>
-            <h2 class="lobby-title">Zasady Turnieju</h2>
+            <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px">
+              <h2 class="lobby-title" style="margin-bottom:0">Zasady Turnieju</h2>
+              <button class="btn btn-xs btn-secondary host-only" id="btn-edit-rules-inline" title="Edytuj regulamin turnieju">✏️ Edytuj</button>
+            </div>
             <ol class="rules-list" id="lobby-rules-list"></ol>
+            <div class="inline-rules-editor hidden host-only" id="inline-rules-editor">
+              <textarea class="textarea" id="inline-rules-textarea" rows="5" placeholder="Jedna zasada w każdej linii..."></textarea>
+              <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+                <button class="btn btn-sm btn-success" id="btn-save-rules-inline">💾 Zapisz regulamin</button>
+                <button class="btn btn-sm btn-ghost" id="btn-cancel-rules-inline">Anuluj</button>
+              </div>
+            </div>
 
             <div class="quick-launch host-only">
               <div class="quick-launch-grid">
@@ -278,18 +295,10 @@
           </div>
         </div>
 
-        <!-- PANEL ZGŁASZANIA SIĘ (3D ARCADE BUZZER — KTO PIERWSZY!) -->
+        <!-- PANEL STATUSU BUZZERA (OKRĄGŁE GUZIKI ZGŁASZAM SIĘ SĄ POD KOŁAMI OBU DRUŻYN!) -->
         <div class="buzzer-arena glass-panel" id="buzzer-arena">
           <div class="buzzer-status-col" id="buzzer-status-display"></div>
           <div class="buzzer-controls-col">
-            <div class="arcade-buzzer-housing player-only">
-              <button class="arcade-buzzer-btn" id="btn-clues-buzz" title="Naciśnij lub kliknij SPACJĘ aby się zgłosić!">
-                <span class="buzzer-dome-shine"></span>
-                <span class="buzzer-dome-icon">🔔</span>
-                <span class="buzzer-dome-text">ZGŁASZAM SIĘ!</span>
-                <span class="buzzer-dome-key">SPACJA</span>
-              </button>
-            </div>
             <div class="host-only" style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="btn btn-sm btn-warning" id="btn-buzzer-reset">🔄 Reset Buzzera</button>
               <button class="btn btn-sm btn-secondary" id="btn-buzzer-lock">🔒 Zablokuj</button>
@@ -452,20 +461,23 @@
     <aside class="players-dock dock-right" id="players-dock-1"></aside>
   </div>
 
-  <!-- DOLNY PASEK DLA POŁĄCZONEGO GRACZA (3D MINI BUZZER + LOGO DRUŻYNY DLA KAPITANA) -->
+  <!-- DOLNY PASEK DLA POŁĄCZONEGO GRACZA (KAMERA, MIKROFON, GŁOŚNOŚĆ MIC, LOGO KAPITANA, STATUS) -->
   <div class="player-floating-dock player-only" id="player-floating-dock">
     <div class="pfd-ident" id="pfd-ident">🎮 Gracz</div>
     <div class="pfd-actions">
+      <button class="btn btn-xs btn-secondary" id="btn-player-cam" title="Włącz/wyłącz kamerkę">📷</button>
+      <button class="btn btn-xs btn-secondary" id="btn-player-mic" title="Włącz/wyłącz mikrofon">🎙️</button>
+      <button class="btn btn-xs btn-primary" id="btn-player-av" title="Włącz/wyłącz kamerkę i mikrofon jednocześnie">🎥+🎙️</button>
+      <div class="pfd-mic-vol" title="Głośność mikrofonu">
+        <span>🎙️</span>
+        <input type="range" id="player-mic-gain" min="0" max="200" value="100" />
+        <span id="player-mic-gain-label">100%</span>
+      </div>
       <label class="btn btn-xs btn-warning captain-only" title="Ustaw / zmień obraz (logo) swojej drużyny">
         🖼️ Obraz Drużyny
         <input type="file" accept="image/*" hidden id="captain-team-logo-input" />
       </label>
       <span class="pfd-buzz-status hidden" id="pfd-buzz-status"></span>
-      <button class="arcade-buzzer-mini" id="btn-player-quick-buzz">
-        <span>🔔</span>
-        <span>ZGŁASZAM SIĘ!</span>
-        <kbd>SPACJA</kbd>
-      </button>
       <button class="btn btn-xs btn-ghost" id="btn-player-leave" title="Wyjdź do ekranu startowego">🚪 Wyjdź</button>
     </div>
   </div>
@@ -540,17 +552,17 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: NARZĘDZIA LOSOWOŚCI (🛠️ TOOLS) ==================== -->
+  <!-- ==================== MODAL: NARZĘDZIA LOSOWOŚCI (🛠️ TOOLS — WIDOCZNE NA ŻYWO DLA WSZYSTKICH!) ==================== -->
   <div class="modal-backdrop hidden" id="tools-modal">
     <div class="modal-card modal-lg glass-panel">
       <div class="modal-header">
         <div>
-          <h2>🛠️ Narzędzia Losowości (Tools)</h2>
-          <small class="muted">Szybkie losowanie nad każdą grą!</small>
+          <h2>🛠️ Narzędzia Losowości (NA ŻYWO)</h2>
+          <small class="muted">Wszyscy gracze widzą dokładnie ten sam wynik losowania w czasie rzeczywistym!</small>
         </div>
-        <button class="modal-close" data-close="tools-modal">✕</button>
+        <button class="modal-close host-only" id="btn-close-tools">✕</button>
       </div>
-      <div class="editor-tabs" id="tools-tabs">
+      <div class="editor-tabs host-only" id="tools-tabs">
         <button class="ed-tab active" data-tool-tab="coin">💰 Moneta</button>
         <button class="ed-tab" data-tool-tab="dice">🎲 Kości</button>
         <button class="ed-tab" data-tool-tab="number">🔢 Liczba</button>

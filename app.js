@@ -250,6 +250,19 @@
       docksVisible: true,
       focusMode: false,
       spotlight: null,
+      toolsState: {
+        open: false,
+        tab: "coin",
+        coinText: "RZUĆ!",
+        diceText: "🎲",
+        numText: "?",
+        wheelText: "Kliknij „Losuj”",
+        cardRank: "🃏",
+        cardSuit: "",
+        cardRed: false,
+        cardLabel: "Wylosuj kartę z talii 52 kart",
+        timerLeft: 30
+      },
       bingoOwners: {},
       bingoAwardedLines: [],
       bingoActiveKey: null,
@@ -450,8 +463,15 @@
       }
       const pCam = $("#btn-player-cam");
       const pMic = $("#btn-player-mic");
+      const pAv = $("#btn-player-av");
       if (pCam) pCam.classList.toggle("btn-success", window.TurniejNet.isCamEnabled());
       if (pMic) pMic.classList.toggle("btn-success", window.TurniejNet.isMicEnabled());
+      if (pAv) pAv.classList.toggle("btn-success", window.TurniejNet.isCamEnabled() && window.TurniejNet.isMicEnabled());
+      const pGain = $("#player-mic-gain");
+      const pGainLbl = $("#player-mic-gain-label");
+      const pct = window.TurniejNet.getMicVolumePct();
+      if (pGain && document.activeElement !== pGain) pGain.value = pct;
+      if (pGainLbl) pGainLbl.textContent = `${pct}%`;
     }
   }
 
@@ -504,7 +524,8 @@
           <span class="host-studio-name">${esc(host.name || "Gospodarz")}</span>
           <div class="host-media-btns host-only">
             <button class="mini-media-btn ${camOn ? "active" : ""}" id="btn-host-cam" title="Kamerka Gospodarza">📷</button>
-            <button class="mini-media-btn ${micOn ? "active" : ""}" id="btn-host-mic" title="Mikrofon (obwódka mówienia)">🎙️</button>
+            <button class="mini-media-btn ${micOn ? "active" : ""}" id="btn-host-mic" title="Mikrofon Gospodarza">🎙️</button>
+            <button class="mini-media-btn ${camOn && micOn ? "active" : ""}" id="btn-host-av" title="Włącz/wyłącz kamerkę i mikrofon razem">🎥</button>
             <button class="mini-media-btn" id="btn-spotlight-host" title="Powiększ Gospodarza na cały ekran">⛶</button>
           </div>
         </div>
@@ -515,10 +536,33 @@
     window.TurniejNet?.attachStreamsToDOM();
   }
 
+  // -------------------- PODŚWIETLENIA ODRÓŻNIAJĄCE DRUŻYNY (WIDOCZNE DLA WSZYSTKICH!) --------------------
+  function getSuggestionMeta(kind, targetId) {
+    const sugMap = window.TurniejNet?.getSuggestions() || {};
+    const matches = Object.values(sugMap).filter((s) => s.kind === kind && String(s.targetId) === String(targetId));
+    const hasT0 = matches.some((m) => m.teamIdx === 0);
+    const hasT1 = matches.some((m) => m.teamIdx === 1);
+    let cls = "";
+    if (hasT0 && hasT1) cls = "has-sug-both";
+    else if (hasT0) cls = "has-sug-t0";
+    else if (hasT1) cls = "has-sug-t1";
+
+    const t0 = state.config.teams[0];
+    const t1 = state.config.teams[1];
+    let badges = "";
+    if (hasT0) badges += `<span class="sug-badge-left" title="Sugestia ${esc(t0.name)}">${esc(t0.icon || "1")}</span>`;
+    if (hasT1) badges += `<span class="sug-badge-right" title="Sugestia ${esc(t1.name)}">${esc(t1.icon || "2")}</span>`;
+    return { matches, hasT0, hasT1, cls, badges };
+  }
+
   async function renderPlayersDocks() {
     const showDocks = state.runtime.docksVisible && state.runtime.view !== "lobby";
     $("#arena-shell").classList.toggle("no-docks", !showDocks);
     if (!showDocks) return;
+
+    const bState = window.TurniejNet?.getBuzzerState() || { locked: false, entries: [] };
+    const isHost = window.TurniejNet?.isHost();
+    const mySlot = window.TurniejNet?.getMySlot();
 
     for (let idx = 0; idx < 2; idx++) {
       const team = state.config.teams[idx];
@@ -527,11 +571,14 @@
 
       const playersHtml = (
         await Promise.all(
-          team.players.map(async (p, pIdx) => `
-            <div class="dock-player-card" data-voice-slot="p-${idx}-${pIdx}" style="--tc:${esc(team.color)}">
+          team.players.map(async (p, pIdx) => {
+            const slotKey = `p-${idx}-${pIdx}`;
+            const mod = window.TurniejNet?.getSlotModeration(slotKey) || { muted: false, camDisabled: false };
+            return `
+            <div class="dock-player-card" data-voice-slot="${slotKey}" style="--tc:${esc(team.color)}">
               <button class="mini-media-btn dock-player-zoom host-only" data-spotlight-player="${idx}:${pIdx}" title="Powiększ gracza na cały ekran">⛶</button>
               ${await renderCamAvatar({
-                slotKey: `p-${idx}-${pIdx}`,
+                slotKey,
                 name: p.name,
                 avatarUrl: p.avatar,
                 color: team.color,
@@ -539,24 +586,63 @@
               })}
               <div class="dock-player-name">${esc(p.name)}</div>
               ${p.role ? `<div class="dock-player-role">${esc(p.role)}</div>` : ""}
-            </div>
-          `)
+              ${
+                mod.muted || mod.camDisabled
+                  ? `<div class="mod-status-badges">
+                      ${mod.muted ? `<span class="mod-badge">🔇 Wyciszony</span>` : ""}
+                      ${mod.camDisabled ? `<span class="mod-badge">📷🚫 Wył.</span>` : ""}
+                    </div>`
+                  : ""
+              }
+              <div class="host-mod-row host-only">
+                <button class="mod-btn ${mod.muted ? "active" : ""}" data-mod-mute="${slotKey}" title="${mod.muted ? "Odcisz gracza" : "Wycisz gracza"}">${mod.muted ? "🔇" : "🎙️"}</button>
+                <button class="mod-btn ${mod.camDisabled ? "active" : ""}" data-mod-cam="${slotKey}" title="${mod.camDisabled ? "Odblokuj kamerę gracza" : "Wyłącz kamerę gracza"}">${mod.camDisabled ? "🚫📷" : "📷"}</button>
+              </div>
+            </div>`;
+          })
         )
       ).join("");
 
       const lifelinesHtml = team.lifelines
         .map((l, lIdx) => {
-          const sug = hasSuggestion("lifeline", l.id);
+          const sug = getSuggestionMeta("lifeline", l.id);
           return `
-          <button class="lifeline-pill ${l.used ? "used" : ""} ${sug ? "has-suggestion" : ""}"
+          <button class="lifeline-pill ${l.used ? "used" : ""} ${sug.cls}"
             data-toggle-lifeline="${idx}:${lIdx}"
             title="${esc(l.desc || l.name)}">
             <span>${esc(l.icon || "⭐")}</span>
             <span>${esc(l.name)}</span>
-            ${sug ? `<span class="lifeline-suggest-tag">👑 UŻYJ!</span>` : ""}
+            ${sug.matches.length ? `<span class="lifeline-suggest-tag" style="background:${esc(team.color)};color:${idx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>` : ""}
           </button>`;
         })
         .join("");
+
+      // Okrągły 3D Buzzer pod kołami ratunkowymi dla każdej drużyny!
+      const teamBuzzIdx = bState.entries.findIndex((e) => e.teamIdx === idx);
+      const teamEntry = teamBuzzIdx >= 0 ? bState.entries[teamBuzzIdx] : null;
+      const isTeamFirst = teamBuzzIdx === 0;
+      const isTeamLater = teamBuzzIdx > 0;
+      const canClick = isHost ? !bState.locked && !teamEntry : mySlot?.teamIdx === idx && !bState.locked && !bState.entries.some((e) => e.slotKey === mySlot.slotKey);
+
+      let rbIcon = "🔔";
+      let rbText = "ZGŁASZAM SIĘ!";
+      let rbSub = !isHost && mySlot?.teamIdx === idx ? "SPACJA" : team.name;
+      let rbCls = "";
+      if (isTeamFirst) {
+        rbIcon = "🥇";
+        rbText = "PIERWSI!";
+        rbSub = teamEntry.playerName;
+        rbCls = "is-team-first";
+      } else if (isTeamLater) {
+        rbIcon = teamBuzzIdx === 1 ? "🥈" : `#${teamBuzzIdx + 1}`;
+        rbText = `+${(teamEntry.deltaMs / 1000).toFixed(2)}s`;
+        rbSub = teamEntry.playerName;
+        rbCls = "is-team-second";
+      } else if (bState.locked) {
+        rbIcon = "🔒";
+        rbText = "BLOKADA";
+        rbSub = "";
+      }
 
       dock.innerHTML = `
         <div class="dock-head">
@@ -567,6 +653,15 @@
         <div class="dock-lifelines">
           <div class="dock-lifelines-label">Koła Ratunkowe</div>
           ${lifelinesHtml}
+        </div>
+        <div class="dock-buzzer-zone">
+          <div class="round-buzzer-bezel">
+            <button class="round-buzzer-btn ${rbCls}" data-dock-buzzer="${idx}" ${canClick ? "" : "disabled"} title="Zgłoś się do odpowiedzi (${esc(team.name)})">
+              <span class="rb-ico">${esc(rbIcon)}</span>
+              <span class="rb-txt">${esc(rbText)}</span>
+              ${rbSub ? `<span class="rb-sub">${esc(rbSub)}</span>` : ""}
+            </button>
+          </div>
         </div>
       `;
     }
@@ -605,12 +700,12 @@
 
       const lifelinesHtml = team.lifelines
         .map((l, lIdx) => {
-          const sug = hasSuggestion("lifeline", l.id);
+          const sug = getSuggestionMeta("lifeline", l.id);
           return `
-          <div class="lifeline-card ${l.used ? "used" : ""} ${sug ? "has-suggestion" : ""}" data-toggle-lifeline="${idx}:${lIdx}">
+          <div class="lifeline-card ${l.used ? "used" : ""} ${sug.cls}" data-toggle-lifeline="${idx}:${lIdx}">
             <div class="lifeline-ico-box">${esc(l.icon || "⭐")}</div>
             <div style="flex:1">
-              <strong>${esc(l.name)} ${sug ? '<span class="lifeline-suggest-tag" style="margin-left:6px">👑 UŻYJ!</span>' : ""}</strong>
+              <strong>${esc(l.name)} ${sug.matches.length ? `<span class="lifeline-suggest-tag" style="margin-left:6px;background:${esc(team.color)};color:${idx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>` : ""}</strong>
               <p class="muted" style="font-size:0.78rem;margin-top:2px">${esc(l.desc || "")}</p>
             </div>
           </div>`;
@@ -629,16 +724,6 @@
       `;
     }
     window.TurniejNet?.attachStreamsToDOM();
-  }
-
-  // -------------------- PODŚWIETLENIA KAPITANA (BEZ ZBĘDNEGO GÓRNEGO PASKA) --------------------
-  function renderSuggestionsBanner() {
-    // Celowo usunięty pasek sugestii — podświetlenia działają bezpośrednio na kafelkach i kołach ratunkowych!
-  }
-
-  function hasSuggestion(kind, targetId) {
-    const sugMap = window.TurniejNet?.getSuggestions() || {};
-    return Object.values(sugMap).find((s) => s.kind === kind && String(s.targetId) === String(targetId)) || null;
   }
 
   // -------------------- BUZZER UI (GLOBALNY + 4 MATERIAŁY + STATUS GRACZA) --------------------
@@ -733,6 +818,7 @@
     if (isNewFirst) {
       showBuzzerSplash(first);
     }
+    renderPlayersDocks();
   }
 
   // -------------------- GRA 1 & 2: BINGO --------------------
@@ -811,14 +897,14 @@
         const ownerClass = owner ? `owner-${owner}` : "";
         const freeClass = cell.isFree ? "is-free" : "";
         const winClass = winningCellSet.has(key) ? "in-bingo-line" : "";
-        const sug = hasSuggestion("bingo", key);
+        const sug = getSuggestionMeta("bingo", key);
         const ownerBadge =
           owner === "team1" ? esc(t0.icon || "⚡") : owner === "team2" ? esc(t1.icon || "🔥") : owner === "missed" ? "—" : "";
         const hasMedia = cell.mediaType && cell.mediaType !== "none" && cell.mediaUrl;
 
         html += `
-          <button class="bingo-cell ${ownerClass} ${freeClass} ${winClass} ${sug ? "has-suggestion" : ""}" data-bingo-cell="${key}">
-            ${sug ? `<span class="suggest-corner-tag">👑</span>` : ""}
+          <button class="bingo-cell ${ownerClass} ${freeClass} ${winClass} ${sug.cls}" data-bingo-cell="${key}">
+            ${sug.badges}
             ${hasMedia ? '<span class="bingo-media-dot">📎</span>' : ""}
             <span>${cell.isFree ? "FREE" : pts}</span>
             ${ownerBadge ? `<span class="bingo-owner-tag">${ownerBadge}</span>` : ""}
@@ -993,12 +1079,12 @@
         }
 
         const canZoom = isOpen;
-        const sug = hasSuggestion("clues", String(idx));
+        const sug = getSuggestionMeta("clues", String(idx));
         const isCap = window.TurniejNet?.isCaptain();
 
         return `
-          <div class="clue-card ${isOpen ? "revealed" : "is-blurred"} ${sug ? "has-suggestion" : ""}">
-            ${sug ? `<span class="suggest-corner-tag">👑</span>` : ""}
+          <div class="clue-card ${isOpen ? "revealed" : "is-blurred"} ${sug.cls}">
+            ${sug.badges}
             <div class="clue-card-top">
               <strong>${typeIco} ${esc(label)}</strong>
               <div style="display:flex;gap:6px">
@@ -1156,15 +1242,15 @@
       $("#auction-categories-grid").innerHTML = state.config.auction.categories
         .map((cat) => {
           const done = state.runtime.auctionDone[cat.id];
-          const sug = hasSuggestion("auction-cat", cat.id);
+          const sug = getSuggestionMeta("auction-cat", cat.id);
           let badge = "";
           if (done) {
             const wTeam = state.config.teams[done.winnerIdx];
             badge = `<span class="auction-done-badge">${esc(wTeam?.icon || "")} ${done.correct ? "+" : "-"}${done.bid}</span>`;
           }
           return `
-            <button class="auction-cat-card ${done ? "done" : ""} ${sug ? "has-suggestion" : ""}" style="position:relative" data-auction-pick-cat="${esc(cat.id)}" ${done ? "disabled" : ""}>
-              ${sug ? `<span class="suggest-corner-tag">👑</span>` : ""}
+            <button class="auction-cat-card ${done ? "done" : ""} ${sug.cls}" style="position:relative" data-auction-pick-cat="${esc(cat.id)}" ${done ? "disabled" : ""}>
+              ${sug.badges}
               <span class="auction-cat-ico">${esc(cat.icon || "🎯")}</span>
               <span class="auction-cat-name">${esc(cat.name)}</span>
               ${badge}
@@ -1292,12 +1378,12 @@
         const isRev = Boolean(state.runtime.numbersRevealed[tileId]);
         const isTradeSel = phase === "trade" && numbersTradeFirstId === tileId;
         const isFlash = flashSwapIds.includes(tileId);
-        const sug = hasSuggestion("numbers", tileId);
+        const sug = getSuggestionMeta("numbers", tileId);
 
         return `
           <div class="num-tile ${isRev ? "revealed" : ""} ${hasOwner ? `claimed-team${ownerIdx}` : ""} ${isTradeSel ? "trade-selected" : ""} ${isFlash ? "swap-flash" : ""}" data-num-tile="${tileId}">
-            <div class="num-face num-front ${sug ? "has-suggestion" : ""}">
-              ${sug ? `<span class="suggest-corner-tag">👑</span>` : ""}
+            <div class="num-face num-front ${sug.cls}">
+              ${sug.badges}
               <div class="num-front-number">${visualIdx + 1}</div>
               ${
                 ownerTeam
@@ -1521,11 +1607,17 @@
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-              <button class="btn btn-sm ${net.isCamEnabled() ? "btn-success" : "btn-secondary"}" id="btn-net-cam">📷 ${net.isCamEnabled() ? "Kamera WŁ." : "Włącz Kamerkę"}</button>
-              <button class="btn btn-sm ${net.isMicEnabled() ? "btn-success" : "btn-secondary"}" id="btn-net-mic">🎙️ ${net.isMicEnabled() ? "Mikrofon WŁ." : "Włącz Mikrofon (Obwódka)"}</button>
-              <button class="btn btn-sm ${net.isRemoteAudioOn() ? "btn-warning" : "btn-ghost"}" id="btn-net-remote-audio" title="Domyślnie wyciszone, aby nie było echa z Discordem">🔊 Dźwięk z kamer graczy: ${net.isRemoteAudioOn() ? "WŁ." : "WYŁ. (pod Discord)"}</button>
+              <button class="btn btn-sm ${net.isCamEnabled() ? "btn-success" : "btn-secondary"}" id="btn-net-cam">📷 ${net.isCamEnabled() ? "Kamera WŁ." : "Kamera"}</button>
+              <button class="btn btn-sm ${net.isMicEnabled() ? "btn-success" : "btn-secondary"}" id="btn-net-mic">🎙️ ${net.isMicEnabled() ? "Mikrofon WŁ." : "Mikrofon"}</button>
+              <button class="btn btn-sm btn-primary" id="btn-net-av">🎥+🎙️ Razem</button>
+              <button class="btn btn-sm ${net.isRemoteAudioOn() ? "btn-success" : "btn-ghost"}" id="btn-net-remote-audio" title="Odtwarzaj głos graczy przez stronę">🔊 Głos graczy: ${net.isRemoteAudioOn() ? "WŁ." : "WYŁ."}</button>
               <button class="btn btn-sm btn-danger" id="btn-stop-room">⏹ Zamknij pokój</button>
-              <button class="btn btn-sm btn-ghost" id="btn-host-logout" title="Wyloguj Gospodarza i zablokuj ekran hasłem">🔒 Wyloguj Hosta</button>
+              <button class="btn btn-sm btn-ghost" id="btn-host-logout" title="Wyloguj Gospodarza">🔒 Wyloguj Hosta</button>
+            </div>
+            <div class="gate-volume-row" style="margin-top:10px">
+              <label class="muted" for="host-mic-gain" style="font-size:0.8rem">🎙️ Głośność mikrofonu Gospodarza:</label>
+              <input type="range" id="host-mic-gain" min="0" max="200" value="${net.getMicVolumePct()}" />
+              <span id="host-mic-gain-label" style="font-family:var(--font-mono);font-size:0.8rem;min-width:42px">${net.getMicVolumePct()}%</span>
             </div>
 
             <div style="margin-top:16px">
@@ -1610,28 +1702,110 @@
     }
   }
 
-  // -------------------- TOOLS (NARZĘDZIA LOSOWOŚCI) --------------------
+  // -------------------- TOOLS (NARZĘDZIA LOSOWOŚCI — ZSYNCHRONIZOWANE NA ŻYWO DLA GRACZY!) --------------------
+  function getToolsState() {
+    if (!state.runtime.toolsState) {
+      state.runtime.toolsState = {
+        open: false,
+        tab: "coin",
+        coinText: "RZUĆ!",
+        diceText: "🎲",
+        numText: "?",
+        wheelText: "Kliknij „Losuj”",
+        cardRank: "🃏",
+        cardSuit: "",
+        cardRed: false,
+        cardLabel: "Wylosuj kartę z talii 52 kart",
+        timerLeft: 30
+      };
+    }
+    return state.runtime.toolsState;
+  }
+
   function openToolsModal(tab = activeToolTab) {
-    activeToolTab = tab;
+    const ts = getToolsState();
+    activeToolTab = tab || ts.tab || "coin";
+    ts.open = true;
+    ts.tab = activeToolTab;
     $("#tools-modal").classList.remove("hidden");
     renderToolsModal();
+    if (window.TurniejNet?.isHost()) saveState();
+  }
+
+  function closeToolsModal() {
+    const ts = getToolsState();
+    ts.open = false;
+    $("#tools-modal").classList.add("hidden");
+    if (window.TurniejNet?.isHost()) saveState();
+  }
+
+  function syncToolsFromState() {
+    const ts = getToolsState();
+    activeToolTab = ts.tab || "coin";
+    $("#tools-modal").classList.toggle("hidden", !ts.open);
+    if (ts.open) renderToolsModal();
   }
 
   function renderToolsModal() {
-    $$("[data-tool-tab]").forEach((b) => b.classList.toggle("active", b.dataset.toolTab === activeToolTab));
+    const ts = getToolsState();
+    const isHost = window.TurniejNet?.isHost();
+    $$("[data-tool-tab]").forEach((b) => b.classList.toggle("active", b.dataset.toolTab === ts.tab));
     const body = $("#tools-body");
-    if (activeToolTab === "coin") {
-      body.innerHTML = `<div class="tool-stage"><div class="coin-visual" id="tool-coin-visual"><span style="font-size:2.4rem">💰</span><span id="tool-coin-text">RZUĆ!</span></div><button class="btn btn-lg btn-gold" id="btn-tool-flip-coin">💰 Rzuć Monetą (Orzeł / Reszka)</button></div>`;
-    } else if (activeToolTab === "dice") {
-      body.innerHTML = `<div class="tool-stage"><div class="dice-result-box" id="tool-dice-result">🎲</div><div class="tool-btn-row">${[4, 6, 8, 10, 12, 20, 100].map((s) => `<button class="btn btn-primary" data-roll-die="${s}">K${s}</button>`).join("")}</div></div>`;
-    } else if (activeToolTab === "number") {
-      body.innerHTML = `<div class="tool-stage"><div class="dice-result-box" style="width:200px" id="tool-rand-num">?</div><div style="display:flex;gap:10px;align-items:center"><label class="muted">Od:</label><input class="input" type="number" id="tool-num-min" value="1" style="width:90px" /><label class="muted">Do:</label><input class="input" type="number" id="tool-num-max" value="100" style="width:90px" /></div><button class="btn btn-lg btn-accent" id="btn-tool-roll-num">🔢 Losuj Liczbę</button></div>`;
-    } else if (activeToolTab === "wheel") {
-      body.innerHTML = `<div class="tool-stage"><div class="wheel-result-banner" id="tool-wheel-result">Kliknij „Losuj”</div><div class="tool-btn-row"><button class="btn btn-xs btn-secondary" id="btn-wheel-preset-teams">👥 Drużyny</button><button class="btn btn-xs btn-secondary" id="btn-wheel-preset-players">🎮 Gracze</button><button class="btn btn-xs btn-secondary" id="btn-wheel-preset-kpn">✊ KPN</button></div><textarea class="textarea" id="tool-wheel-textarea" style="max-width:560px;min-height:110px">${esc(toolWheelItems.join("\n"))}</textarea><button class="btn btn-lg btn-gold" id="btn-tool-spin-wheel">🎡 Losuj z Listy!</button></div>`;
-    } else if (activeToolTab === "card") {
-      body.innerHTML = `<div class="tool-stage"><div class="playing-card-visual" id="tool-card-visual"><span>🃏</span></div><div id="tool-card-label" style="font-weight:800;font-size:1.1rem">Wylosuj kartę z talii 52 kart</div><button class="btn btn-lg btn-primary" id="btn-tool-draw-card">🃏 Losuj Kartę</button></div>`;
-    } else if (activeToolTab === "timer") {
-      body.innerHTML = `<div class="tool-stage"><div class="dice-result-box" style="width:220px" id="tool-timer-display">${toolTimerLeft}s</div><div class="tool-btn-row">${[10, 15, 30, 45, 60].map((s) => `<button class="btn btn-sm btn-secondary" data-set-tool-timer="${s}">${s}s</button>`).join("")}</div><div class="tool-btn-row"><button class="btn btn-success" id="btn-tool-timer-start">▶ Start</button><button class="btn btn-danger" id="btn-tool-timer-stop">⏹ Stop</button></div></div>`;
+
+    if (ts.tab === "coin") {
+      body.innerHTML = `
+        <div class="tool-stage">
+          <div class="coin-visual" id="tool-coin-visual">
+            <span style="font-size:2.4rem">💰</span>
+            <span id="tool-coin-text">${esc(ts.coinText)}</span>
+          </div>
+          ${isHost ? `<button class="btn btn-lg btn-gold" id="btn-tool-flip-coin">💰 Rzuć Monetą (Orzeł / Reszka)</button>` : `<span class="muted">Gospodarz rzuca monetą na żywo...</span>`}
+        </div>`;
+    } else if (ts.tab === "dice") {
+      body.innerHTML = `
+        <div class="tool-stage">
+          <div class="dice-result-box" id="tool-dice-result">${esc(ts.diceText)}</div>
+          ${isHost ? `<div class="tool-btn-row">${[4, 6, 8, 10, 12, 20, 100].map((s) => `<button class="btn btn-primary" data-roll-die="${s}">K${s}</button>`).join("")}</div>` : `<span class="muted">Rzut kością na żywo</span>`}
+        </div>`;
+    } else if (ts.tab === "number") {
+      body.innerHTML = `
+        <div class="tool-stage">
+          <div class="dice-result-box" style="width:200px" id="tool-rand-num">${esc(ts.numText)}</div>
+          ${
+            isHost
+              ? `<div style="display:flex;gap:10px;align-items:center"><label class="muted">Od:</label><input class="input" type="number" id="tool-num-min" value="1" style="width:90px" /><label class="muted">Do:</label><input class="input" type="number" id="tool-num-max" value="100" style="width:90px" /></div><button class="btn btn-lg btn-accent" id="btn-tool-roll-num">🔢 Losuj Liczbę</button>`
+              : `<span class="muted">Losowanie liczby na żywo</span>`
+          }
+        </div>`;
+    } else if (ts.tab === "wheel") {
+      body.innerHTML = `
+        <div class="tool-stage">
+          <div class="wheel-result-banner" id="tool-wheel-result">${esc(ts.wheelText)}</div>
+          ${
+            isHost
+              ? `<div class="tool-btn-row"><button class="btn btn-xs btn-secondary" id="btn-wheel-preset-teams">👥 Drużyny</button><button class="btn btn-xs btn-secondary" id="btn-wheel-preset-players">🎮 Gracze</button><button class="btn btn-xs btn-secondary" id="btn-wheel-preset-kpn">✊ KPN</button></div><textarea class="textarea" id="tool-wheel-textarea" style="max-width:560px;min-height:110px">${esc(toolWheelItems.join("\n"))}</textarea><button class="btn btn-lg btn-gold" id="btn-tool-spin-wheel">🎡 Losuj z Listy!</button>`
+              : `<span class="muted">Losowanie z listy na żywo</span>`
+          }
+        </div>`;
+    } else if (ts.tab === "card") {
+      body.innerHTML = `
+        <div class="tool-stage">
+          <div class="playing-card-visual ${ts.cardRed ? "is-red" : ""}" id="tool-card-visual">
+            <span>${esc(ts.cardRank)}</span>${ts.cardSuit ? `<span>${esc(ts.cardSuit)}</span>` : ""}
+          </div>
+          <div id="tool-card-label" style="font-weight:800;font-size:1.1rem">${esc(ts.cardLabel)}</div>
+          ${isHost ? `<button class="btn btn-lg btn-primary" id="btn-tool-draw-card">🃏 Losuj Kartę</button>` : `<span class="muted">Losowanie karty na żywo</span>`}
+        </div>`;
+    } else if (ts.tab === "timer") {
+      body.innerHTML = `
+        <div class="tool-stage">
+          <div class="dice-result-box" style="width:220px" id="tool-timer-display">${ts.timerLeft}s</div>
+          ${
+            isHost
+              ? `<div class="tool-btn-row">${[10, 15, 30, 45, 60].map((s) => `<button class="btn btn-sm btn-secondary" data-set-tool-timer="${s}">${s}s</button>`).join("")}</div><div class="tool-btn-row"><button class="btn btn-success" id="btn-tool-timer-start">▶ Start</button><button class="btn btn-danger" id="btn-tool-timer-stop">⏹ Stop</button></div>`
+              : `<span class="muted">Odliczanie stopera na żywo</span>`
+          }
+        </div>`;
     }
   }
 
@@ -2063,6 +2237,7 @@
         if (!$("#network-modal").classList.contains("hidden")) renderNetworkModal();
       },
       onBuzzerUpdate: (_bState, isNewFirst) => renderBuzzerBar(Boolean(isNewFirst)),
+      onModerationUpdate: () => renderPlayersDocks(),
       onSuggestionUpdate: () => {
         renderPlayersDocks();
         renderLobby();
@@ -2080,6 +2255,7 @@
         renderScoreboardBar();
         switchView(state.runtime.view || "lobby", true);
         renderSpotlight();
+        syncToolsFromState();
         if (state.runtime.bingoActiveKey) {
           openBingoModal(state.runtime.bingoActiveKey, true);
         } else if (!$("#bingo-modal").classList.contains("hidden")) {
@@ -2104,17 +2280,22 @@
   function updateGateMediaButtons() {
     const camBtn = $("#btn-gate-cam");
     const micBtn = $("#btn-gate-mic");
-    if (camBtn && window.TurniejNet) {
-      const on = window.TurniejNet.isCamEnabled();
-      camBtn.textContent = on ? "📷 Kamera WŁĄCZONA" : "📷 Włącz Kamerkę";
-      camBtn.classList.toggle("btn-success", on);
-      camBtn.classList.toggle("btn-secondary", !on);
+    const avBtn = $("#btn-gate-av");
+    const camOn = Boolean(window.TurniejNet?.isCamEnabled());
+    const micOn = Boolean(window.TurniejNet?.isMicEnabled());
+    if (camBtn) {
+      camBtn.textContent = camOn ? "📷 Kamera WŁ." : "📷 Kamera";
+      camBtn.classList.toggle("btn-success", camOn);
+      camBtn.classList.toggle("btn-secondary", !camOn);
     }
-    if (micBtn && window.TurniejNet) {
-      const on = window.TurniejNet.isMicEnabled();
-      micBtn.textContent = on ? "🎙️ Mikrofon WŁĄCZONY" : "🎙️ Włącz Mikrofon (Obwódka)";
-      micBtn.classList.toggle("btn-success", on);
-      micBtn.classList.toggle("btn-secondary", !on);
+    if (micBtn) {
+      micBtn.textContent = micOn ? "🎙️ Mikrofon WŁ." : "🎙️ Mikrofon";
+      micBtn.classList.toggle("btn-success", micOn);
+      micBtn.classList.toggle("btn-secondary", !micOn);
+    }
+    if (avBtn) {
+      avBtn.classList.toggle("btn-success", camOn && micOn);
+      avBtn.classList.toggle("btn-primary", !(camOn && micOn));
     }
   }
 
@@ -2208,6 +2389,44 @@
       updateGateMediaButtons();
       return;
     }
+    if (target.id === "btn-gate-av") {
+      await window.TurniejNet?.toggleCameraAndMic();
+      updateGateMediaButtons();
+      return;
+    }
+    if (target.id === "btn-edit-rules-inline") {
+      $("#inline-rules-textarea").value = state.config.meta.rules.join("\n");
+      $("#inline-rules-editor").classList.toggle("hidden");
+      return;
+    }
+    if (target.id === "btn-cancel-rules-inline") {
+      $("#inline-rules-editor").classList.add("hidden");
+      return;
+    }
+    if (target.id === "btn-save-rules-inline") {
+      state.config.meta.rules = $("#inline-rules-textarea").value.split("\n").map((s) => s.trim()).filter(Boolean);
+      $("#inline-rules-editor").classList.add("hidden");
+      saveState();
+      renderLobby();
+      toast("💾 Regulamin zaktualizowany!", "#10b981");
+      return;
+    }
+    if (target.dataset.modMute) {
+      window.TurniejNet?.toggleHostModeration(target.dataset.modMute, "mute");
+      return;
+    }
+    if (target.dataset.modCam) {
+      window.TurniejNet?.toggleHostModeration(target.dataset.modCam, "cam");
+      return;
+    }
+    if (target.dataset.dockBuzzer !== undefined) {
+      window.TurniejNet?.pressBuzzer(Number(target.dataset.dockBuzzer));
+      return;
+    }
+    if (target.id === "btn-close-tools") {
+      closeToolsModal();
+      return;
+    }
     if (target.id === "btn-gate-host-login") {
       attemptHostLogin();
       return;
@@ -2292,13 +2511,17 @@
       return;
     }
 
-    // Kamerka / Mikrofon Hosta z górnego paska
-    if (target.id === "btn-host-cam" || target.id === "btn-net-cam") {
+    // Kamerka / Mikrofon / Razem (Host i Gracz)
+    if (target.id === "btn-host-cam" || target.id === "btn-net-cam" || target.id === "btn-player-cam") {
       await window.TurniejNet?.toggleCamera();
       return;
     }
-    if (target.id === "btn-host-mic" || target.id === "btn-net-mic") {
+    if (target.id === "btn-host-mic" || target.id === "btn-net-mic" || target.id === "btn-player-mic") {
       await window.TurniejNet?.toggleMic();
+      return;
+    }
+    if (target.id === "btn-host-av" || target.id === "btn-net-av" || target.id === "btn-player-av") {
+      await window.TurniejNet?.toggleCameraAndMic();
       return;
     }
 
@@ -2603,27 +2826,41 @@
       return;
     }
 
-    // TOOLS
+    // TOOLS (ZSYNCHRONIZOWANE NA ŻYWO DLA GRACZY!)
     if (target.dataset.toolTab) {
-      activeToolTab = target.dataset.toolTab;
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
+      ts.tab = target.dataset.toolTab;
+      activeToolTab = ts.tab;
       renderToolsModal();
+      saveState();
       return;
     }
     if (target.id === "btn-tool-flip-coin") {
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
       const coin = $("#tool-coin-visual");
       const txt = $("#tool-coin-text");
       coin.classList.remove("spinning");
       void coin.offsetWidth;
       coin.classList.add("spinning");
       SoundFX.coin();
+      ts.coinText = "...";
       txt.textContent = "...";
+      saveState();
       setTimeout(() => {
-        txt.textContent = Math.random() < 0.5 ? "ORZEŁ 🦅" : "RESZKA 👑";
+        const res = Math.random() < 0.5 ? "ORZEŁ 🦅" : "RESZKA 👑";
+        ts.coinText = res;
+        const el = $("#tool-coin-text");
+        if (el) el.textContent = res;
         SoundFX.correct();
+        saveState();
       }, 720);
       return;
     }
     if (target.dataset.rollDie) {
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
       const sides = Number(target.dataset.rollDie);
       const box = $("#tool-dice-result");
       box.classList.remove("rolling");
@@ -2632,29 +2869,39 @@
       SoundFX.shuffle();
       let ticks = 8;
       const iv = setInterval(() => {
-        box.textContent = Math.floor(Math.random() * sides) + 1;
+        const v = String(Math.floor(Math.random() * sides) + 1);
+        ts.diceText = v;
+        if ($("#tool-dice-result")) $("#tool-dice-result").textContent = v;
         ticks--;
         if (ticks <= 0) {
           clearInterval(iv);
+          const finalV = `${Math.floor(Math.random() * sides) + 1}`;
+          ts.diceText = finalV;
+          if ($("#tool-dice-result")) $("#tool-dice-result").textContent = finalV;
           SoundFX.correct();
+          saveState();
         }
       }, 55);
       return;
     }
     if (target.id === "btn-tool-roll-num") {
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
       const min = Number($("#tool-num-min").value || 1);
       const max = Number($("#tool-num-max").value || 100);
       const lo = Math.min(min, max);
       const hi = Math.max(min, max);
-      const box = $("#tool-rand-num");
       SoundFX.shuffle();
       let ticks = 10;
       const iv = setInterval(() => {
-        box.textContent = Math.floor(Math.random() * (hi - lo + 1)) + lo;
+        const v = String(Math.floor(Math.random() * (hi - lo + 1)) + lo);
+        ts.numText = v;
+        if ($("#tool-rand-num")) $("#tool-rand-num").textContent = v;
         ticks--;
         if (ticks <= 0) {
           clearInterval(iv);
           SoundFX.correct();
+          saveState();
         }
       }, 55);
       return;
@@ -2675,25 +2922,33 @@
       return;
     }
     if (target.id === "btn-tool-spin-wheel") {
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
       const lines = $("#tool-wheel-textarea").value.split("\n").map((s) => s.trim()).filter(Boolean);
       if (!lines.length) return;
       toolWheelItems = lines;
-      const out = $("#tool-wheel-result");
       let ticks = 16;
       const iv = setInterval(() => {
-        out.textContent = lines[Math.floor(Math.random() * lines.length)];
+        const cur = lines[Math.floor(Math.random() * lines.length)];
+        ts.wheelText = cur;
+        if ($("#tool-wheel-result")) $("#tool-wheel-result").textContent = cur;
         SoundFX.tick();
         ticks--;
         if (ticks <= 0) {
           clearInterval(iv);
-          out.textContent = `🎯 ${lines[Math.floor(Math.random() * lines.length)]}`;
+          const win = `🎯 ${lines[Math.floor(Math.random() * lines.length)]}`;
+          ts.wheelText = win;
+          if ($("#tool-wheel-result")) $("#tool-wheel-result").textContent = win;
           SoundFX.jackpot();
           confetti.burst(65);
+          saveState();
         }
       }, 80);
       return;
     }
     if (target.id === "btn-tool-draw-card") {
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
       const suits = [
         { s: "♥", name: "Kier (Czerwona)", red: true },
         { s: "♦", name: "Karo (Czerwona)", red: true },
@@ -2703,27 +2958,36 @@
       const ranks = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
       const suit = suits[Math.floor(Math.random() * suits.length)];
       const rank = ranks[Math.floor(Math.random() * ranks.length)];
-      const vis = $("#tool-card-visual");
-      vis.classList.toggle("is-red", suit.red);
-      vis.innerHTML = `<span>${rank}</span><span>${suit.s}</span>`;
-      $("#tool-card-label").textContent = `${rank} ${suit.name}`;
+      ts.cardRank = rank;
+      ts.cardSuit = suit.s;
+      ts.cardRed = suit.red;
+      ts.cardLabel = `${rank} ${suit.name}`;
+      renderToolsModal();
       SoundFX.flip();
+      saveState();
       return;
     }
     if (target.dataset.setToolTimer) {
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
       if (toolTimerHandle) clearInterval(toolTimerHandle);
       toolTimerHandle = null;
       toolTimerLeft = Number(target.dataset.setToolTimer);
-      $("#tool-timer-display").textContent = `${toolTimerLeft}s`;
+      ts.timerLeft = toolTimerLeft;
+      if ($("#tool-timer-display")) $("#tool-timer-display").textContent = `${toolTimerLeft}s`;
+      saveState();
       return;
     }
     if (target.id === "btn-tool-timer-start") {
+      if (!window.TurniejNet?.isHost()) return;
+      const ts = getToolsState();
       if (toolTimerHandle) clearInterval(toolTimerHandle);
       if (toolTimerLeft <= 0) toolTimerLeft = 10;
       toolTimerHandle = setInterval(() => {
         toolTimerLeft--;
-        const d = $("#tool-timer-display");
-        if (d) d.textContent = `${Math.max(0, toolTimerLeft)}s`;
+        ts.timerLeft = Math.max(0, toolTimerLeft);
+        if ($("#tool-timer-display")) $("#tool-timer-display").textContent = `${ts.timerLeft}s`;
+        saveState();
         if (toolTimerLeft > 0) SoundFX.tick();
         else {
           clearInterval(toolTimerHandle);
@@ -2874,6 +3138,14 @@
   // -------------------- INPUT / CHANGE --------------------
   document.addEventListener("input", (e) => {
     const el = e.target;
+    // Suwaki głośności mikrofonu (Entry Gate / Player Dock / Host Online Modal)
+    if (el.id === "gate-mic-gain" || el.id === "player-mic-gain" || el.id === "host-mic-gain") {
+      const pct = window.TurniejNet?.setMicVolume(el.value) ?? Number(el.value);
+      if ($("#gate-mic-gain-label")) $("#gate-mic-gain-label").textContent = `${pct}%`;
+      if ($("#player-mic-gain-label")) $("#player-mic-gain-label").textContent = `${pct}%`;
+      if ($("#host-mic-gain-label")) $("#host-mic-gain-label").textContent = `${pct}%`;
+      return;
+    }
     if (el.dataset.hostField) {
       if (!state.config.meta.host) state.config.meta.host = { name: "Gospodarz", icon: "🎙️", avatar: "" };
       state.config.meta.host[el.dataset.hostField] = el.value;
@@ -3011,20 +3283,28 @@
       return;
     }
     if (el.id === "upload-host-avatar" && el.files?.[0]) {
-      if (!state.config.meta.host) state.config.meta.host = { name: "Gospodarz", icon: "🎙️", avatar: "" };
-      state.config.meta.host.avatar = await saveFileToIDB(el.files[0]);
-      saveState();
-      renderScoreboardBar();
-      toast("🖼️ Zapisano avatar Gospodarza!", "#10b981");
+      try {
+        if (!state.config.meta.host) state.config.meta.host = { name: "Gospodarz", icon: "🎙️", avatar: "" };
+        state.config.meta.host.avatar = await compressImageToDataUrl(el.files[0], 256);
+        saveState();
+        renderScoreboardBar();
+        toast("🖼️ Zapisano avatar Gospodarza (widoczny dla wszystkich)!", "#10b981");
+      } catch (err) {
+        toast(err.message, "#ef4444");
+      }
       return;
     }
     if (el.dataset.uploadAvatar && el.files?.[0]) {
-      const [tIdx, pIdx] = el.dataset.uploadAvatar.split(":").map(Number);
-      state.config.teams[tIdx].players[pIdx].avatar = await saveFileToIDB(el.files[0]);
-      saveState();
-      renderPlayersDocks();
-      renderLobby();
-      toast("🖼️ Zapisano avatar!", "#10b981");
+      try {
+        const [tIdx, pIdx] = el.dataset.uploadAvatar.split(":").map(Number);
+        state.config.teams[tIdx].players[pIdx].avatar = await compressImageToDataUrl(el.files[0], 256);
+        saveState();
+        renderPlayersDocks();
+        renderLobby();
+        toast("🖼️ Zapisano avatar gracza (widoczny dla wszystkich)!", "#10b981");
+      } catch (err) {
+        toast(err.message, "#ef4444");
+      }
       return;
     }
     if (el.id === "ed-bingo-file-upload" && el.files?.[0]) {
@@ -3239,6 +3519,10 @@
         applyFocusMode();
         return;
       }
+      if (state.runtime.toolsState?.open && window.TurniejNet?.isHost()) {
+        closeToolsModal();
+        return;
+      }
       if (!$("#bingo-modal").classList.contains("hidden") && window.TurniejNet?.isHost()) {
         closeBingoModal();
         return;
@@ -3254,9 +3538,8 @@
     if (!window.TurniejNet?.isHost()) return;
 
     if (e.key.toLowerCase() === "t") {
-      const m = $("#tools-modal");
-      if (m.classList.contains("hidden")) openToolsModal();
-      else m.classList.add("hidden");
+      if (state.runtime.toolsState?.open) closeToolsModal();
+      else openToolsModal();
       return;
     }
     const viewMap = { "1": "lobby", "2": "bingo", "3": "clues", "4": "auction", "5": "numbers" };

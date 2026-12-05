@@ -1096,6 +1096,203 @@ body.focus-stage .arena-shell {
 .dock-player-card { position: relative; }
 .dock-player-card:hover .dock-player-zoom { opacity: 1; }
 
+/* ==================== MODERACJA HOSTA NA KARCIE GRACZA ==================== */
+.host-mod-row {
+  display: flex;
+  gap: 5px;
+  margin-top: 4px;
+  justify-content: center;
+}
+
+.mod-btn {
+  padding: 2px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.mod-btn.active {
+  background: rgba(239, 68, 68, 0.35);
+  border-color: var(--red);
+  color: #fecaca;
+}
+
+.mod-status-badges {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.mod-badge {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.25);
+  border: 1px solid rgba(239, 68, 68, 0.6);
+  color: #fecaca;
+}
+
+/* ==================== OKRĄGŁY 3D BUZZER POD KOŁAMI RATUNKOWYMI ==================== */
+.dock-buzzer-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.round-buzzer-bezel {
+  padding: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #475569, #1e293b 58%, #020617);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 0 2px 5px rgba(255, 255, 255, 0.16),
+    0 10px 26px rgba(0, 0, 0, 0.65);
+}
+
+.round-buzzer-btn {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  border: 3px solid #fca5a5;
+  background: radial-gradient(circle at 34% 24%, #ff7b7b, #ef4444 45%, #b91c1c 82%, #7f1d1d);
+  color: #fff;
+  font-family: inherit;
+  font-weight: 900;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  box-shadow:
+    0 8px 0 #7f1d1d,
+    0 12px 28px rgba(239, 68, 68, 0.62),
+    inset 0 4px 10px rgba(255, 255, 255, 0.45);
+  transform: translateY(-4px);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+}
+
+.round-buzzer-btn::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 18%;
+  right: 18%;
+  height: 30%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.round-buzzer-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.round-buzzer-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #7f1d1d, 0 4px 14px rgba(239, 68, 68, 0.45);
+}
+
+.round-buzzer-btn:disabled {
+  opacity: 0.52;
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #334155;
+  cursor: not-allowed;
+}
+
+.round-buzzer-btn.is-team-first {
+  opacity: 1 !important;
+  border-color: #fde68a;
+  background: radial-gradient(circle at 34% 24%, #6ee7b7, #10b981 55%, #047857);
+  box-shadow: 0 6px 0 #065f46, 0 0 34px rgba(16, 185, 129, 0.85) !important;
+}
+
+.round-buzzer-btn.is-team-second {
+  opacity: 0.92 !important;
+  border-color: var(--gold);
+  background: radial-gradient(circle at 34% 24%, #fde68a, #d97706 60%, #92400e);
+  box-shadow: 0 5px 0 #78350f, 0 0 22px rgba(251, 191, 36, 0.65) !important;
+}
+
+.rb-ico { font-size: 1.65rem; line-height: 1; }
+.rb-txt { font-size: 0.72rem; letter-spacing: 0.04em; line-height: 1.1; }
+.rb-sub { font-size: 0.62rem; opacity: 0.88; font-family: var(--font-mono); }
+
+/* ==================== PODŚWIETLENIA ODRÓŻNIAJĄCE DRUŻYNĘ 1 OD DRUŻYNY 2 ==================== */
+.has-sug-t0 {
+  box-shadow: 0 0 0 3px var(--team1), 0 0 24px color-mix(in srgb, var(--team1) 75%, transparent) !important;
+  border-color: var(--team1) !important;
+}
+
+.has-sug-t1 {
+  box-shadow: 0 0 0 3px var(--team2), 0 0 24px color-mix(in srgb, var(--team2) 75%, transparent) !important;
+  border-color: var(--team2) !important;
+}
+
+.has-sug-both {
+  box-shadow:
+    -4px 0 0 2px var(--team1),
+    4px 0 0 2px var(--team2),
+    0 0 28px rgba(251, 191, 36, 0.85) !important;
+  border-color: var(--gold) !important;
+}
+
+.sug-badge-left,
+.sug-badge-right {
+  position: absolute;
+  top: 4px;
+  font-size: 0.66rem;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: #070c16;
+  z-index: 6;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.sug-badge-left { left: 5px; background: var(--team1); }
+.sug-badge-right { right: 5px; background: var(--team2); color: #fff; }
+
+.lifeline-pill.has-sug-t0,
+.lifeline-card.has-sug-t0 {
+  background: color-mix(in srgb, var(--team1) 24%, rgba(15, 23, 42, 0.92)) !important;
+}
+.lifeline-pill.has-sug-t1,
+.lifeline-card.has-sug-t1 {
+  background: color-mix(in srgb, var(--team2) 24%, rgba(15, 23, 42, 0.92)) !important;
+}
+
+/* Głośność mikrofonu w dolnym pasku gracza */
+.pfd-mic-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-family: var(--font-mono);
+}
+.pfd-mic-vol input[type="range"] { width: 72px; accent-color: var(--team1); }
+
+/* Edytor regulaminu w Lobby */
+.inline-rules-editor {
+  margin-bottom: 18px;
+  text-align: left;
+}
+
 /* ==================== TOP SCOREBOARD BAR ==================== */
 .scoreboard-bar {
   position: relative;
