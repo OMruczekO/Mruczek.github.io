@@ -24,6 +24,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       id: "team1",
       name: "Team 1",
       icon: "⚡",
+      image: "",
       color: "#00e5ff",
       score: 0,
       players: [
@@ -40,6 +41,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       id: "team2",
       name: "Team 2",
       icon: "🔥",
+      image: "",
       color: "#ff2a6d",
       score: 0,
       players: [

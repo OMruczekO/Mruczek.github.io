@@ -9,11 +9,115 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body class="role-player role-locked">
   <div class="bg-grid"></div>
   <div class="bg-glow bg-glow-1"></div>
   <div class="bg-glow bg-glow-2"></div>
   <canvas id="confetti-canvas"></canvas>
+
+  <!-- EKRAN WEJŚCIOWY (HASŁO GOSPODARZA CATCODE LUB KONFIGURACJA GRACZA PRZY WEJŚCIU) -->
+  <div class="entry-gate" id="entry-gate">
+    <div class="entry-gate-card glass-panel">
+      <div class="entry-gate-head">
+        <div class="brand-badge" style="width:52px;height:52px;font-size:1.7rem">🎮</div>
+        <div>
+          <h1 id="gate-title">TURNIEJ O GRACH</h1>
+          <span class="muted">Wybierz rolę — gracze ustawiają nick, kamerkę i dźwięk tylko przy wejściu</span>
+        </div>
+      </div>
+
+      <div class="editor-tabs" id="gate-tabs">
+        <button class="ed-tab active" data-gate-tab="player">🎮 Dołącz jako Gracz / Kapitan</button>
+        <button class="ed-tab" data-gate-tab="host">🔒 Wejdź jako Gospodarz (Host)</button>
+      </div>
+
+      <!-- ZAKŁADKA GRACZA (NICK + KAMERA + MIKROFON + DŹWIĘK TYLKO TUTAJ!) -->
+      <div class="entry-gate-body" id="gate-panel-player">
+        <div class="ed-grid-2">
+          <div class="field">
+            <label>Kod Pokoju od Gospodarza</label>
+            <input class="input" id="gate-room-code" placeholder="np. TOG-4829" style="text-transform:uppercase;font-family:var(--font-mono);font-weight:900;font-size:1.05rem" />
+          </div>
+          <div class="field">
+            <label>Twój Nick (widoczny dla wszystkich)</label>
+            <input class="input" id="gate-player-name" placeholder="np. Mruczek" maxlength="24" />
+          </div>
+        </div>
+
+        <div class="ed-grid-2">
+          <div class="field">
+            <label>Drużyna</label>
+            <select class="select" id="gate-team-idx"></select>
+          </div>
+          <div class="field">
+            <label>Twój Slot (miejsce w drużynie)</label>
+            <select class="select" id="gate-player-idx">
+              <option value="0">Slot #1 (Gracz 1)</option>
+              <option value="1">Slot #2 (Gracz 2)</option>
+              <option value="2">Slot #3 (Gracz 3)</option>
+              <option value="3">Slot #4 (Gracz 4)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="margin:6px 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <label class="toggle-chip" style="border-color:rgba(251,191,36,0.5)">
+            <input type="checkbox" id="gate-is-captain" />
+            <span>👑 Jestem Kapitanem drużyny</span>
+          </label>
+          <div class="gate-team-logo-row hidden" id="gate-team-logo-row">
+            <label class="btn btn-xs btn-warning">
+              🖼️ Obraz Drużyny (Kapitan)
+              <input type="file" accept="image/*" hidden id="gate-team-logo-input" />
+            </label>
+            <img id="gate-team-logo-preview" class="gate-team-logo-thumb hidden" alt="Logo" />
+          </div>
+        </div>
+
+        <!-- USTAWIENIA KAMERKI, MIKROFONU I DŹWIĘKU (TYLKO PRZY WEJŚCIU) -->
+        <div class="gate-media-box">
+          <div class="gate-cam-preview-wrap">
+            <video id="gate-cam-preview" class="gate-cam-video hidden" autoplay playsinline muted></video>
+            <div class="gate-cam-placeholder" id="gate-cam-placeholder">📷 Podgląd kamerki (wyłączona)</div>
+          </div>
+
+          <div class="gate-media-controls">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-sm btn-secondary" type="button" id="btn-gate-cam">📷 Włącz Kamerkę</button>
+              <button class="btn btn-sm btn-secondary" type="button" id="btn-gate-mic">🎙️ Włącz Mikrofon (Obwódka)</button>
+            </div>
+
+            <div class="mic-meter-wrap">
+              <span class="muted" style="font-size:0.75rem">Poziom mikrofonu (obwódka):</span>
+              <div class="mic-meter-track"><div class="mic-meter-fill" id="gate-mic-meter"></div></div>
+            </div>
+
+            <div class="gate-volume-row">
+              <label class="muted" for="gate-volume-slider" style="font-size:0.8rem">🔊 Głośność efektów gry:</label>
+              <input type="range" id="gate-volume-slider" min="0" max="100" value="35" />
+              <span id="gate-volume-label" style="font-family:var(--font-mono);font-size:0.82rem;min-width:38px">35%</span>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn btn-lg btn-primary" style="width:100%;margin-top:14px" id="btn-gate-join">🚀 DOŁĄCZ DO TURNIEJU</button>
+      </div>
+
+      <!-- ZAKŁADKA GOSPODARZA (WYMAGANE HASŁO: CATCODE) -->
+      <div class="entry-gate-body hidden" id="gate-panel-host">
+        <div class="host-lock-box">
+          <div style="font-size:2.6rem">🔐</div>
+          <h3>Dostęp chroniony hasłem Gospodarza</h3>
+          <p class="muted">Aby otworzyć Panel Hosta, narzędzia oraz podgląd odpowiedzi, wpisz hasło Gospodarza.</p>
+          <div class="field" style="width:100%;max-width:340px;margin-top:8px">
+            <input class="input" type="password" id="gate-host-password" placeholder="Wpisz hasło Gospodarza..." autocomplete="off" style="text-align:center;font-family:var(--font-mono);font-size:1.15rem;letter-spacing:0.12em" />
+          </div>
+          <div class="gate-error hidden" id="gate-host-error">❌ Nieprawidłowe hasło!</div>
+          <button class="btn btn-lg btn-gold" id="btn-gate-host-login" style="min-width:240px">🔓 Odblokuj Panel Gospodarza</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- WYRÓŻNIENIE ZDOBYCIA / UTRATY PUNKTÓW NA ŚRODKU EKRANU -->
   <div class="score-splash hidden" id="score-splash" aria-live="polite">
@@ -24,6 +128,15 @@
       </div>
       <div class="splash-delta" id="splash-delta">+25 PKT</div>
       <div class="splash-reason" id="splash-reason">BINGO</div>
+    </div>
+  </div>
+
+  <!-- GLOBALNY BANER BUZZERA NA ŚRODKU EKRANU (KTO PIERWSZY SIĘ ZGŁOSIŁ!) -->
+  <div class="buzzer-splash hidden" id="buzzer-splash" aria-live="assertive">
+    <div class="buzzer-splash-card" id="buzzer-splash-card">
+      <div class="buzzer-splash-rank">🥇 PIERWSZY ZGŁOSIŁ SIĘ!</div>
+      <div class="buzzer-splash-who" id="buzzer-splash-who">⚡ Gracz 1</div>
+      <div class="buzzer-splash-team" id="buzzer-splash-team">TEAM 1</div>
     </div>
   </div>
 
@@ -66,10 +179,10 @@
     </nav>
 
     <div class="host-controls">
-      <button class="pill-btn accent-green" id="btn-open-network" title="Połącz graczy sieciowo, kamerki i buzzer">🌐 Online</button>
+      <button class="pill-btn accent-green host-only" id="btn-open-network" title="Pokój Online dla graczy">🌐 Online</button>
       <button class="pill-btn accent-cyan host-only" id="btn-open-tools" title="Narzędzia losowości (T)">🛠️ Tools</button>
       <button class="icon-btn" id="btn-toggle-hud" title="Pokaż/ukryj panele graczy">👤</button>
-      <button class="icon-btn" id="btn-sound" title="Dźwięki">🔊</button>
+      <button class="icon-btn host-only" id="btn-sound" title="Dźwięki Hosta">🔊</button>
       <button class="pill-btn accent-gold host-only" id="btn-podium" title="Ekran Finałowy">🏆</button>
       <button class="pill-btn accent-purple host-only" id="btn-open-editor" title="Edytor Hosta">⚙️</button>
     </div>
@@ -78,10 +191,13 @@
   <!-- GÓRNY PASEK DRUŻYN, PUNKTACJI ORAZ KAMERKI/AVATARA GOSPODARZA -->
   <section class="scoreboard-bar" id="scoreboard-bar"></section>
 
-  <!-- PASEK SUGESTII KAPITANÓW (WIDOCZNY GDY KAPITAN COŚ ZASUGERUJE) -->
-  <div class="suggestion-banner-wrap hidden" id="suggestion-banner-wrap">
-    <div class="suggestion-banner glass-panel" id="suggestion-banner"></div>
+  <!-- GLOBALNY PASEK ZGŁOSZEŃ BUZZERA (WIDOCZNY WE WSZYSTKICH GRACH GDY KTOŚ SIĘ ZGŁOSI!) -->
+  <div class="global-buzzer-wrap hidden" id="global-buzzer-wrap">
+    <div class="global-buzzer-bar glass-panel" id="global-buzzer-bar"></div>
   </div>
+
+  <!-- PRZYCISK WYJŚCIA Z TRYBU SKUPIENIA (POWIĘKSZENIA PLANSZY) -->
+  <button class="btn btn-sm btn-gold exit-focus-btn hidden" id="btn-exit-focus">✕ Wyjdź z powiększenia (Esc)</button>
 
   <!-- GŁÓWNY UKŁAD: LEWY PANEL GRACZY | SCENA GRY | PRAWY PANEL GRACZY -->
   <div class="arena-shell" id="arena-shell">
@@ -136,7 +252,7 @@
             <div class="bingo-stats" id="bingo-stats"></div>
           </div>
           <div class="toolbar-right">
-            <span class="captain-hint-pill player-only captain-only">👑 Kliknij pole, aby zasugerować wybór Hostowi</span>
+            <button class="btn btn-sm btn-secondary host-only" data-toggle-focus="bingo" title="Powiększ planszę Bingo na cały ekran">⛶ Powiększ</button>
             <button class="btn btn-sm btn-ghost host-only" id="btn-bingo-reset" title="Wyczyść wszystkie kolory na planszy">↺ Reset</button>
           </div>
         </div>
@@ -155,21 +271,25 @@
             <span class="clues-pts-pill" id="clues-current-pts">40 PKT</span>
           </div>
           <div class="toolbar-right host-only">
+            <button class="btn btn-sm btn-secondary" data-toggle-focus="clues" title="Powiększ 4 Materiały na cały ekran">⛶</button>
             <button class="btn btn-sm btn-secondary" id="btn-clues-prev" title="Poprzednia runda">◀</button>
-            <button class="btn btn-sm btn-secondary" id="btn-clues-hide-all" title="Zabluruj wszystkie">🌫️ Blur</button>
+            <button class="btn btn-sm btn-secondary" id="btn-clues-hide-all" title="Zabluruj wszystkie">🌫️</button>
             <button class="btn btn-sm btn-primary" id="btn-clues-next" title="Następna runda">NEXT ▶</button>
           </div>
         </div>
 
-        <!-- PANEL ZGŁASZANIA SIĘ (BUZZER — KTO PIERWSZY!) -->
+        <!-- PANEL ZGŁASZANIA SIĘ (3D ARCADE BUZZER — KTO PIERWSZY!) -->
         <div class="buzzer-arena glass-panel" id="buzzer-arena">
           <div class="buzzer-status-col" id="buzzer-status-display"></div>
           <div class="buzzer-controls-col">
-            <button class="btn-buzzer player-only" id="btn-clues-buzz">
-              <span class="buzzer-ico">🔔</span>
-              <span>ZGŁASZAM SIĘ!</span>
-              <kbd>SPACJA</kbd>
-            </button>
+            <div class="arcade-buzzer-housing player-only">
+              <button class="arcade-buzzer-btn" id="btn-clues-buzz" title="Naciśnij lub kliknij SPACJĘ aby się zgłosić!">
+                <span class="buzzer-dome-shine"></span>
+                <span class="buzzer-dome-icon">🔔</span>
+                <span class="buzzer-dome-text">ZGŁASZAM SIĘ!</span>
+                <span class="buzzer-dome-key">SPACJA</span>
+              </button>
+            </div>
             <div class="host-only" style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="btn btn-sm btn-warning" id="btn-buzzer-reset">🔄 Reset Buzzera</button>
               <button class="btn btn-sm btn-secondary" id="btn-buzzer-lock">🔒 Zablokuj</button>
@@ -208,6 +328,7 @@
             </div>
           </div>
           <div class="toolbar-right host-only">
+            <button class="btn btn-sm btn-secondary" data-toggle-focus="auction" title="Powiększ Licytację na cały ekran">⛶</button>
             <button class="btn btn-sm btn-accent hidden" id="btn-auction-random" title="Wylosuj kategorię">🎰 Losuj</button>
             <button class="btn btn-sm btn-ghost" id="btn-auction-reset" title="Odblokuj wszystkie kategorie">↺ Reset</button>
           </div>
@@ -313,6 +434,7 @@
               <button class="turn-btn active" data-turn="0" id="turn-btn-0">Team 1</button>
               <button class="turn-btn" data-turn="1" id="turn-btn-1">Team 2</button>
             </div>
+            <button class="btn btn-sm btn-secondary" data-toggle-focus="numbers" title="Powiększ Numerki na cały ekran">⛶</button>
             <button class="btn btn-sm btn-secondary" id="btn-numbers-peek" title="Podgląd Hosta">👁️</button>
             <button class="btn btn-sm btn-accent" id="btn-numbers-shuffle">🔀 Przetasuj</button>
           </div>
@@ -330,14 +452,29 @@
     <aside class="players-dock dock-right" id="players-dock-1"></aside>
   </div>
 
-  <!-- DOLNY PASEK STEROWANIA DLA POŁĄCZONEGO GRACZA (KAMERA, MIKROFON, BUZZER, STATUS) -->
+  <!-- DOLNY PASEK DLA POŁĄCZONEGO GRACZA (3D MINI BUZZER + LOGO DRUŻYNY DLA KAPITANA) -->
   <div class="player-floating-dock player-only" id="player-floating-dock">
     <div class="pfd-ident" id="pfd-ident">🎮 Gracz</div>
     <div class="pfd-actions">
-      <button class="btn btn-sm btn-secondary" id="btn-player-cam">📷 Kamera</button>
-      <button class="btn btn-sm btn-secondary" id="btn-player-mic">🎙️ Mikrofon (Obwódka)</button>
-      <button class="btn btn-sm btn-danger" id="btn-player-quick-buzz">🔔 ZGŁASZAM SIĘ!</button>
-      <button class="btn btn-xs btn-ghost" id="btn-player-leave">🚪 Wyjdź</button>
+      <label class="btn btn-xs btn-warning captain-only" title="Ustaw / zmień obraz (logo) swojej drużyny">
+        🖼️ Obraz Drużyny
+        <input type="file" accept="image/*" hidden id="captain-team-logo-input" />
+      </label>
+      <span class="pfd-buzz-status hidden" id="pfd-buzz-status"></span>
+      <button class="arcade-buzzer-mini" id="btn-player-quick-buzz">
+        <span>🔔</span>
+        <span>ZGŁASZAM SIĘ!</span>
+        <kbd>SPACJA</kbd>
+      </button>
+      <button class="btn btn-xs btn-ghost" id="btn-player-leave" title="Wyjdź do ekranu startowego">🚪 Wyjdź</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PEŁNOEKRANOWY SPOTLIGHT (GOSPODARZ / GRACZ / KAFELEK) ==================== -->
+  <div class="modal-backdrop spotlight-backdrop hidden" id="spotlight-modal">
+    <div class="spotlight-card glass-panel" id="spotlight-card">
+      <button class="modal-close spotlight-close host-only" id="btn-close-spotlight" title="Zamknij pełny ekran (Esc)">✕</button>
+      <div class="spotlight-content" id="spotlight-content"></div>
     </div>
   </div>
 
