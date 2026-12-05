@@ -298,10 +298,14 @@
         ...parsed.config.meta,
         host: { ...defConfig.meta.host, ...(parsed.config.meta?.host || {}) }
       };
+      if (parsed.config.meta.title === "TURNIEJ O GRACH") {
+        parsed.config.meta.title = "TURNIEJ WIEDZY";
+      }
       parsed.config.teams = (parsed.config.teams || defConfig.teams).map((t, i) => ({
         icon: i === 0 ? "⚡" : "🔥",
         ...defConfig.teams[i],
-        ...t
+        ...t,
+        players: (t.players || defConfig.teams[i].players).slice(0, 2)
       }));
       parsed.config.bingo = { ...defConfig.bingo, ...parsed.config.bingo };
       parsed.config.fourClues = { ...defConfig.fourClues, ...parsed.config.fourClues };
@@ -331,6 +335,10 @@
   let toolTimerLeft = 30;
   let toolWheelItems = ["Team 1", "Team 2", "Gracz 1", "Gracz 2", "Gracz 3", "Gracz 4"];
   let pendingGateTeamImage = "";
+  let pendingGateAvatar = "";
+  let selectedGateTeamIdx = 0;
+  let gateRoomProbeInfo = null;
+  let hostPreviewMode = false;
 
   // -------------------- SANITYZACJA STANU DLA GRACZY (BEZ SPOILERÓW!) --------------------
   function buildPublicState() {
@@ -436,9 +444,9 @@
   }
 
   function renderHeader() {
-    $("#tournament-title").textContent = state.config.meta.title || "TURNIEJ O GRACH";
+    $("#tournament-title").textContent = state.config.meta.title || "TURNIEJ WIEDZY";
     $("#tournament-subtitle").textContent = state.config.meta.subtitle || "";
-    document.title = `${state.config.meta.title || "TURNIEJ O GRACH"} — ${window.TurniejNet?.isHost() ? "Panel Hosta" : "Gracz"}`;
+    document.title = `${state.config.meta.title || "TURNIEJ WIEDZY"} — ${window.TurniejNet?.isHost() ? "Panel Hosta" : "Gracz"}`;
     updateNetworkButtonStatus();
   }
 
@@ -571,9 +579,10 @@
 
       const playersHtml = (
         await Promise.all(
-          team.players.map(async (p, pIdx) => {
+          team.players.slice(0, 2).map(async (p, pIdx) => {
             const slotKey = `p-${idx}-${pIdx}`;
             const mod = window.TurniejNet?.getSlotModeration(slotKey) || { muted: false, camDisabled: false };
+            const peerObj = window.TurniejNet?.getPeerBySlot(slotKey);
             return `
             <div class="dock-player-card" data-voice-slot="${slotKey}" style="--tc:${esc(team.color)}">
               <button class="mini-media-btn dock-player-zoom host-only" data-spotlight-player="${idx}:${pIdx}" title="Powiększ gracza na cały ekran">⛶</button>
@@ -596,12 +605,22 @@
               }
               <div class="host-mod-row host-only">
                 <button class="mod-btn ${mod.muted ? "active" : ""}" data-mod-mute="${slotKey}" title="${mod.muted ? "Odcisz gracza" : "Wycisz gracza"}">${mod.muted ? "🔇" : "🎙️"}</button>
-                <button class="mod-btn ${mod.camDisabled ? "active" : ""}" data-mod-cam="${slotKey}" title="${mod.camDisabled ? "Odblokuj kamerę gracza" : "Wyłącz kamerę gracza"}">${mod.camDisabled ? "🚫📷" : "📷"}</button>
+                <button class="mod-btn ${mod.camDisabled ? "active" : ""}" data-mod-cam="${slotKey}" title="${mod.camDisabled ? "Odblokuj kamerę" : "Wyłącz kamerę"}">${mod.camDisabled ? "🚫📷" : "📷"}</button>
+                ${
+                  peerObj
+                    ? `<button class="mod-btn" data-move-player="${esc(peerObj.id)}" title="Przenieś do drugiej drużyny">⇄</button>
+                       <button class="mod-btn ${peerObj.isCaptain ? "active" : ""}" data-toggle-cap="${esc(peerObj.id)}" title="Nadaj / odbierz Kapitana">👑</button>`
+                    : ""
+                }
               </div>
             </div>`;
           })
         )
       ).join("");
+
+      const emptyDockNote = !team.players.length
+        ? `<div class="muted" style="text-align:center;font-size:0.78rem;padding:12px 4px">Brak graczy (0/2)</div>`
+        : "";
 
       const lifelinesHtml = team.lifelines
         .map((l, lIdx) => {
@@ -645,11 +664,14 @@
       }
 
       dock.innerHTML = `
-        <div class="dock-head">
-          ${team.image ? `<img class="dock-team-logo" src="${esc(team.image)}" alt="${esc(team.name)}" />` : `<span>${esc(team.icon || "⭐")}</span>`}
-          <span>${esc(team.name)}</span>
+        <div class="dock-head-actions">
+          <div class="dock-head" style="flex:1">
+            ${team.image ? `<img class="dock-team-logo" src="${esc(team.image)}" alt="${esc(team.name)}" />` : `<span>${esc(team.icon || "⭐")}</span>`}
+            <span>${esc(team.name)}</span>
+          </div>
+          <button class="mini-media-btn host-only" data-spotlight-team="${idx}" title="Zoom całej drużyny z kołami i aktywnym pytaniem (${idx === 0 ? "Q" : "W"})">🎯</button>
         </div>
-        <div class="dock-players-list">${playersHtml}</div>
+        <div class="dock-players-list">${playersHtml || emptyDockNote}</div>
         <div class="dock-lifelines">
           <div class="dock-lifelines-label">Koła Ratunkowe</div>
           ${lifelinesHtml}
@@ -680,21 +702,32 @@
 
       const playersHtml = (
         await Promise.all(
-          team.players.map(async (p, pIdx) => `
-            <div class="player-roster-card" data-voice-slot="p-${idx}-${pIdx}" style="--tc:${esc(team.color)}">
+          team.players.slice(0, 2).map(async (p, pIdx) => {
+            const slotKey = `p-${idx}-${pIdx}`;
+            const peerObj = window.TurniejNet?.getPeerBySlot(slotKey);
+            return `
+            <div class="player-roster-card" data-voice-slot="${slotKey}" style="--tc:${esc(team.color)}">
               ${await renderCamAvatar({
-                slotKey: `p-${idx}-${pIdx}`,
+                slotKey,
                 name: p.name,
                 avatarUrl: p.avatar,
                 color: team.color,
                 sizeClass: "size-lg"
               })}
-              <div>
+              <div style="flex:1">
                 <div style="font-weight:800;font-size:1.12rem">${esc(p.name)}</div>
                 <div class="muted" style="font-size:0.8rem">${esc(p.role || "Zawodnik")}</div>
               </div>
-            </div>
-          `)
+              ${
+                peerObj
+                  ? `<div class="host-mod-row host-only">
+                      <button class="mod-btn" data-move-player="${esc(peerObj.id)}" title="Przenieś do drugiej drużyny">⇄</button>
+                      <button class="mod-btn ${peerObj.isCaptain ? "active" : ""}" data-toggle-cap="${esc(peerObj.id)}" title="Kapitan">👑</button>
+                    </div>`
+                  : ""
+              }
+            </div>`;
+          })
         )
       ).join("");
 
@@ -959,7 +992,7 @@
 
     renderBingoModalActions();
     $("#bingo-modal").classList.remove("hidden");
-    if (!fromSync) SoundFX.flip();
+    if (!fromSync) SoundFX.bingoOpen();
   }
 
   function closeBingoModal() {
@@ -1083,25 +1116,17 @@
         const isCap = window.TurniejNet?.isCaptain();
 
         return `
-          <div class="clue-card ${isOpen ? "revealed" : "is-blurred"} ${sug.cls}">
+          <div class="clue-card ${isOpen ? "revealed" : "is-blurred"} ${sug.cls}" ${!isOpen && (isHost || isCap) ? `data-clue-reveal="${idx}"` : ""}>
             ${sug.badges}
             <div class="clue-card-top">
               <strong>${typeIco} ${esc(label)}</strong>
               <div style="display:flex;gap:6px">
                 ${canZoom && isHost ? `<button class="btn btn-xs btn-secondary" data-spotlight-clue="${idx}" title="Powiększ kafelek na cały ekran">⛶</button>` : ""}
-                ${isHost ? (isOpen ? `<button class="btn btn-xs btn-ghost" data-clue-hide="${idx}">🌫️</button>` : `<button class="btn btn-xs btn-primary" data-clue-reveal="${idx}">👁️</button>`) : ""}
+                ${isHost && isOpen ? `<button class="btn btn-xs btn-ghost" data-clue-hide="${idx}" title="Zabluruj z powrotem">🌫️</button>` : ""}
               </div>
             </div>
             <div class="clue-card-body-wrap">
               <div class="clue-card-body">${contentHtml}</div>
-              ${
-                !isOpen
-                  ? `<div class="clue-blur-veil" ${isHost || isCap ? `data-clue-reveal="${idx}"` : ""}>
-                      <div class="clue-blur-badge">#${idx + 1}</div>
-                      ${isHost ? `<span style="font-weight:800;font-size:0.88rem">👁️ Odsłoń</span>` : isCap ? `<span style="font-weight:800;font-size:0.82rem;color:#fde68a">👑 Sugeruj</span>` : `<span class="muted">Zablurwane</span>`}
-                    </div>`
-                  : ""
-              }
             </div>
           </div>
         `;
@@ -2180,6 +2205,100 @@
         ${mediaHtml}
         ${clue.content ? `<div class="spotlight-clue-text">${esc(clue.content)}</div>` : ""}
       `;
+    } else if (sp.kind === "team") {
+      const team = state.config.teams[sp.teamIdx];
+      if (!team) return;
+
+      // Wykryj aktualne aktywne pytanie (Bingo / Licytacja / 4 Materiały)
+      let activeQBadge = "";
+      let activeQText = "";
+      let activeAText = "";
+      let showAns = false;
+
+      if (state.runtime.bingoActiveKey) {
+        const [r, c] = state.runtime.bingoActiveKey.split("-").map(Number);
+        const cell = state.config.bingo.cells[state.runtime.bingoActiveKey] || {};
+        activeQBadge = `🎯 BINGO • ${state.config.bingo.categories[c] || ""} (${cell.isFree ? "FREE" : (state.config.bingo.pointTiers[r] ?? 5) + " PKT"})`;
+        activeQText = cell.question || "";
+        activeAText = cell.answer || "";
+        showAns = Boolean(state.runtime.bingoAnswerShown);
+      } else if (state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId) {
+        const cat = state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId);
+        if (cat) {
+          activeQBadge = `🔨 LICYTACJA • ${cat.icon || ""} ${cat.name} (${state.runtime.auctionBid} PKT)`;
+          activeQText = cat.question || "";
+          activeAText = cat.answer || "";
+          showAns = Boolean(state.runtime.auctionAnswerShown);
+        }
+      } else if (state.runtime.view === "clues") {
+        const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
+        if (round) {
+          activeQBadge = `🎬 4 MATERIAŁY • ${round.title || ""}`;
+          activeQText = `Drużyna ${team.name} odpowiada na zagadkę!`;
+          activeAText = round.answer || "";
+          showAns = Boolean(state.runtime.cluesAnswerShown);
+        }
+      }
+
+      const membersHtml = (
+        await Promise.all(
+          team.players.slice(0, 2).map(async (p, pIdx) => {
+            const slotKey = `p-${sp.teamIdx}-${pIdx}`;
+            return `
+              <div class="spotlight-member-card" style="--tc:${esc(team.color)}" data-voice-slot="${slotKey}">
+                ${await renderCamAvatar({
+                  slotKey,
+                  name: p.name,
+                  avatarUrl: p.avatar,
+                  color: team.color,
+                  sizeClass: "spotlight-member-cam"
+                })}
+                <div style="font-weight:900;font-size:1.35rem">${esc(p.name)}</div>
+                <div class="muted">${esc(p.role || "Zawodnik")}</div>
+              </div>
+            `;
+          })
+        )
+      ).join("");
+
+      const lifelinesHtml = team.lifelines
+        .map((l, lIdx) => {
+          const sug = getSuggestionMeta("lifeline", l.id);
+          return `
+            <button class="lifeline-pill ${l.used ? "used" : ""} ${sug.cls}" data-toggle-lifeline="${sp.teamIdx}:${lIdx}">
+              <span>${esc(l.icon || "⭐")}</span>
+              <span>${esc(l.name)}</span>
+              ${sug.matches.length ? `<span class="lifeline-suggest-tag" style="background:${esc(team.color)};color:${sp.teamIdx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>` : ""}
+            </button>
+          `;
+        })
+        .join("");
+
+      box.innerHTML = `
+        <div class="spotlight-team-stage" style="--tc:${esc(team.color)}">
+          <div style="display:flex;align-items:center;justify-content:center;gap:12px">
+            ${team.image ? `<img class="dock-team-logo" style="width:44px;height:44px" src="${esc(team.image)}" alt="" />` : `<span style="font-size:2rem">${esc(team.icon || "⭐")}</span>`}
+            <div class="spotlight-title" style="--tc:${esc(team.color)}">${esc(team.name)} — ${team.score} PKT</div>
+          </div>
+          ${
+            activeQText
+              ? `<div class="spotlight-question-banner" style="--tc:${esc(team.color)}">
+                  <div class="section-pill" style="margin-bottom:8px">${esc(activeQBadge)}</div>
+                  <div class="big-question-text">${esc(activeQText)}</div>
+                  ${showAns && activeAText ? `<div class="answer-reveal-box" style="margin-top:12px"><strong>${esc(activeAText)}</strong></div>` : ""}
+                </div>`
+              : ""
+          }
+          <div class="spotlight-team-players">
+            ${membersHtml || '<p class="muted">Brak graczy w drużynie</p>'}
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:8px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;font-size:0.74rem">Koła Ratunkowe</div>
+            <div class="spotlight-lifelines-row">${lifelinesHtml}</div>
+          </div>
+        </div>
+      `;
+      window.TurniejNet?.attachStreamsToDOM();
     }
   }
 
@@ -2201,22 +2320,37 @@
   if (window.TurniejNet) {
     window.TurniejNet.init({
       getPublicState: buildPublicState,
+      getTeamsMeta: () => state.config.teams.map((t) => ({ name: t.name, icon: t.icon, color: t.color })),
       onToast: (m, c) => toast(m, c),
       onMicLevel: (pct) => {
         const meter = $("#gate-mic-meter");
         if (meter) meter.style.width = `${pct}%`;
       },
-      onPlayerJoin: (info) => {
-        const team = state.config.teams[info.teamIdx];
-        if (!team) return;
-        while (team.players.length <= info.playerIdx) {
-          team.players.push({ name: `Gracz ${team.players.length + 1}`, role: "Zawodnik", avatar: "" });
+      onRoomProbeInfo: (info) => {
+        gateRoomProbeInfo = info;
+        renderGateTeamCards();
+      },
+      onJoinRejected: (reason) => {
+        toast(`❌ ${reason}`, "#ef4444");
+        showEntryGate("player", $("#gate-room-code")?.value || "");
+      },
+      onRosterSync: (peers) => {
+        // Pokój online: pokazujemy WYŁĄCZNIE żywych, połączonych graczy (maks. 2 na drużynę)!
+        for (let tIdx = 0; tIdx < 2; tIdx++) {
+          const teamPeers = peers
+            .filter((p) => p.teamIdx === tIdx)
+            .sort((a, b) => a.playerIdx - b.playerIdx)
+            .slice(0, 2);
+          state.config.teams[tIdx].players = teamPeers.map((p) => ({
+            name: p.name,
+            role: p.isCaptain ? "👑 Kapitan" : "Zawodnik",
+            avatar: p.avatar || ""
+          }));
         }
-        team.players[info.playerIdx].name = info.name;
-        if (info.isCaptain) team.players[info.playerIdx].role = "👑 Kapitan";
         saveState(true);
         renderPlayersDocks();
         renderLobby();
+        if (state.runtime.spotlight?.kind === "team") renderSpotlight();
       },
       onTeamImageUpdate: (teamIdx, dataUrl) => {
         const team = state.config.teams[teamIdx];
@@ -2241,6 +2375,7 @@
       onSuggestionUpdate: () => {
         renderPlayersDocks();
         renderLobby();
+        if (state.runtime.spotlight?.kind === "team") renderSpotlight();
         if (state.runtime.view === "bingo") renderBingo();
         if (state.runtime.view === "clues") renderFourClues();
         if (state.runtime.view === "auction") renderAuction();
@@ -2265,15 +2400,60 @@
     });
   }
 
-  // -------------------- EKRAN WEJŚCIOWY (ENTRY GATE + HASŁO CATCODE) --------------------
-  function populateEntryGate() {
-    $("#gate-title").textContent = state.config.meta.title || "TURNIEJ O GRACH";
-    const sel = $("#gate-team-idx");
-    if (sel) {
-      sel.innerHTML = state.config.teams
-        .map((t, i) => `<option value="${i}">${esc(t.icon)} ${esc(t.name)}</option>`)
-        .join("");
+  // -------------------- EKRAN WEJŚCIOWY (CZYSTY WYBÓR DRUŻYNY + PROBE + HASŁO CATCODE) --------------------
+  function renderGateTeamCards() {
+    const wrap = $("#gate-team-cards");
+    if (!wrap) return;
+    const teamsInfo = gateRoomProbeInfo?.teams || state.config.teams.map((t, i) => ({
+      idx: i,
+      name: t.name,
+      icon: t.icon,
+      color: t.color,
+      count: 0,
+      max: 2,
+      hasCaptain: false,
+      players: []
+    }));
+
+    // Jeśli wybrana drużyna jest pełna, automatycznie przełącz na wolną!
+    if (teamsInfo[selectedGateTeamIdx]?.count >= 2 && teamsInfo[1 - selectedGateTeamIdx]?.count < 2) {
+      selectedGateTeamIdx = 1 - selectedGateTeamIdx;
     }
+
+    wrap.innerHTML = teamsInfo
+      .map((t) => {
+        const isFull = t.count >= (t.max || 2);
+        const isSel = selectedGateTeamIdx === t.idx;
+        return `
+          <button type="button" class="gate-team-card ${isSel ? "selected" : ""}" style="--tc:${esc(t.color)}" data-select-gate-team="${t.idx}" ${isFull ? "disabled" : ""}>
+            <span style="font-size:1.45rem">${esc(t.icon || "⭐")}</span>
+            <span class="gtc-name">${esc(t.name)}</span>
+            <span class="gtc-meta">${isFull ? "PEŁNA (2/2)" : `${t.count} / 2 graczy`} ${t.hasCaptain ? "• 👑" : ""}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    // Blokada opcji Kapitana jeśli w wybranej drużynie już jest Kapitan!
+    const selTeam = teamsInfo[selectedGateTeamIdx];
+    const capChk = $("#gate-is-captain");
+    const capChip = $("#gate-captain-chip");
+    const capLbl = $("#gate-captain-label");
+    if (capChk && capChip && capLbl) {
+      const capTaken = Boolean(selTeam?.hasCaptain);
+      capChk.disabled = capTaken;
+      if (capTaken) {
+        capChk.checked = false;
+        $("#gate-team-logo-row")?.classList.add("hidden");
+      }
+      capChip.classList.toggle("is-disabled", capTaken);
+      capLbl.textContent = capTaken ? "👑 Kapitan już wybrany" : "👑 Kapitan drużyny";
+    }
+  }
+
+  function populateEntryGate() {
+    $("#gate-title").textContent = state.config.meta.title || "TURNIEJ WIEDZY";
+    renderGateTeamCards();
     updateGateMediaButtons();
   }
 
@@ -2300,14 +2480,24 @@
   }
 
   function showEntryGate(tab = "player", prefillRoom = "") {
+    gateRoomProbeInfo = null;
     populateEntryGate();
     if (prefillRoom) {
       const codeInp = $("#gate-room-code");
       if (codeInp) codeInp.value = prefillRoom.toUpperCase();
+      window.TurniejNet?.probeRoom(prefillRoom);
     }
     switchGateTab(tab);
     $("#entry-gate").classList.remove("hidden");
     document.body.classList.add("role-locked");
+  }
+
+  function toggleHostPreviewMode(forceVal = null) {
+    if (!window.TurniejNet?.isHost()) return;
+    hostPreviewMode = forceVal !== null ? Boolean(forceVal) : !hostPreviewMode;
+    document.body.classList.toggle("host-preview-mode", hostPreviewMode);
+    SoundFX.click();
+    if (hostPreviewMode) toast("👁️ Tryb Prezentacji (Widok Gracza) — naciśnij P, aby wrócić!", "#00e5ff");
   }
 
   function switchGateTab(tab) {
@@ -2351,7 +2541,7 @@
         toast("Widokiem steruje Gospodarz!", "#fbbf24");
         return;
       }
-      SoundFX.click();
+      SoundFX.nav();
       switchView(target.dataset.view);
       return;
     }
@@ -2431,26 +2621,56 @@
       attemptHostLogin();
       return;
     }
+    if (target.dataset.selectGateTeam !== undefined) {
+      selectedGateTeamIdx = Number(target.dataset.selectGateTeam);
+      SoundFX.click();
+      renderGateTeamCards();
+      return;
+    }
+    if (target.dataset.movePlayer) {
+      window.TurniejNet?.hostMovePlayerToOtherTeam(target.dataset.movePlayer);
+      return;
+    }
+    if (target.dataset.toggleCap) {
+      window.TurniejNet?.hostTogglePlayerCaptain(target.dataset.toggleCap);
+      return;
+    }
+    if (target.dataset.spotlightTeam !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      const tIdx = Number(target.dataset.spotlightTeam);
+      state.runtime.spotlight = { kind: "team", teamIdx: tIdx };
+      SoundFX.spotlight();
+      saveState();
+      renderSpotlight();
+      return;
+    }
+    if (target.id === "btn-host-preview" || target.id === "btn-exit-preview") {
+      toggleHostPreviewMode();
+      return;
+    }
+    if (target.id === "btn-open-hotkeys") {
+      $("#hotkeys-modal").classList.remove("hidden");
+      return;
+    }
     if (target.id === "btn-gate-join") {
       const code = ($("#gate-room-code")?.value || "").trim().toUpperCase();
       const nick = ($("#gate-player-name")?.value || "").trim();
-      const teamIdx = Number($("#gate-team-idx")?.value || 0);
-      const playerIdx = Number($("#gate-player-idx")?.value || 0);
-      const isCaptain = Boolean($("#gate-is-captain")?.checked);
+      const teamIdx = selectedGateTeamIdx;
+      const isCaptain = Boolean($("#gate-is-captain")?.checked && !$("#gate-is-captain")?.disabled);
       if (!code) return toast("Wpisz kod pokoju od Gospodarza!", "#ef4444");
       if (!nick) return toast("Wpisz swój nick przed dołączeniem!", "#ef4444");
 
       const ok = window.TurniejNet?.joinRoom({
         code,
         teamIdx,
-        playerIdx,
         name: nick,
         isCaptain,
+        avatar: pendingGateAvatar,
         pendingTeamImage: isCaptain ? pendingGateTeamImage : ""
       });
       if (ok) {
         $("#entry-gate").classList.add("hidden");
-        SoundFX.correct();
+        SoundFX.join();
       }
       return;
     }
@@ -2459,7 +2679,7 @@
     if (target.id === "btn-spotlight-host") {
       if (!window.TurniejNet?.isHost()) return;
       state.runtime.spotlight = { kind: "host" };
-      SoundFX.flip();
+      SoundFX.spotlight();
       saveState();
       renderSpotlight();
       return;
@@ -2704,7 +2924,7 @@
         return;
       }
       state.runtime.cluesRevealed[idx] = true;
-      SoundFX.flip();
+      SoundFX.clueUnblur();
       saveState();
       renderFourClues();
       return;
@@ -3016,7 +3236,12 @@
       return;
     }
     if (target.dataset.edAddPlayer !== undefined) {
-      state.config.teams[Number(target.dataset.edAddPlayer)].players.push({ name: "Nowy Gracz", role: "Zawodnik", avatar: "" });
+      const team = state.config.teams[Number(target.dataset.edAddPlayer)];
+      if (team.players.length >= 2) {
+        toast("Maksymalnie 2 graczy w jednej drużynie!", "#fbbf24");
+        return;
+      }
+      team.players.push({ name: `Gracz ${team.players.length + 1}`, role: "Zawodnik", avatar: "" });
       saveState();
       renderAll();
       renderEditor();
@@ -3138,6 +3363,11 @@
   // -------------------- INPUT / CHANGE --------------------
   document.addEventListener("input", (e) => {
     const el = e.target;
+    if (el.id === "gate-room-code") {
+      const val = el.value.trim().toUpperCase();
+      if (val.length >= 5) window.TurniejNet?.probeRoom(val);
+      return;
+    }
     // Suwaki głośności mikrofonu (Entry Gate / Player Dock / Host Online Modal)
     if (el.id === "gate-mic-gain" || el.id === "player-mic-gain" || el.id === "host-mic-gain") {
       const pct = window.TurniejNet?.setMicVolume(el.value) ?? Number(el.value);
@@ -3238,6 +3468,31 @@
       saveState();
       renderBingo();
       renderEditor();
+      return;
+    }
+    if (el.id === "gate-avatar-input" && el.files?.[0]) {
+      try {
+        pendingGateAvatar = await compressImageToDataUrl(el.files[0], 256);
+        const prev = $("#gate-avatar-preview");
+        if (prev) {
+          prev.src = pendingGateAvatar;
+          prev.classList.remove("hidden");
+        }
+        $("#gate-avatar-icon")?.classList.add("hidden");
+        toast("🖼️ Wybrano swój avatar!", "#10b981");
+      } catch (err) {
+        toast(err.message, "#ef4444");
+      }
+      return;
+    }
+    if (el.id === "player-self-avatar-input" && el.files?.[0]) {
+      try {
+        const dataUrl = await compressImageToDataUrl(el.files[0], 256);
+        window.TurniejNet?.sendMyAvatar(dataUrl);
+        toast("🖼️ Zaktualizowano Twój avatar (widoczny dla wszystkich)!", "#10b981");
+      } catch (err) {
+        toast(err.message, "#ef4444");
+      }
       return;
     }
     if (el.id === "gate-is-captain") {
@@ -3537,13 +3792,71 @@
 
     if (!window.TurniejNet?.isHost()) return;
 
-    if (e.key.toLowerCase() === "t") {
+    const k = e.key.toLowerCase();
+    if (k === "p") {
+      toggleHostPreviewMode();
+      return;
+    }
+    if (k === "h" || e.key === "?") {
+      $("#hotkeys-modal").classList.toggle("hidden");
+      return;
+    }
+    if (k === "g") {
+      state.runtime.spotlight = state.runtime.spotlight?.kind === "host" ? null : { kind: "host" };
+      if (state.runtime.spotlight) SoundFX.spotlight();
+      saveState();
+      renderSpotlight();
+      return;
+    }
+    if (k === "q" || k === "w") {
+      const tIdx = k === "q" ? 0 : 1;
+      const same = state.runtime.spotlight?.kind === "team" && state.runtime.spotlight?.teamIdx === tIdx;
+      state.runtime.spotlight = same ? null : { kind: "team", teamIdx: tIdx };
+      if (state.runtime.spotlight) SoundFX.spotlight();
+      saveState();
+      renderSpotlight();
+      return;
+    }
+    if (k === "f") {
+      state.runtime.focusMode = !state.runtime.focusMode;
+      SoundFX.click();
+      saveState();
+      applyFocusMode();
+      return;
+    }
+    if (k === "r") {
+      SoundFX.click();
+      window.TurniejNet.resetBuzzer();
+      toast("🔄 Buzzer zresetowany (R)", "#fbbf24");
+      return;
+    }
+    if (k === "a") {
+      if (state.runtime.bingoActiveKey) {
+        $("#bm-toggle-answer")?.click();
+      } else if (state.runtime.view === "clues") {
+        $("#btn-clues-reveal-answer")?.click();
+      } else if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") {
+        $("#btn-auction-show-answer")?.click();
+      }
+      if (state.runtime.spotlight?.kind === "team") renderSpotlight();
+      return;
+    }
+    if (k === "c") {
+      window.TurniejNet.toggleCamera();
+      return;
+    }
+    if (k === "m") {
+      window.TurniejNet.toggleMic();
+      return;
+    }
+    if (k === "t") {
       if (state.runtime.toolsState?.open) closeToolsModal();
       else openToolsModal();
       return;
     }
     const viewMap = { "1": "lobby", "2": "bingo", "3": "clues", "4": "auction", "5": "numbers" };
     if (viewMap[e.key] && !$$(".modal-backdrop:not(.hidden)").length) {
+      SoundFX.nav();
       switchView(viewMap[e.key]);
     }
   });

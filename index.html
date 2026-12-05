@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TURNIEJ O GRACH — Panel Hosta</title>
+  <title>TURNIEJ WIEDZY — Panel Hosta</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
@@ -15,112 +15,88 @@
   <div class="bg-glow bg-glow-2"></div>
   <canvas id="confetti-canvas"></canvas>
 
-  <!-- EKRAN WEJŚCIOWY (HASŁO GOSPODARZA CATCODE LUB KONFIGURACJA GRACZA PRZY WEJŚCIU) -->
+  <!-- EKRAN WEJŚCIOWY (PROSTY, WIZUALNY WYBÓR DRUŻYNY, AVATARA I KAMERKI LUB HASŁO HOSTA) -->
   <div class="entry-gate" id="entry-gate">
     <div class="entry-gate-card glass-panel">
       <div class="entry-gate-head">
-        <div class="brand-badge" style="width:52px;height:52px;font-size:1.7rem">🎮</div>
+        <div class="brand-badge" style="width:46px;height:46px;font-size:1.5rem">🎮</div>
         <div>
-          <h1 id="gate-title">TURNIEJ O GRACH</h1>
-          <span class="muted">Wybierz rolę — gracze ustawiają nick, kamerkę i dźwięk tylko przy wejściu</span>
+          <h1 id="gate-title">TURNIEJ WIEDZY</h1>
+          <span class="muted" style="font-size:0.8rem">Wybierz drużynę i dołącz do gry</span>
         </div>
       </div>
 
       <div class="editor-tabs" id="gate-tabs">
-        <button class="ed-tab active" data-gate-tab="player">🎮 Dołącz jako Gracz / Kapitan</button>
-        <button class="ed-tab" data-gate-tab="host">🔒 Wejdź jako Gospodarz (Host)</button>
+        <button class="ed-tab active" data-gate-tab="player">🎮 Gracz</button>
+        <button class="ed-tab" data-gate-tab="host">🔒 Gospodarz</button>
       </div>
 
-      <!-- ZAKŁADKA GRACZA (NICK + KAMERA + MIKROFON + DŹWIĘK TYLKO TUTAJ!) -->
+      <!-- ZAKŁADKA GRACZA — CZYSTY, PROSTY INTERFEJS -->
       <div class="entry-gate-body" id="gate-panel-player">
-        <div class="ed-grid-2">
-          <div class="field">
-            <label>Kod Pokoju od Gospodarza</label>
-            <input class="input" id="gate-room-code" placeholder="np. TOG-4829" style="text-transform:uppercase;font-family:var(--font-mono);font-weight:900;font-size:1.05rem" />
-          </div>
-          <div class="field">
-            <label>Twój Nick (widoczny dla wszystkich)</label>
-            <input class="input" id="gate-player-name" placeholder="np. Mruczek" maxlength="24" />
-          </div>
+        <div class="gate-top-identity">
+          <label class="gate-avatar-picker" title="Wybierz swój avatar">
+            <img id="gate-avatar-preview" class="hidden" alt="Avatar" />
+            <span id="gate-avatar-icon">🖼️</span>
+            <input type="file" accept="image/*" hidden id="gate-avatar-input" />
+          </label>
+          <input class="input" id="gate-room-code" placeholder="Kod pokoju (np. TOG-...)" style="max-width:190px;text-transform:uppercase;font-family:var(--font-mono);font-weight:900" />
+          <input class="input" id="gate-player-name" placeholder="Nick (np. Mruczek)" maxlength="24" style="flex:1" />
         </div>
 
-        <div class="ed-grid-2">
-          <div class="field">
-            <label>Drużyna</label>
-            <select class="select" id="gate-team-idx"></select>
-          </div>
-          <div class="field">
-            <label>Twój Slot (miejsce w drużynie)</label>
-            <select class="select" id="gate-player-idx">
-              <option value="0">Slot #1 (Gracz 1)</option>
-              <option value="1">Slot #2 (Gracz 2)</option>
-              <option value="2">Slot #3 (Gracz 3)</option>
-              <option value="3">Slot #4 (Gracz 4)</option>
-            </select>
-          </div>
-        </div>
+        <!-- 2 WIZUALNE KARTY DRUŻYN (MAKS 2 OSOBY W DRUŻYNIE!) -->
+        <div class="gate-team-cards" id="gate-team-cards"></div>
 
-        <div style="margin:6px 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <label class="toggle-chip" style="border-color:rgba(251,191,36,0.5)">
+        <div class="gate-captain-bar">
+          <label class="toggle-chip" id="gate-captain-chip" style="border-color:rgba(251,191,36,0.5)">
             <input type="checkbox" id="gate-is-captain" />
-            <span>👑 Jestem Kapitanem drużyny</span>
+            <span id="gate-captain-label">👑 Kapitan drużyny</span>
           </label>
           <div class="gate-team-logo-row hidden" id="gate-team-logo-row">
             <label class="btn btn-xs btn-warning">
-              🖼️ Obraz Drużyny (Kapitan)
+              🖼️ Logo drużyny
               <input type="file" accept="image/*" hidden id="gate-team-logo-input" />
             </label>
             <img id="gate-team-logo-preview" class="gate-team-logo-thumb hidden" alt="Logo" />
           </div>
         </div>
 
-        <!-- USTAWIENIA KAMERKI, MIKROFONU I DŹWIĘKU (TYLKO PRZY WEJŚCIU) -->
         <div class="gate-media-box">
           <div class="gate-cam-preview-wrap">
             <video id="gate-cam-preview" class="gate-cam-video hidden" autoplay playsinline muted></video>
-            <div class="gate-cam-placeholder" id="gate-cam-placeholder">📷 Podgląd kamerki (wyłączona)</div>
+            <div class="gate-cam-placeholder" id="gate-cam-placeholder">📷 Kamera wył.</div>
           </div>
 
           <div class="gate-media-controls">
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button class="btn btn-xs btn-secondary" type="button" id="btn-gate-cam">📷 Kamera</button>
               <button class="btn btn-xs btn-secondary" type="button" id="btn-gate-mic">🎙️ Mikrofon</button>
-              <button class="btn btn-xs btn-primary" type="button" id="btn-gate-av">🎥+🎙️ Razem</button>
+              <button class="btn btn-xs btn-primary" type="button" id="btn-gate-av">🎥+🎙️</button>
             </div>
-
-            <div class="mic-meter-wrap">
-              <span class="muted" style="font-size:0.74rem">Poziom mikrofonu (obwódka):</span>
-              <div class="mic-meter-track"><div class="mic-meter-fill" id="gate-mic-meter"></div></div>
-            </div>
-
+            <div class="mic-meter-track"><div class="mic-meter-fill" id="gate-mic-meter"></div></div>
             <div class="gate-volume-row">
-              <label class="muted" for="gate-mic-gain" style="font-size:0.78rem">🎙️ Głośność mikrofonu:</label>
+              <span title="Głośność mikrofonu">🎙️</span>
               <input type="range" id="gate-mic-gain" min="0" max="200" value="100" />
-              <span id="gate-mic-gain-label" style="font-family:var(--font-mono);font-size:0.78rem;min-width:42px">100%</span>
-            </div>
-
-            <div class="gate-volume-row">
-              <label class="muted" for="gate-volume-slider" style="font-size:0.78rem">🔊 Efekty gry:</label>
+              <span id="gate-mic-gain-label" style="font-family:var(--font-mono);font-size:0.76rem;min-width:38px">100%</span>
+              <span title="Efekty gry" style="margin-left:6px">🔊</span>
               <input type="range" id="gate-volume-slider" min="0" max="100" value="35" />
-              <span id="gate-volume-label" style="font-family:var(--font-mono);font-size:0.78rem;min-width:42px">35%</span>
+              <span id="gate-volume-label" style="font-family:var(--font-mono);font-size:0.76rem;min-width:34px">35%</span>
             </div>
           </div>
         </div>
 
-        <button class="btn btn-lg btn-primary" style="width:100%;margin-top:14px" id="btn-gate-join">🚀 DOŁĄCZ DO TURNIEJU</button>
+        <button class="btn btn-lg btn-primary" style="width:100%;margin-top:12px" id="btn-gate-join">🚀 DOŁĄCZ</button>
       </div>
 
-      <!-- ZAKŁADKA GOSPODARZA (WYMAGANE HASŁO: CATCODE) -->
+      <!-- ZAKŁADKA GOSPODARZA (HASŁO: CATCODE) -->
       <div class="entry-gate-body hidden" id="gate-panel-host">
         <div class="host-lock-box">
-          <div style="font-size:2.6rem">🔐</div>
-          <h3>Dostęp chroniony hasłem Gospodarza</h3>
-          <p class="muted">Aby otworzyć Panel Hosta, narzędzia oraz podgląd odpowiedzi, wpisz hasło Gospodarza.</p>
-          <div class="field" style="width:100%;max-width:340px;margin-top:8px">
-            <input class="input" type="password" id="gate-host-password" placeholder="Wpisz hasło Gospodarza..." autocomplete="off" style="text-align:center;font-family:var(--font-mono);font-size:1.15rem;letter-spacing:0.12em" />
+          <div style="font-size:2.4rem">🔐</div>
+          <h3>Panel Gospodarza</h3>
+          <div class="field" style="width:100%;max-width:300px">
+            <input class="input" type="password" id="gate-host-password" placeholder="Hasło Gospodarza..." autocomplete="off" style="text-align:center;font-family:var(--font-mono);font-size:1.12rem;letter-spacing:0.12em" />
           </div>
           <div class="gate-error hidden" id="gate-host-error">❌ Nieprawidłowe hasło!</div>
-          <button class="btn btn-lg btn-gold" id="btn-gate-host-login" style="min-width:240px">🔓 Odblokuj Panel Gospodarza</button>
+          <button class="btn btn-lg btn-gold" id="btn-gate-host-login" style="min-width:220px">🔓 Odblokuj</button>
         </div>
       </div>
     </div>
@@ -152,7 +128,7 @@
     <div class="brand" id="brand-header" title="Wróć do Lobby">
       <div class="brand-badge">🎮</div>
       <div>
-        <h1 id="tournament-title">TURNIEJ O GRACH</h1>
+        <h1 id="tournament-title">TURNIEJ WIEDZY</h1>
         <span id="tournament-subtitle" class="brand-sub">Wielki Pojedynek Drużyn</span>
       </div>
     </div>
@@ -188,6 +164,8 @@
     <div class="host-controls">
       <button class="pill-btn accent-green host-only" id="btn-open-network" title="Pokój Online dla graczy">🌐 Online</button>
       <button class="pill-btn accent-cyan host-only" id="btn-open-tools" title="Narzędzia losowości (T)">🛠️ Tools</button>
+      <button class="icon-btn host-only" id="btn-host-preview" title="Widok z perspektywy gracza / Tryb Prezentacji (P)">👁️</button>
+      <button class="icon-btn host-only" id="btn-open-hotkeys" title="Skróty klawiszowe Gospodarza (H)">⌨️</button>
       <button class="icon-btn" id="btn-toggle-hud" title="Pokaż/ukryj panele graczy">👤</button>
       <button class="icon-btn host-only" id="btn-sound" title="Dźwięki Hosta">🔊</button>
       <button class="pill-btn accent-gold host-only" id="btn-podium" title="Ekran Finałowy">🏆</button>
@@ -203,8 +181,9 @@
     <div class="global-buzzer-bar glass-panel" id="global-buzzer-bar"></div>
   </div>
 
-  <!-- PRZYCISK WYJŚCIA Z TRYBU SKUPIENIA (POWIĘKSZENIA PLANSZY) -->
+  <!-- PRZYCISK WYJŚCIA Z TRYBU SKUPIENIA LUB PODGLĄDU GRACZA -->
   <button class="btn btn-sm btn-gold exit-focus-btn hidden" id="btn-exit-focus">✕ Wyjdź z powiększenia (Esc)</button>
+  <button class="btn btn-xs btn-secondary exit-preview-btn hidden" id="btn-exit-preview">👁️ Tryb Prezentacji — Wróć do Hosta (P)</button>
 
   <!-- GŁÓWNY UKŁAD: LEWY PANEL GRACZY | SCENA GRY | PRAWY PANEL GRACZY -->
   <div class="arena-shell" id="arena-shell">
@@ -473,6 +452,10 @@
         <input type="range" id="player-mic-gain" min="0" max="200" value="100" />
         <span id="player-mic-gain-label">100%</span>
       </div>
+      <label class="btn btn-xs btn-secondary" title="Zmień swój avatar">
+        🖼️ Avatar
+        <input type="file" accept="image/*" hidden id="player-self-avatar-input" />
+      </label>
       <label class="btn btn-xs btn-warning captain-only" title="Ustaw / zmień obraz (logo) swojej drużyny">
         🖼️ Obraz Drużyny
         <input type="file" accept="image/*" hidden id="captain-team-logo-input" />
@@ -482,7 +465,31 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: PEŁNOEKRANOWY SPOTLIGHT (GOSPODARZ / GRACZ / KAFELEK) ==================== -->
+  <!-- ==================== MODAL: SKRÓTY KLAWISZOWE GOSPODARZA (⌨️) ==================== -->
+  <div class="modal-backdrop hidden" id="hotkeys-modal">
+    <div class="modal-card modal-lg glass-panel">
+      <div class="modal-header">
+        <h2>⌨️ Skróty Klawiszowe Gospodarza</h2>
+        <button class="modal-close" data-close="hotkeys-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="hotkeys-grid">
+          <div class="hk-row"><kbd>1</kbd>–<kbd>5</kbd><span>Przełącz grę (Lobby, Bingo, 4 Materiały, Licytacja, Numerki)</span></div>
+          <div class="hk-row"><kbd>P</kbd><span><strong>Widok z perspektywy gracza</strong> (Tryb Prezentacji — ukrywa panel Hosta)</span></div>
+          <div class="hk-row"><kbd>G</kbd><span>Powiększ <strong>Gospodarza</strong> na cały ekran (Spotlight)</span></div>
+          <div class="hk-row"><kbd>Q</kbd> / <kbd>W</kbd><span>Zoom całej <strong>Drużyny 1 (Q) / Drużyny 2 (W)</strong> z kołami i pytaniem</span></div>
+          <div class="hk-row"><kbd>F</kbd><span>Tryb Skupienia (powiększ aktywną planszę na 100% ekranu)</span></div>
+          <div class="hk-row"><kbd>T</kbd><span>Otwórz / zamknij <strong>Narzędzia Losowości (Tools)</strong></span></div>
+          <div class="hk-row"><kbd>A</kbd><span>Pokaż / ukryj <strong>Odpowiedź</strong> w bieżącym pytaniu</span></div>
+          <div class="hk-row"><kbd>R</kbd><span><strong>Reset Buzzera</strong> (odblokuj zgłoszenia drużyn)</span></div>
+          <div class="hk-row"><kbd>C</kbd> / <kbd>M</kbd><span>Włącz / wyłącz <strong>Kamerkę (C)</strong> lub <strong>Mikrofon (M)</strong> Gospodarza</span></div>
+          <div class="hk-row"><kbd>H</kbd> / <kbd>Esc</kbd><span>Pokaż skróty (H) / Zamknij aktywne okno lub powiększenie (Esc)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PEŁNOEKRANOWY SPOTLIGHT (GOSPODARZ / DRUŻYNA+PYTANIE / KAFELEK) ==================== -->
   <div class="modal-backdrop spotlight-backdrop hidden" id="spotlight-modal">
     <div class="spotlight-card glass-panel" id="spotlight-card">
       <button class="modal-close spotlight-close host-only" id="btn-close-spotlight" title="Zamknij pełny ekran (Esc)">✕</button>
@@ -538,6 +545,8 @@
         <div class="bm-options-bar host-only">
           <label class="toggle-chip"><input type="checkbox" id="bm-double-pts" /><span>⚡ x2</span></label>
           <label class="toggle-chip"><input type="checkbox" id="bm-steal-mode" /><span>🔥 Steal</span></label>
+          <button class="btn btn-xs btn-secondary" data-spotlight-team="0" title="Zoom Drużyny 1 z pytaniem i kołami (Q)">🎯 Zoom Team 1</button>
+          <button class="btn btn-xs btn-secondary" data-spotlight-team="1" title="Zoom Drużyny 2 z pytaniem i kołami (W)">🎯 Zoom Team 2</button>
           <div class="bm-quick-paint">
             <span class="muted">🎨</span>
             <button class="paint-dot" id="bm-paint-t1" title="Kolor Team 1"></button>

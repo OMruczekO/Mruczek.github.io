@@ -1,11 +1,12 @@
 // ============================================================================
-// NETWORK.JS — Pełny WebRTC Mesh (PeerJS + Local BroadcastChannel),
-// Niezawodne Audio (<audio> + GainNode 0-200%), Kamerki, VAD Obwódki,
-// Moderacja Hosta (Mute / Wyłącz Kamerę), Buzzer & Podświetlenia Drużyn
+// NETWORK.JS — Pełny WebRTC Mesh (PeerJS + BroadcastChannel), Room Probe,
+// Limit 2 graczy/drużynę, 1 Kapitan/drużynę, Przydział przez Hosta,
+// Znikający gracze po rozłączeniu, Audio GainNode, Moderacja & Avatary
 // ============================================================================
 
 window.TurniejNet = (() => {
   const PEER_PREFIX = "tog26-";
+  const MAX_PER_TEAM = 2;
 
   let role = "locked"; // "locked" | "host" | "player"
   let roomCode = "";
@@ -23,49 +24,52 @@ window.TurniejNet = (() => {
   let peer = null;
   let myPeerId = "";
   let hostConn = null;
-  let clientConns = new Map(); // peerId -> DataConnection
-  let activeMediaCalls = new Map(); // remotePeerId -> MediaConnection
+  let clientConns = new Map();
+  let activeMediaCalls = new Map();
   let bc = null;
+  let probeBc = null;
+  let probePeer = null;
   let myLocalId = "cli_" + Math.random().toString(36).slice(2, 9);
   const localRTCPeers = new Map();
 
-  let connectedPeers = new Map(); // id -> { id, peerId, slotKey, teamIdx, playerIdx, name, isCaptain }
-  const streamsBySlot = new Map(); // slotKey -> MediaStream
-  const speakingBySlot = new Map(); // slotKey -> boolean
-  const vadMonitors = new Map(); // slotKey -> { stop }
-  const remoteAudioEls = new Map(); // slotKey -> HTMLAudioElement
+  let connectedPeers = new Map(); // id -> { id, peerId, slotKey, teamIdx, playerIdx, name, avatar, isCaptain }
+  const streamsBySlot = new Map();
+  const speakingBySlot = new Map();
+  const vadMonitors = new Map();
+  const remoteAudioEls = new Map();
 
-  // Moderacja Hosta per slot: { muted: boolean, camDisabled: boolean }
   let moderationBySlot = {};
 
-  // Lokalne media + GainNode do głośności mikrofonu (0% - 200%)
   let localVideoTrack = null;
   let rawMicTrack = null;
   let processedMicTrack = null;
   let micGainNode = null;
-  let micGainValue = 1.0; // 100%
+  let micGainValue = 1.0;
   let micDestNode = null;
   let micSourceNode = null;
   let localCombinedStream = null;
   let camEnabled = false;
   let micEnabled = false;
-  let playRemoteAudio = true; // DOMYŚLNIE WŁĄCZONE — dźwięk przechodzi od razu na GitHub Pages!
+  let playRemoteAudio = true;
 
   let buzzerState = { locked: false, entries: [] };
-  let captainSuggestions = {}; // "${teamIdx}:lifeline" | "${teamIdx}:board"
+  let captainSuggestions = {};
 
   let callbacks = {
     onStateSync: () => {},
     onStatusChange: () => {},
-    onPlayerJoin: () => {},
+    onRosterSync: () => {},
     onTeamImageUpdate: () => {},
+    onRoomProbeInfo: () => {},
+    onJoinRejected: () => {},
     onBuzzerUpdate: () => {},
     onSuggestionUpdate: () => {},
     onModerationUpdate: () => {},
     onRemoteSplash: () => {},
     onMicLevel: () => {},
     onToast: () => {},
-    getPublicState: () => null
+    getPublicState: () => null,
+    getTeamsMeta: () => []
   };
 
   const ICE_CONFIG = {
@@ -84,7 +88,7 @@ window.TurniejNet = (() => {
     return `TOG-${code}`;
   }
 
-  // -------------------- DEDYKOWANE ODTWARZANIE AUDIO WEBRTC --------------------
+  // -------------------- DEDYKOWANE AUDIO WEBRTC --------------------
   function getRemoteAudioContainer() {
     let box = document.getElementById("webrtc-audio-pool");
     if (!box) {
@@ -98,7 +102,6 @@ window.TurniejNet = (() => {
 
   function syncRemoteAudioElements() {
     const container = getRemoteAudioContainer();
-    // Usuń nieistniejące sloty
     remoteAudioEls.forEach((audioEl, slot) => {
       if (!streamsBySlot.has(slot) || slot === mySlot.slotKey) {
         audioEl.srcObject = null;
@@ -121,9 +124,7 @@ window.TurniejNet = (() => {
         container.appendChild(audioEl);
         remoteAudioEls.set(slot, audioEl);
       }
-      if (audioEl.srcObject !== stream) {
-        audioEl.srcObject = stream;
-      }
+      if (audioEl.srcObject !== stream) audioEl.srcObject = stream;
       const mod = moderationBySlot[slot] || {};
       audioEl.muted = !playRemoteAudio || Boolean(mod.muted);
       audioEl.volume = 1.0;
@@ -131,17 +132,14 @@ window.TurniejNet = (() => {
     });
   }
 
-  // Odblokuj autoplay audio przy dowolnym kliknięciu użytkownika (wymóg przeglądarek)
   document.addEventListener("pointerdown", () => {
     remoteAudioEls.forEach((el) => {
       if (el.paused && el.srcObject) el.play().catch(() => {});
     });
-    if (sharedAudioCtx && sharedAudioCtx.state === "suspended") {
-      sharedAudioCtx.resume().catch(() => {});
-    }
+    if (sharedAudioCtx && sharedAudioCtx.state === "suspended") sharedAudioCtx.resume().catch(() => {});
   });
 
-  // -------------------- DOM SYNC DLA KAMER I OBWÓDEK MÓWIENIA --------------------
+  // -------------------- DOM SYNC KAMER I OBWÓDEK MÓWIENIA --------------------
   function attachStreamsToDOM() {
     const gateVid = document.getElementById("gate-cam-preview");
     const gatePh = document.getElementById("gate-cam-placeholder");
@@ -168,7 +166,6 @@ window.TurniejNet = (() => {
       const parent = video.closest(".cam-avatar-frame, .spotlight-cam-wrap");
       if (hasLiveVideo) {
         if (video.srcObject !== stream) video.srcObject = stream;
-        // Audio odtwarzane jest przez dedykowany <audio>, więc <video> jest wyciszone (brak podwójnego dźwięku!)
         video.muted = true;
         video.classList.remove("hidden");
         video.play().catch(() => {});
@@ -250,9 +247,7 @@ window.TurniejNet = (() => {
   function setMicVolume(pct) {
     const clamped = Math.max(0, Math.min(200, Number(pct)));
     micGainValue = clamped / 100;
-    if (micGainNode && sharedAudioCtx) {
-      micGainNode.gain.setValueAtTime(micGainValue, sharedAudioCtx.currentTime);
-    }
+    if (micGainNode && sharedAudioCtx) micGainNode.gain.setValueAtTime(micGainValue, sharedAudioCtx.currentTime);
     return clamped;
   }
 
@@ -322,7 +317,7 @@ window.TurniejNet = (() => {
     }
   }
 
-  // -------------------- LOKALNA KAMERA, MIKROFON I MODERACJA --------------------
+  // -------------------- LOKALNA KAMERA & MIKROFON --------------------
   function applyLocalModerationToTracks() {
     const mod = moderationBySlot[mySlot.slotKey] || {};
     if (localVideoTrack) localVideoTrack.enabled = camEnabled && !mod.camDisabled;
@@ -545,22 +540,18 @@ window.TurniejNet = (() => {
     }
   }
 
-  // -------------------- PEERJS FULL MESH CALLS (KAŻDY SŁYSZY I WIDZI KAŻDEGO!) --------------------
+  // -------------------- PEERJS FULL MESH --------------------
   function bindMediaCall(call, fallbackSlotKey) {
     const remotePeerId = call.peer;
     const prev = activeMediaCalls.get(remotePeerId);
-    if (prev && prev !== call) {
-      try { prev.close(); } catch {}
-    }
+    if (prev && prev !== call) { try { prev.close(); } catch {} }
     activeMediaCalls.set(remotePeerId, call);
 
     call.on("stream", (remoteStream) => {
       const slot = call.metadata?.slotKey || fallbackSlotKey;
       if (!slot) return;
       streamsBySlot.set(slot, remoteStream);
-      if (remoteStream.getAudioTracks().length) {
-        startVAD(remoteStream, slot, role === "host", false);
-      }
+      if (remoteStream.getAudioTracks().length) startVAD(remoteStream, slot, role === "host", false);
       attachStreamsToDOM();
     });
     call.on("close", () => {
@@ -573,31 +564,22 @@ window.TurniejNet = (() => {
     try {
       const call = peer.call(remotePeerId, localCombinedStream, { metadata: { slotKey: mySlot.slotKey } });
       if (call) bindMediaCall(call, fallbackSlotKey);
-    } catch (e) {
-      console.warn("callPeerWithStream error:", e);
-    }
+    } catch {}
   }
 
   function pushMediaToPeers() {
     if (!localCombinedStream || !isRoomActive) return;
     if (peer) {
       if (role === "host") {
-        connectedPeers.forEach((p) => {
-          if (p.peerId) callPeerWithStream(p.peerId, p.slotKey);
-        });
+        connectedPeers.forEach((p) => { if (p.peerId) callPeerWithStream(p.peerId, p.slotKey); });
       } else if (role === "player") {
-        // Zadzwoń do Hosta ORAZ do wszystkich pozostałych podłączonych graczy (Mesh!)
         if (hostConn && hostConn.open) callPeerWithStream(PEER_PREFIX + roomCode, "host");
-        connectedPeers.forEach((p) => {
-          if (p.peerId && p.peerId !== myPeerId) callPeerWithStream(p.peerId, p.slotKey);
-        });
+        connectedPeers.forEach((p) => { if (p.peerId && p.peerId !== myPeerId) callPeerWithStream(p.peerId, p.slotKey); });
       }
     }
     if (bc) {
       if (role === "host") {
-        connectedPeers.forEach((p, id) => {
-          if (!clientConns.has(id)) startLocalRTCOffer(id).catch(() => {});
-        });
+        connectedPeers.forEach((p, id) => { if (!clientConns.has(id)) startLocalRTCOffer(id).catch(() => {}); });
       } else if (role === "player" && transport === "local") {
         startLocalRTCOffer("host").catch(() => {});
       }
@@ -605,12 +587,19 @@ window.TurniejNet = (() => {
   }
 
   // -------------------- WYSYŁANIE WIADOMOŚCI --------------------
+  function sendToClient(clientId, msg) {
+    const conn = clientConns.get(clientId);
+    if (conn && conn.open) {
+      try { conn.send(msg); } catch {}
+    } else if (bc) {
+      try { bc.postMessage({ from: "host", to: clientId, msg }); } catch {}
+    }
+  }
+
   function broadcastToClients(msg) {
     if (role !== "host" || !isRoomActive) return;
     clientConns.forEach((conn) => {
-      if (conn.open) {
-        try { conn.send(msg); } catch {}
-      }
+      if (conn.open) { try { conn.send(msg); } catch {} }
     });
     if (bc) {
       try { bc.postMessage({ from: "host", msg }); } catch {}
@@ -619,12 +608,56 @@ window.TurniejNet = (() => {
 
   function sendToHost(msg) {
     if (role !== "player" || !isRoomActive) return;
-    if (hostConn && hostConn.open) {
-      try { hostConn.send(msg); } catch {}
+    if (hostConn && hostConn.open) { try { hostConn.send(msg); } catch {} }
+    if (bc) { try { bc.postMessage({ from: myLocalId, msg }); } catch {} }
+  }
+
+  function buildRoomProbeSummary() {
+    const metaTeams = callbacks.getTeamsMeta() || [];
+    const peersArr = Array.from(connectedPeers.values());
+    return {
+      roomCode,
+      teams: [0, 1].map((idx) => {
+        const list = peersArr.filter((p) => p.teamIdx === idx);
+        const t = metaTeams[idx] || { name: `Team ${idx + 1}`, icon: idx === 0 ? "⚡" : "🔥", color: idx === 0 ? "#00e5ff" : "#ff2a6d" };
+        return {
+          idx,
+          name: t.name,
+          icon: t.icon,
+          color: t.color,
+          count: list.length,
+          max: MAX_PER_TEAM,
+          hasCaptain: list.some((p) => p.isCaptain),
+          players: list.map((p) => p.name)
+        };
+      })
+    };
+  }
+
+  function normalizeTeamIndices() {
+    for (let tIdx = 0; tIdx < 2; tIdx++) {
+      const members = Array.from(connectedPeers.values())
+        .filter((p) => p.teamIdx === tIdx)
+        .sort((a, b) => a.playerIdx - b.playerIdx);
+      members.forEach((p, newIdx) => {
+        const oldSlot = p.slotKey;
+        const newSlot = `p-${tIdx}-${newIdx}`;
+        p.playerIdx = newIdx;
+        p.slotKey = newSlot;
+        if (oldSlot !== newSlot && streamsBySlot.has(oldSlot)) {
+          streamsBySlot.set(newSlot, streamsBySlot.get(oldSlot));
+          streamsBySlot.delete(oldSlot);
+        }
+      });
     }
-    if (bc) {
-      try { bc.postMessage({ from: myLocalId, msg }); } catch {}
-    }
+  }
+
+  function syncHostRosterAndBroadcast() {
+    normalizeTeamIndices();
+    callbacks.onRosterSync(Array.from(connectedPeers.values()));
+    broadcastFullState();
+    // Wyślij zaktualizowane info o wolnych miejscach także osobom na Entry Gate!
+    broadcastToClients({ type: "room-info", info: buildRoomProbeSummary() });
   }
 
   function broadcastFullState() {
@@ -641,6 +674,49 @@ window.TurniejNet = (() => {
     });
   }
 
+  // -------------------- ROOM PROBE (SPRAWDZENIE WOLNYCH MIEJSC PRZED WEJŚCIEM!) --------------------
+  function stopProbe() {
+    if (probeBc) { try { probeBc.close(); } catch {} probeBc = null; }
+    if (probePeer) { try { probePeer.destroy(); } catch {} probePeer = null; }
+  }
+
+  function probeRoom(code) {
+    stopProbe();
+    const clean = String(code || "").trim().toUpperCase();
+    if (clean.length < 4) return;
+    let gotLocal = false;
+
+    if (window.BroadcastChannel) {
+      probeBc = new BroadcastChannel(PEER_PREFIX + clean);
+      probeBc.onmessage = (ev) => {
+        if (ev.data?.from === "host" && ev.data?.msg?.type === "room-info") {
+          gotLocal = true;
+          callbacks.onRoomProbeInfo(ev.data.msg.info);
+        }
+      };
+      probeBc.postMessage({ from: myLocalId, msg: { type: "probe" } });
+    }
+
+    if (window.Peer) {
+      setTimeout(() => {
+        if (gotLocal) return;
+        try {
+          probePeer = new window.Peer(undefined, { debug: 0, config: ICE_CONFIG });
+          probePeer.on("open", () => {
+            const c = probePeer.connect(PEER_PREFIX + clean, { reliable: true });
+            c.on("open", () => c.send({ type: "probe" }));
+            c.on("data", (d) => {
+              if (d?.type === "room-info") {
+                callbacks.onRoomProbeInfo(d.info);
+                setTimeout(stopProbe, 200);
+              }
+            });
+          });
+        } catch {}
+      }, 240);
+    }
+  }
+
   // -------------------- OBSŁUGA WIADOMOŚCI (HOST) --------------------
   function handleHostIncoming(senderId, msg) {
     if (!msg || !msg.type) return;
@@ -649,21 +725,57 @@ window.TurniejNet = (() => {
       return;
     }
 
+    if (msg.type === "probe") {
+      sendToClient(senderId, { type: "room-info", info: buildRoomProbeSummary() });
+      return;
+    }
+
     if (msg.type === "hello") {
+      const reqTeam = Number(msg.teamIdx) === 1 ? 1 : 0;
+      const existingSame = connectedPeers.get(senderId);
+      const teamMembers = Array.from(connectedPeers.values()).filter((p) => p.teamIdx === reqTeam && p.id !== senderId);
+
+      // ŚCISŁY LIMIT: MAKS 2 OSOBY W DRUŻYNIE!
+      if (teamMembers.length >= MAX_PER_TEAM) {
+        sendToClient(senderId, {
+          type: "join-rejected",
+          reason: `Drużyna ${reqTeam + 1} jest już pełna (maks. ${MAX_PER_TEAM} osoby)! Wybierz drugą drużynę.`
+        });
+        return;
+      }
+
+      // ŚCISŁY LIMIT: MAKS 1 KAPITAN NA DRUŻYNĘ!
+      const alreadyHasCaptain = teamMembers.some((p) => p.isCaptain);
+      const grantedCaptain = Boolean(msg.isCaptain) && !alreadyHasCaptain;
+      const assignedIdx = teamMembers.some((p) => p.playerIdx === 0) ? 1 : 0;
+      const assignedSlot = `p-${reqTeam}-${assignedIdx}`;
+
       const info = {
         id: senderId,
         peerId: msg.peerId || (clientConns.has(senderId) ? senderId : ""),
-        slotKey: msg.slotKey,
-        teamIdx: Number(msg.teamIdx),
-        playerIdx: Number(msg.playerIdx),
-        name: (msg.name || "Gracz").trim(),
-        isCaptain: Boolean(msg.isCaptain)
+        slotKey: assignedSlot,
+        teamIdx: reqTeam,
+        playerIdx: assignedIdx,
+        name: (msg.name || "Gracz").trim().slice(0, 24),
+        avatar: typeof msg.avatar === "string" && msg.avatar.startsWith("data:image/") ? msg.avatar : existingSame?.avatar || "",
+        isCaptain: grantedCaptain
       };
+
       connectedPeers.set(senderId, info);
-      callbacks.onPlayerJoin(info);
+      sendToClient(senderId, {
+        type: "assign-slot",
+        slotKey: info.slotKey,
+        teamIdx: info.teamIdx,
+        playerIdx: info.playerIdx,
+        isCaptain: info.isCaptain,
+        captainDenied: Boolean(msg.isCaptain) && !grantedCaptain
+      });
+
+      if (window.SoundFX) window.SoundFX.join();
       callbacks.onToast(`🌐 Dołączył: ${info.name}${info.isCaptain ? " (👑 Kapitan)" : ""}`, "#00e5ff");
+      syncHostRosterAndBroadcast();
       callbacks.onStatusChange();
-      broadcastFullState();
+
       if (localCombinedStream) {
         if (peer && info.peerId) callPeerWithStream(info.peerId, info.slotKey);
         else if (bc) startLocalRTCOffer(senderId).catch(() => {});
@@ -678,9 +790,20 @@ window.TurniejNet = (() => {
         stopVAD(info.slotKey);
         streamsBySlot.delete(info.slotKey);
         connectedPeers.delete(senderId);
+        if (window.SoundFX) window.SoundFX.leave();
+        callbacks.onToast(`👋 Rozłączył się: ${info.name}`, "#94a3b8");
+        syncHostRosterAndBroadcast();
         attachStreamsToDOM();
         callbacks.onStatusChange();
-        broadcastFullState();
+      }
+      return;
+    }
+
+    if (msg.type === "player-avatar") {
+      const info = connectedPeers.get(senderId);
+      if (info && typeof msg.dataUrl === "string" && msg.dataUrl.startsWith("data:image/")) {
+        info.avatar = msg.dataUrl;
+        syncHostRosterAndBroadcast();
       }
       return;
     }
@@ -694,22 +817,24 @@ window.TurniejNet = (() => {
       const peerInfo = connectedPeers.get(senderId);
       if (peerInfo && !peerInfo.isCaptain) return;
       if (typeof msg.dataUrl === "string" && msg.dataUrl.startsWith("data:image/")) {
-        callbacks.onTeamImageUpdate(Number(msg.teamIdx), msg.dataUrl);
+        callbacks.onTeamImageUpdate(peerInfo ? peerInfo.teamIdx : Number(msg.teamIdx), msg.dataUrl);
       }
       return;
     }
 
     if (msg.type === "buzz") {
       if (buzzerState.locked) return;
-      if (buzzerState.entries.some((e) => e.slotKey === msg.slotKey)) return;
+      const peerInfo = connectedPeers.get(senderId);
+      const slotKey = peerInfo ? peerInfo.slotKey : msg.slotKey;
+      if (buzzerState.entries.some((e) => e.slotKey === slotKey)) return;
       const now = Date.now();
       const isNewFirst = buzzerState.entries.length === 0;
       const firstAt = isNewFirst ? now : buzzerState.entries[0].at;
       buzzerState.entries.push({
-        slotKey: msg.slotKey,
-        teamIdx: Number(msg.teamIdx),
-        playerIdx: Number(msg.playerIdx),
-        playerName: msg.playerName || "Gracz",
+        slotKey,
+        teamIdx: peerInfo ? peerInfo.teamIdx : Number(msg.teamIdx),
+        playerIdx: peerInfo ? peerInfo.playerIdx : Number(msg.playerIdx),
+        playerName: peerInfo ? peerInfo.name : msg.playerName || "Gracz",
         deltaMs: now - firstAt,
         at: now
       });
@@ -722,8 +847,9 @@ window.TurniejNet = (() => {
     if (msg.type === "suggest") {
       const peerInfo = connectedPeers.get(senderId);
       if (peerInfo && !peerInfo.isCaptain) return;
+      const tIdx = peerInfo ? peerInfo.teamIdx : Number(msg.teamIdx);
       const group = msg.kind === "lifeline" ? "lifeline" : "board";
-      const key = `${msg.teamIdx}:${group}`;
+      const key = `${tIdx}:${group}`;
       const existing = captainSuggestions[key];
       if (existing && existing.kind === msg.kind && String(existing.targetId) === String(msg.targetId)) {
         delete captainSuggestions[key];
@@ -732,8 +858,8 @@ window.TurniejNet = (() => {
           kind: msg.kind,
           targetId: msg.targetId,
           label: msg.label,
-          playerName: msg.playerName || peerInfo?.name || "Kapitan",
-          teamIdx: Number(msg.teamIdx),
+          playerName: peerInfo?.name || msg.playerName || "Kapitan",
+          teamIdx: tIdx,
           at: Date.now()
         };
         if (window.SoundFX) window.SoundFX.suggest();
@@ -743,11 +869,112 @@ window.TurniejNet = (() => {
     }
   }
 
+  // -------------------- PRZYDZIAŁ DRUŻYN PRZEZ HOSTA --------------------
+  function hostMovePlayerToOtherTeam(peerId) {
+    if (role !== "host") return;
+    const p = connectedPeers.get(peerId);
+    if (!p) return;
+    const fromTeam = p.teamIdx;
+    const toTeam = fromTeam === 0 ? 1 : 0;
+    const targetMembers = Array.from(connectedPeers.values()).filter((x) => x.teamIdx === toTeam);
+
+    if (targetMembers.length >= MAX_PER_TEAM) {
+      // Zamień z ostatnim graczem z drugiej drużyny!
+      const swapped = targetMembers[targetMembers.length - 1];
+      swapped.teamIdx = fromTeam;
+      swapped.isCaptain = false;
+      p.teamIdx = toTeam;
+      p.isCaptain = false;
+      normalizeTeamIndices();
+      sendToClient(swapped.id, {
+        type: "assign-slot",
+        slotKey: swapped.slotKey,
+        teamIdx: swapped.teamIdx,
+        playerIdx: swapped.playerIdx,
+        isCaptain: swapped.isCaptain
+      });
+    } else {
+      const targetHasCap = targetMembers.some((x) => x.isCaptain);
+      p.teamIdx = toTeam;
+      if (targetHasCap) p.isCaptain = false;
+      normalizeTeamIndices();
+    }
+
+    sendToClient(p.id, {
+      type: "assign-slot",
+      slotKey: p.slotKey,
+      teamIdx: p.teamIdx,
+      playerIdx: p.playerIdx,
+      isCaptain: p.isCaptain
+    });
+    if (window.SoundFX) window.SoundFX.teamMove();
+    syncHostRosterAndBroadcast();
+    callbacks.onStatusChange();
+  }
+
+  function hostTogglePlayerCaptain(peerId) {
+    if (role !== "host") return;
+    const p = connectedPeers.get(peerId);
+    if (!p) return;
+    const makeCaptain = !p.isCaptain;
+    if (makeCaptain) {
+      // Zabierz rolę kapitana ewentualnemu dotychczasowemu kapitanowi w tej samej drużynie
+      connectedPeers.forEach((other) => {
+        if (other.teamIdx === p.teamIdx && other.id !== p.id && other.isCaptain) {
+          other.isCaptain = false;
+          sendToClient(other.id, {
+            type: "assign-slot",
+            slotKey: other.slotKey,
+            teamIdx: other.teamIdx,
+            playerIdx: other.playerIdx,
+            isCaptain: false
+          });
+        }
+      });
+    }
+    p.isCaptain = makeCaptain;
+    sendToClient(p.id, {
+      type: "assign-slot",
+      slotKey: p.slotKey,
+      teamIdx: p.teamIdx,
+      playerIdx: p.playerIdx,
+      isCaptain: p.isCaptain
+    });
+    if (window.SoundFX) window.SoundFX.click();
+    syncHostRosterAndBroadcast();
+  }
+
   // -------------------- OBSŁUGA WIADOMOŚCI (GRACZ) --------------------
   function handlePlayerIncoming(senderId, msg) {
     if (!msg || !msg.type) return;
     if (msg.type.startsWith("rtc-")) {
       handleLocalRTCSignal(senderId, msg).catch(() => {});
+      return;
+    }
+
+    if (msg.type === "join-rejected") {
+      callbacks.onJoinRejected(msg.reason || "Nie można dołączyć do tej drużyny.");
+      stopNetwork(true);
+      return;
+    }
+
+    if (msg.type === "assign-slot") {
+      const oldSlot = mySlot.slotKey;
+      mySlot.slotKey = msg.slotKey;
+      mySlot.teamIdx = Number(msg.teamIdx);
+      mySlot.playerIdx = Number(msg.playerIdx);
+      mySlot.isCaptain = Boolean(msg.isCaptain);
+      document.body.classList.toggle("role-captain", mySlot.isCaptain);
+      if (msg.captainDenied) {
+        callbacks.onToast("Ta drużyna ma już Kapitana — dołączyłeś jako Zawodnik!", "#fbbf24");
+      }
+      if (oldSlot !== mySlot.slotKey) rebuildLocalStream(oldSlot);
+      callbacks.onStatusChange();
+      return;
+    }
+
+    if (msg.type === "room-info") {
+      callbacks.onRoomProbeInfo(msg.info);
       return;
     }
 
@@ -766,7 +993,6 @@ window.TurniejNet = (() => {
       callbacks.onModerationUpdate(moderationBySlot);
       callbacks.onStatusChange();
 
-      // Nowo podłączeni koledzy w Meshu (PeerJS): zadzwoń z własnym strumieniem!
       if (peer && localCombinedStream && myPeerId) {
         connectedPeers.forEach((p) => {
           if (p.peerId && p.peerId !== myPeerId && !prevPeerIds.has(p.peerId) && !activeMediaCalls.has(p.peerId)) {
@@ -814,7 +1040,7 @@ window.TurniejNet = (() => {
     if (msg.type === "splash") callbacks.onRemoteSplash(msg);
   }
 
-  // -------------------- MODERACJA HOSTA (MUTE / CAM-OFF) --------------------
+  // -------------------- MODERACJA HOSTA --------------------
   function toggleHostModeration(slotKey, kind) {
     if (role !== "host") return;
     if (!moderationBySlot[slotKey]) moderationBySlot[slotKey] = { muted: false, camDisabled: false };
@@ -831,6 +1057,7 @@ window.TurniejNet = (() => {
 
   // -------------------- ROLE & POKÓJ --------------------
   function unlockHostRole() {
+    stopProbe();
     const prevSlot = mySlot.slotKey;
     role = "host";
     mySlot = { slotKey: "host", teamIdx: -1, playerIdx: -1, name: "Gospodarz", isCaptain: false };
@@ -840,6 +1067,7 @@ window.TurniejNet = (() => {
   }
 
   function startHostRoom(customCode = "") {
+    stopProbe();
     closeConnectionsOnly();
     const prevSlot = mySlot.slotKey;
     role = "host";
@@ -883,18 +1111,19 @@ window.TurniejNet = (() => {
           if (err?.type === "unavailable-id") callbacks.onToast("Kod pokoju zajęty — spróbuj ponownie!", "#ef4444");
           callbacks.onStatusChange();
         });
-      } catch (e) {
-        console.warn("PeerJS fallback:", e);
-      }
+      } catch {}
     }
 
     document.body.classList.remove("role-locked", "role-player", "role-captain");
+    // Wyczyść pustych graczy przy otwarciu pokoju online — pojawią się wyłącznie żywi połączeni gracze!
+    syncHostRosterAndBroadcast();
     rebuildLocalStream(prevSlot);
     callbacks.onStatusChange();
     return roomCode;
   }
 
-  function joinRoom({ code, teamIdx, playerIdx, name, isCaptain, pendingTeamImage = "" }) {
+  function joinRoom({ code, teamIdx, name, isCaptain, avatar = "", pendingTeamImage = "" }) {
+    stopProbe();
     closeConnectionsOnly();
     const prevSlot = mySlot.slotKey;
     role = "player";
@@ -904,12 +1133,13 @@ window.TurniejNet = (() => {
       return false;
     }
 
-    const slotKey = `p-${teamIdx}-${playerIdx}`;
+    const tIdx = Number(teamIdx) === 1 ? 1 : 0;
+    const slotKey = `p-${tIdx}-0`;
     mySlot = {
       slotKey,
-      teamIdx: Number(teamIdx),
-      playerIdx: Number(playerIdx),
-      name: (name || "Gracz").trim(),
+      teamIdx: tIdx,
+      playerIdx: 0,
+      name: (name || "Gracz").trim().slice(0, 24),
       isCaptain: Boolean(isCaptain)
     };
     isRoomActive = true;
@@ -924,8 +1154,8 @@ window.TurniejNet = (() => {
       peerId: pid,
       slotKey: mySlot.slotKey,
       teamIdx: mySlot.teamIdx,
-      playerIdx: mySlot.playerIdx,
       name: mySlot.name,
+      avatar,
       isCaptain: mySlot.isCaptain
     });
 
@@ -979,9 +1209,7 @@ window.TurniejNet = (() => {
           peer.on("error", (err) => {
             callbacks.onToast(`Błąd połączenia z pokojem ${roomCode} (${err?.type || "błąd"}).`, "#ef4444");
           });
-        } catch (e) {
-          console.warn(e);
-        }
+        } catch {}
       }, 260);
     }
 
@@ -1017,7 +1245,7 @@ window.TurniejNet = (() => {
     callbacks.onStatusChange();
   }
 
-  // -------------------- BUZZER, LOGO & PODŚWIETLENIA --------------------
+  // -------------------- BUZZER, AVATAR, LOGO & PODŚWIETLENIA --------------------
   function pressBuzzer(forcedTeamIdx = null) {
     if (role === "player") {
       if (buzzerState.locked) {
@@ -1034,7 +1262,6 @@ window.TurniejNet = (() => {
       });
       if (window.SoundFX) window.SoundFX.buzz();
     } else if (role === "host" && forcedTeamIdx !== null) {
-      // Pozwala Hostowi kliknąć okrągły buzzer drużyny podczas gry offline / testów
       handleHostIncoming(`host_team_${forcedTeamIdx}`, {
         type: "buzz",
         slotKey: `team_${forcedTeamIdx}`,
@@ -1077,6 +1304,11 @@ window.TurniejNet = (() => {
     sendToHost({ type: "team-image", teamIdx: mySlot.teamIdx, dataUrl });
   }
 
+  function sendMyAvatar(dataUrl) {
+    if (role !== "player" || !dataUrl) return;
+    sendToHost({ type: "player-avatar", dataUrl });
+  }
+
   function clearSuggestions() {
     if (role !== "host") return;
     captainSuggestions = {};
@@ -1101,6 +1333,7 @@ window.TurniejNet = (() => {
   });
 
   return {
+    MAX_PER_TEAM,
     init(cbs) { callbacks = { ...callbacks, ...cbs }; },
     getRole: () => role,
     isHost: () => role === "host",
@@ -1111,6 +1344,7 @@ window.TurniejNet = (() => {
     getMySlot: () => mySlot,
     getInviteUrl,
     getConnectedPeers: () => Array.from(connectedPeers.values()),
+    getPeerBySlot: (slotKey) => Array.from(connectedPeers.values()).find((p) => p.slotKey === slotKey) || null,
     isSlotConnected: (slotKey) => Array.from(connectedPeers.values()).some((p) => p.slotKey === slotKey),
     getBuzzerState: () => buzzerState,
     getSuggestions: () => captainSuggestions,
@@ -1126,10 +1360,13 @@ window.TurniejNet = (() => {
       syncRemoteAudioElements();
       return playRemoteAudio;
     },
+    probeRoom,
     unlockHostRole,
     startHostRoom,
     joinRoom,
     stopNetwork,
+    hostMovePlayerToOtherTeam,
+    hostTogglePlayerCaptain,
     broadcastFullState,
     broadcastSplash,
     toggleCamera,
@@ -1144,6 +1381,7 @@ window.TurniejNet = (() => {
     toggleBuzzerLock,
     sendCaptainSuggestion,
     sendTeamImage,
+    sendMyAvatar,
     clearSuggestions
   };
 })();

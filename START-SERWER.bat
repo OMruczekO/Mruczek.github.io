@@ -1,7 +1,7 @@
 @echo off
-title TURNIEJ O GRACH - Lokalny Serwer (Kamera + Mikrofon + Online)
+title TURNIEJ WIEDZY - Lokalny Serwer (Kamera + Mikrofon + Online)
 echo ============================================================
-echo   TURNIEJ O GRACH - Uruchamianie lokalnego serwera na :8766
+echo   TURNIEJ WIEDZY - Uruchamianie lokalnego serwera na :8766
 echo   Nie zamykaj tego okna podczas trwania turnieju!
 echo ============================================================
 start "" "http://localhost:8766/"

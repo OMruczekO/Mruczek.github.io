@@ -5,8 +5,8 @@
 
 window.DEFAULT_TOURNAMENT_DATA = {
   meta: {
-    title: "TURNIEJ O GRACH",
-    subtitle: "Wielki Pojedynek Drużyn — Edycja Host",
+    title: "TURNIEJ WIEDZY",
+    subtitle: "Wielki Pojedynek Drużyn",
     host: {
       name: "Gospodarz",
       icon: "🎙️",

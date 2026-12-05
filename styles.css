@@ -1293,6 +1293,215 @@ body.focus-stage .arena-shell {
   text-align: left;
 }
 
+/* ==================== CZYSTY ENTRY GATE (BEZ ŚCIANY TEKSTU) ==================== */
+.gate-top-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.gate-avatar-picker {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border: 2px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+.gate-avatar-picker:hover { transform: scale(1.06); border-color: var(--team1); }
+.gate-avatar-picker img { width: 100%; height: 100%; object-fit: cover; }
+
+.gate-team-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.gate-team-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 10px;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.2, 0.85, 0.3, 1.1);
+}
+.gate-team-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--tc); }
+.gate-team-card.selected {
+  border-color: var(--tc);
+  background: color-mix(in srgb, var(--tc) 20%, rgba(15, 23, 42, 0.92));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--tc) 38%, transparent);
+}
+.gate-team-card:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(0.7); }
+.gtc-name { font-weight: 900; font-size: 1.05rem; color: var(--tc); }
+.gtc-meta { font-size: 0.76rem; color: var(--text-muted); font-family: var(--font-mono); }
+
+.gate-captain-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.toggle-chip.is-disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ==================== TRYB PREZENTACJI (WIDOK Z PERSPEKTYWY GRACZA DLA HOSTA) ==================== */
+body.host-preview-mode .host-only { display: none !important; }
+body.host-preview-mode .exit-preview-btn { display: inline-flex !important; }
+
+.exit-preview-btn {
+  position: fixed;
+  bottom: 14px;
+  right: 16px;
+  z-index: 6500;
+  opacity: 0.72;
+  backdrop-filter: blur(10px);
+}
+.exit-preview-btn:hover { opacity: 1; }
+
+/* ==================== CZYSTY BLUR W 4 MATERIAŁACH (BEZ NAKŁADKI "ODSŁOŃ") ==================== */
+.clue-card.is-blurred {
+  cursor: pointer;
+}
+.clue-card.is-blurred .clue-card-body {
+  filter: blur(30px) saturate(0.55) brightness(0.58);
+  transform: scale(1.08);
+  pointer-events: none;
+  user-select: none;
+}
+.clue-card.is-blurred:hover {
+  border-color: rgba(0, 229, 255, 0.55);
+}
+
+/* ==================== SPOTLIGHT CAŁEJ DRUŻYNY + KÓŁ + PYTANIA ==================== */
+.spotlight-team-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.spotlight-question-banner {
+  padding: 18px 24px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid color-mix(in srgb, var(--tc, var(--gold)) 55%, transparent);
+  text-align: center;
+}
+
+.spotlight-team-players {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.spotlight-member-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid color-mix(in srgb, var(--tc) 45%, transparent);
+  min-width: 240px;
+}
+
+.spotlight-member-cam {
+  width: 220px !important;
+  height: 220px !important;
+  border-radius: 24px !important;
+}
+
+.spotlight-lifelines-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.spotlight-lifelines-row .lifeline-pill {
+  width: auto;
+  padding: 10px 16px;
+  font-size: 0.95rem;
+}
+
+/* ==================== SKRÓTY KLAWISZOWE MODAL ==================== */
+.hotkeys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.hk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+.hk-row kbd {
+  font-family: var(--font-mono);
+  font-weight: 900;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(0, 229, 255, 0.16);
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  color: #a5f3fc;
+  min-width: 30px;
+  text-align: center;
+}
+
+/* ==================== DODATKOWE ANIMACJE WSZĘDZIE ==================== */
+.modal-backdrop:not(.hidden) .modal-card,
+.modal-backdrop:not(.hidden) .spotlight-card {
+  animation: modalZoomIn 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes modalZoomIn {
+  from { opacity: 0; transform: scale(0.9) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.bingo-cell, .auction-cat-card, .clue-card, .launch-card, .dock-player-card {
+  animation: softAppear 0.28s ease backwards;
+}
+@keyframes softAppear {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dock-head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .hotkeys-grid, .gate-team-cards { grid-template-columns: 1fr; }
+}
+
 /* ==================== TOP SCOREBOARD BAR ==================== */
 .scoreboard-bar {
   position: relative;
