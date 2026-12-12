@@ -257,6 +257,7 @@
           </div>
         </div>
 
+        <div class="bingo-bonus-banner glass-panel hidden" id="bingo-bonus-banner"></div>
         <div class="bingo-wrapper glass-panel">
           <div class="bingo-board" id="bingo-board"></div>
         </div>
@@ -440,7 +441,7 @@
     <aside class="players-dock dock-right" id="players-dock-1"></aside>
   </div>
 
-  <!-- DOLNY PASEK DLA POŁĄCZONEGO GRACZA (KAMERA, MIKROFON, GŁOŚNOŚĆ MIC, LOGO KAPITANA, STATUS) -->
+  <!-- DOLNY PASEK DLA POŁĄCZONEGO GRACZA (INTUICYJNY — AVATAR I LOGO KLIKASZ BEZPOŚREDNIO NA EKRANIE!) -->
   <div class="player-floating-dock player-only" id="player-floating-dock">
     <div class="pfd-ident" id="pfd-ident">🎮 Gracz</div>
     <div class="pfd-actions">
@@ -452,18 +453,12 @@
         <input type="range" id="player-mic-gain" min="0" max="200" value="100" />
         <span id="player-mic-gain-label">100%</span>
       </div>
-      <label class="btn btn-xs btn-secondary" title="Zmień swój avatar">
-        🖼️ Avatar
-        <input type="file" accept="image/*" hidden id="player-self-avatar-input" />
-      </label>
-      <label class="btn btn-xs btn-warning captain-only" title="Ustaw / zmień obraz (logo) swojej drużyny">
-        🖼️ Obraz Drużyny
-        <input type="file" accept="image/*" hidden id="captain-team-logo-input" />
-      </label>
       <span class="pfd-buzz-status hidden" id="pfd-buzz-status"></span>
       <button class="btn btn-xs btn-ghost" id="btn-player-leave" title="Wyjdź do ekranu startowego">🚪 Wyjdź</button>
     </div>
   </div>
+  <!-- Ukryty globalny picker plików do bezpośredniego klikania w Avatar lub Logo + Kadrowanie -->
+  <input type="file" accept="image/*" hidden id="direct-image-crop-input" />
 
   <!-- ==================== MODAL: SKRÓTY KLAWISZOWE GOSPODARZA (⌨️) ==================== -->
   <div class="modal-backdrop hidden" id="hotkeys-modal">
@@ -555,18 +550,80 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: PODIUM / FINAŁ ==================== -->
-  <div class="modal-backdrop hidden" id="podium-modal">
-    <div class="modal-card modal-lg glass-panel podium-card">
-      <button class="modal-close podium-close" data-close="podium-modal">✕</button>
+  <!-- ==================== MODAL: PODIUM / WIELKI FINAŁ (ZSYNCHRONIZOWANY DLA WSZYSTKICH!) ==================== -->
+  <div class="modal-backdrop podium-backdrop hidden" id="podium-modal">
+    <div class="modal-card podium-broadcast-card glass-panel" id="podium-card">
+      <button class="modal-close podium-close host-only" id="btn-close-podium" title="Zamknij Finał wszystkim (Esc)">✕</button>
       <div class="podium-crown">👑</div>
-      <div class="section-pill">FINAŁ TURNIEJU</div>
+      <div class="section-pill">🏆 WIELKI FINAŁ TURNIEJU</div>
       <h2 id="podium-winner-title">ZWYCIĘŻA TEAM 1!</h2>
-      <p class="muted" id="podium-subtitle"></p>
+      <p class="podium-sub-lead" id="podium-subtitle"></p>
+      <div class="podium-winners-stage" id="podium-winners-stage"></div>
       <div class="podium-scores" id="podium-scores"></div>
-      <div class="podium-actions">
-        <button class="btn btn-gold" id="btn-more-confetti">🎉 Konfetti</button>
-        <button class="btn btn-secondary" data-close="podium-modal">Zamknij</button>
+      <div class="podium-actions host-only">
+        <button class="btn btn-gold" id="btn-more-confetti">🎉 Konfetti dla wszystkich</button>
+        <button class="btn btn-secondary" id="btn-close-podium-footer">Zamknij Finał</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: INTERAKTYWNE KADROWANIE AVATARA / LOGO ==================== -->
+  <div class="modal-backdrop hidden" id="crop-modal" style="z-index:7600">
+    <div class="modal-card glass-panel" style="max-width:520px;width:94vw">
+      <div class="modal-header">
+        <div>
+          <h3 id="crop-modal-title">✂️ Kadruj zdjęcie</h3>
+          <small class="muted">Przeciągnij obraz myszką lub przybliż suwakiem, aby ustawić idealny kadr.</small>
+        </div>
+        <button class="modal-close" id="btn-crop-cancel">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;align-items:center;gap:14px">
+        <div class="crop-canvas-stage" id="crop-canvas-stage">
+          <canvas id="crop-canvas" width="380" height="300"></canvas>
+        </div>
+        <div class="crop-controls-row">
+          <span>🔍</span>
+          <input type="range" id="crop-zoom-slider" min="50" max="320" value="100" step="1" />
+          <span id="crop-zoom-label" style="font-family:var(--font-mono);font-size:0.82rem;min-width:44px">100%</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+          <button type="button" class="btn btn-xs btn-secondary" id="btn-crop-fit">📐 Dopasuj całe</button>
+          <button type="button" class="btn btn-xs btn-secondary" id="btn-crop-fill">🖼️ Wypełnij ramkę</button>
+          <button type="button" class="btn btn-xs btn-ghost" id="btn-crop-center">↺ Wyśrodkuj</button>
+        </div>
+        <div style="display:flex;gap:10px;width:100%;justify-content:flex-end;margin-top:4px">
+          <button type="button" class="btn btn-secondary" id="btn-crop-cancel-2">Anuluj</button>
+          <button type="button" class="btn btn-gold" id="btn-crop-apply">✅ Zapisz kadr</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RĘCZNA MODERACJA PUNKTÓW (WPISANIE NOWEGO WYNIKU) ==================== -->
+  <div class="modal-backdrop hidden" id="score-edit-modal" style="z-index:7500">
+    <div class="modal-card glass-panel" style="max-width:400px;width:92vw">
+      <div class="modal-header">
+        <h3 id="score-edit-title">✏️ Ustaw punkty drużyny</h3>
+        <button class="modal-close" data-close="score-edit-modal">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <div class="field">
+          <label>Aktualny wynik — wpisz nową dokładną liczbę punktów:</label>
+          <input class="input" type="number" id="score-edit-input" style="font-family:var(--font-mono);font-size:1.7rem;font-weight:900;text-align:center" />
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+          <button type="button" class="btn btn-xs btn-secondary" data-score-nudge="-25">-25</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-score-nudge="-10">-10</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-score-nudge="-5">-5</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-score-nudge="zero">= 0</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-score-nudge="5">+5</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-score-nudge="10">+10</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-score-nudge="25">+25</button>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" class="btn btn-secondary" data-close="score-edit-modal">Anuluj</button>
+          <button type="button" class="btn btn-gold" id="btn-score-edit-save">✅ Zapisz wynik</button>
+        </div>
       </div>
     </div>
   </div>

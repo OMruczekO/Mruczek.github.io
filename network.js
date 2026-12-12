@@ -39,6 +39,7 @@ window.TurniejNet = (() => {
   const remoteAudioEls = new Map();
 
   let moderationBySlot = {};
+  let camActiveBySlot = {}; // Jawna synchronizacja stanu kamery (eliminuje czarny ekran po wyłączeniu kamerki!)
 
   let localVideoTrack = null;
   let rawMicTrack = null;
@@ -172,8 +173,12 @@ window.TurniejNet = (() => {
       const slot = video.dataset.camSlot;
       const mod = moderationBySlot[slot] || {};
       const stream = streamsBySlot.get(slot);
+      const isMine = slot === mySlot.slotKey;
+      const declaredCamOn = isMine ? camEnabled : Boolean(camActiveBySlot[slot]);
       const hasLiveVideo =
-        !mod.camDisabled && stream && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled);
+        !mod.camDisabled &&
+        declaredCamOn &&
+        Boolean(stream && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled && !t.muted));
       const parent = video.closest(".cam-avatar-frame, .spotlight-cam-wrap");
       if (hasLiveVideo) {
         if (video.srcObject !== stream) video.srcObject = stream;
@@ -182,6 +187,7 @@ window.TurniejNet = (() => {
         video.play().catch(() => {});
         if (parent) parent.classList.add("has-cam");
       } else {
+        try { video.pause(); } catch {}
         if (video.srcObject) video.srcObject = null;
         video.classList.add("hidden");
         if (parent) parent.classList.remove("has-cam");
@@ -336,17 +342,61 @@ window.TurniejNet = (() => {
     if (processedMicTrack) processedMicTrack.enabled = micEnabled && !mod.muted;
   }
 
+  function broadcastCamStateNow() {
+    if (!mySlot?.slotKey) return;
+    const effectiveCam = Boolean(camEnabled && localVideoTrack && localVideoTrack.readyState === "live");
+    camActiveBySlot[mySlot.slotKey] = effectiveCam;
+    if (!isRoomActive) return;
+    const msg = { type: "cam-state", slotKey: mySlot.slotKey, camOn: effectiveCam };
+    if (role === "host") broadcastToClients(msg);
+    else if (role === "player") sendToHost(msg);
+  }
+
+  function applyRemoteCamState(slotKey, camOn) {
+    if (!slotKey) return;
+    camActiveBySlot[slotKey] = Boolean(camOn);
+    if (!camOn) {
+      const st = streamsBySlot.get(slotKey);
+      if (st) {
+        const hasAudio = st.getAudioTracks().some((t) => t.readyState === "live");
+        if (!hasAudio) streamsBySlot.delete(slotKey);
+      }
+    }
+    attachStreamsToDOM();
+  }
+
+  function bindRemoteVideoTrackListeners(remStream, remSlot) {
+    if (!remStream) return;
+    remStream.getVideoTracks().forEach((vt) => {
+      const refresh = () => {
+        if (vt.readyState === "ended" || vt.muted) {
+          camActiveBySlot[remSlot] = false;
+        } else if (vt.enabled) {
+          camActiveBySlot[remSlot] = true;
+        }
+        attachStreamsToDOM();
+      };
+      vt.onended = refresh;
+      vt.onmute = refresh;
+      vt.onunmute = refresh;
+      if (vt.readyState === "live" && vt.enabled && !vt.muted) {
+        camActiveBySlot[remSlot] = true;
+      }
+    });
+  }
+
   function rebuildLocalStream(oldSlotKey = null) {
     if (oldSlotKey && oldSlotKey !== mySlot.slotKey) {
       stopVAD(oldSlotKey);
       streamsBySlot.delete(oldSlotKey);
+      delete camActiveBySlot[oldSlotKey];
     }
     applyLocalModerationToTracks();
 
     const tracks = [];
-    if (localVideoTrack && localVideoTrack.readyState === "live") tracks.push(localVideoTrack);
+    if (localVideoTrack && localVideoTrack.readyState === "live" && camEnabled) tracks.push(localVideoTrack);
     const activeAudio = processedMicTrack && processedMicTrack.readyState === "live" ? processedMicTrack : rawMicTrack;
-    if (activeAudio && activeAudio.readyState === "live") tracks.push(activeAudio);
+    if (activeAudio && activeAudio.readyState === "live" && micEnabled) tracks.push(activeAudio);
 
     if (tracks.length) {
       localCombinedStream = new MediaStream(tracks);
@@ -363,6 +413,7 @@ window.TurniejNet = (() => {
       callbacks.onMicLevel(0);
     }
 
+    broadcastCamStateNow();
     attachStreamsToDOM();
     pushMediaToPeers();
     callbacks.onStatusChange();
@@ -487,6 +538,7 @@ window.TurniejNet = (() => {
       const remSlot = role === "host" ? peerInfo?.slotKey : "host";
       if (remSlot) {
         streamsBySlot.set(remSlot, remStream);
+        bindRemoteVideoTrackListeners(remStream, remSlot);
         if (remStream.getAudioTracks().length) startVAD(remStream, remSlot, role === "host", false);
         attachStreamsToDOM();
       }
@@ -522,6 +574,7 @@ window.TurniejNet = (() => {
         const remSlot = msg.slotKey || (role === "host" ? connectedPeers.get(senderId)?.slotKey : "host");
         if (remSlot) {
           streamsBySlot.set(remSlot, remStream);
+          bindRemoteVideoTrackListeners(remStream, remSlot);
           if (remStream.getAudioTracks().length) startVAD(remStream, remSlot, role === "host", false);
           attachStreamsToDOM();
         }
@@ -562,6 +615,7 @@ window.TurniejNet = (() => {
       const slot = call.metadata?.slotKey || fallbackSlotKey;
       if (!slot) return;
       streamsBySlot.set(slot, remoteStream);
+      bindRemoteVideoTrackListeners(remoteStream, slot);
       if (remoteStream.getAudioTracks().length) startVAD(remoteStream, slot, role === "host", false);
       attachStreamsToDOM();
     });
@@ -683,6 +737,7 @@ window.TurniejNet = (() => {
       buzzer: buzzerState,
       suggestions: captainSuggestions,
       moderation: moderationBySlot,
+      camActive: camActiveBySlot,
       connected: Array.from(connectedPeers.values())
     });
   }
@@ -775,6 +830,7 @@ window.TurniejNet = (() => {
       };
 
       connectedPeers.set(senderId, info);
+      camActiveBySlot[info.slotKey] = Boolean(msg.camOn);
       sendToClient(senderId, {
         type: "assign-slot",
         slotKey: info.slotKey,
@@ -802,6 +858,7 @@ window.TurniejNet = (() => {
       if (info) {
         stopVAD(info.slotKey);
         streamsBySlot.delete(info.slotKey);
+        delete camActiveBySlot[info.slotKey];
         delete focusAwayBySlot[info.slotKey];
         connectedPeers.delete(senderId);
         if (window.SoundFX) window.SoundFX.leave();
@@ -832,6 +889,16 @@ window.TurniejNet = (() => {
       if (info && typeof msg.dataUrl === "string" && msg.dataUrl.startsWith("data:image/")) {
         info.avatar = msg.dataUrl;
         syncHostRosterAndBroadcast();
+      }
+      return;
+    }
+
+    if (msg.type === "cam-state") {
+      const info = connectedPeers.get(senderId);
+      const slotKey = info ? info.slotKey : msg.slotKey;
+      if (slotKey) {
+        applyRemoteCamState(slotKey, Boolean(msg.camOn));
+        broadcastToClients({ type: "cam-state", slotKey, camOn: Boolean(msg.camOn) });
       }
       return;
     }
@@ -1015,6 +1082,9 @@ window.TurniejNet = (() => {
       buzzerState = msg.buzzer || buzzerState;
       captainSuggestions = msg.suggestions || {};
       moderationBySlot = msg.moderation || {};
+      if (msg.camActive && typeof msg.camActive === "object") {
+        camActiveBySlot = { ...msg.camActive, [mySlot.slotKey]: Boolean(camEnabled && localVideoTrack && localVideoTrack.readyState === "live") };
+      }
       const prevPeerIds = new Set(Array.from(connectedPeers.values()).map((p) => p.peerId).filter(Boolean));
       connectedPeers.clear();
       (msg.connected || []).forEach((p) => connectedPeers.set(p.id, p));
@@ -1062,6 +1132,11 @@ window.TurniejNet = (() => {
     if (msg.type === "suggestions") {
       captainSuggestions = msg.suggestions || {};
       callbacks.onSuggestionUpdate(captainSuggestions);
+      return;
+    }
+
+    if (msg.type === "cam-state") {
+      if (msg.slotKey !== mySlot.slotKey) applyRemoteCamState(msg.slotKey, Boolean(msg.camOn));
       return;
     }
 
@@ -1294,6 +1369,7 @@ window.TurniejNet = (() => {
       teamIdx: mySlot.teamIdx,
       name: mySlot.name,
       avatar,
+      camOn: Boolean(camEnabled && localVideoTrack && localVideoTrack.readyState === "live"),
       isCaptain: mySlot.isCaptain
     });
 
