@@ -58,7 +58,9 @@ window.TurniejNet = (() => {
   let secretPeeksByTeam = { 0: [], 1: [] }; // U Hosta: niezależne trwałe podglądy dla obu drużyn równocześnie!
   let secretCluesForMe = []; // U gracza: tajny Ekstra Materiał w 4 Materiałach (TYLKO dla drużyny, która użyła koła!)
   let secretCluesByTeam = { 0: [], 1: [] }; // U Hosta: { 0: [{ clueIdx, clue }], 1: [...] }
-  let focusAwayBySlot = {}; // Cichy wskaźnik "Poza oknem podczas pytania" — TYLKO u Hosta!
+  let focusAwayBySlot = {}; // Cichy wskaźnik "Poza oknem podczas pytania" (boolean) — TYLKO u Hosta!
+  const lastSuggestAtBySender = new Map();
+  const ALLOWED_SUGGEST_KINDS = new Set(["bingo", "numbers", "lifeline", "abcd"]);
 
   let callbacks = {
     onStateSync: () => {},
@@ -74,6 +76,7 @@ window.TurniejNet = (() => {
     onFocusStatusUpdate: () => {},
     onRemoteSplash: () => {},
     onRemoteAnswerSplash: () => {},
+    onRemoteFx: () => {},
     onMicLevel: () => {},
     onToast: () => {},
     getPublicState: () => null,
@@ -813,10 +816,13 @@ window.TurniejNet = (() => {
     if (msg.type === "player-focus") {
       const info = connectedPeers.get(senderId);
       if (info) {
-        const sec = Math.max(0, Math.round(Number(msg.awaySec || 0)));
-        if (sec > 0) focusAwayBySlot[info.slotKey] = sec;
-        else delete focusAwayBySlot[info.slotKey];
-        callbacks.onFocusStatusUpdate(focusAwayBySlot);
+        const isAway = Boolean(msg.away);
+        const prevAway = Boolean(focusAwayBySlot[info.slotKey]);
+        if (prevAway !== isAway) {
+          if (isAway) focusAwayBySlot[info.slotKey] = true;
+          else delete focusAwayBySlot[info.slotKey];
+          callbacks.onFocusStatusUpdate(focusAwayBySlot, info.slotKey, isAway);
+        }
       }
       return;
     }
@@ -869,6 +875,11 @@ window.TurniejNet = (() => {
     if (msg.type === "suggest") {
       const peerInfo = connectedPeers.get(senderId);
       if (peerInfo && !peerInfo.isCaptain) return;
+      if (!ALLOWED_SUGGEST_KINDS.has(msg.kind)) return;
+      const now = Date.now();
+      const lastAt = lastSuggestAtBySender.get(senderId) || 0;
+      if (now - lastAt < 420) return;
+      lastSuggestAtBySender.set(senderId, now);
       const tIdx = peerInfo ? peerInfo.teamIdx : Number(msg.teamIdx);
       const group = msg.kind === "lifeline" ? "lifeline" : "board";
       const key = `${tIdx}:${group}`;
@@ -882,7 +893,7 @@ window.TurniejNet = (() => {
           label: msg.label,
           playerName: peerInfo?.name || msg.playerName || "Kapitan",
           teamIdx: tIdx,
-          at: Date.now()
+          at: now
         };
         if (window.SoundFX) window.SoundFX.suggest();
       }
@@ -1077,6 +1088,7 @@ window.TurniejNet = (() => {
 
     if (msg.type === "splash") callbacks.onRemoteSplash(msg);
     if (msg.type === "answer-splash") callbacks.onRemoteAnswerSplash(msg);
+    if (msg.type === "fx") callbacks.onRemoteFx(msg);
   }
 
   // -------------------- TRWAŁE TAJNE PODGLĄDY KART DLA OBU DRUŻYN RÓWNOCZEŚNIE --------------------
@@ -1148,6 +1160,14 @@ window.TurniejNet = (() => {
     secretCluesByTeam[tIdx] = arr;
     syncSecretCluesToPeers();
     if (window.SoundFX) window.SoundFX.clueUnblur();
+    callbacks.onSecretPeekUpdate(secretCluesByTeam);
+  }
+
+  function hostRemoveSecretClue(targetTeamIdx, clueIdx) {
+    if (role !== "host") return;
+    const tIdx = Number(targetTeamIdx) === 1 ? 1 : 0;
+    secretCluesByTeam[tIdx] = (secretCluesByTeam[tIdx] || []).filter((x) => x.clueIdx !== Number(clueIdx));
+    syncSecretCluesToPeers();
     callbacks.onSecretPeekUpdate(secretCluesByTeam);
   }
 
@@ -1404,8 +1424,13 @@ window.TurniejNet = (() => {
     callbacks.onBuzzerUpdate(buzzerState, false);
   }
 
+  let lastClientSuggestAt = 0;
   function sendCaptainSuggestion(kind, targetId, label) {
     if (role !== "player" || !mySlot.isCaptain) return;
+    if (!ALLOWED_SUGGEST_KINDS.has(kind)) return;
+    const now = Date.now();
+    if (now - lastClientSuggestAt < 420) return;
+    lastClientSuggestAt = now;
     sendToHost({
       type: "suggest",
       kind,
@@ -1427,16 +1452,16 @@ window.TurniejNet = (() => {
     sendToHost({ type: "player-avatar", dataUrl });
   }
 
-  function sendFocusAway(awaySec) {
+  function sendFocusAway(isAway) {
     if (role !== "player" || !isRoomActive) return;
-    sendToHost({ type: "player-focus", awaySec: Math.max(0, Math.round(Number(awaySec || 0))) });
+    sendToHost({ type: "player-focus", away: Boolean(isAway) });
   }
 
   function clearAllFocusAway() {
     if (role !== "host") return;
     if (Object.keys(focusAwayBySlot).length === 0) return;
     focusAwayBySlot = {};
-    callbacks.onFocusStatusUpdate(focusAwayBySlot);
+    callbacks.onFocusStatusUpdate(focusAwayBySlot, null, false);
   }
 
   function clearSuggestions() {
@@ -1454,6 +1479,11 @@ window.TurniejNet = (() => {
   function broadcastAnswerSplash(payload) {
     if (role !== "host" || !isRoomActive) return;
     broadcastToClients({ type: "answer-splash", ...payload });
+  }
+
+  function broadcastFx(count, colors, fxType, sound = "") {
+    if (role !== "host" || !isRoomActive) return;
+    broadcastToClients({ type: "fx", count, colors, fxType, sound });
   }
 
   function getInviteUrl() {
@@ -1485,7 +1515,7 @@ window.TurniejNet = (() => {
     getSuggestions: () => captainSuggestions,
     getModeration: () => moderationBySlot,
     getSlotModeration: (slotKey) => moderationBySlot[slotKey] || { muted: false, camDisabled: false },
-    getSlotFocusAway: (slotKey) => (role === "host" ? Number(focusAwayBySlot[slotKey] || 0) : 0),
+    getSlotFocusAway: (slotKey) => (role === "host" ? Boolean(focusAwayBySlot[slotKey]) : false),
     clearAllFocusAway,
     sendFocusAway,
     getSecretPeeksForMe: () => secretPeeksForMe,
@@ -1496,6 +1526,7 @@ window.TurniejNet = (() => {
     getSecretCluesForMe: () => secretCluesForMe,
     getHostSecretClues: () => secretCluesByTeam,
     hostAddSecretClue,
+    hostRemoveSecretClue,
     hostClearSecretClues,
     isCamEnabled: () => camEnabled,
     isMicEnabled: () => micEnabled,
@@ -1517,6 +1548,7 @@ window.TurniejNet = (() => {
     broadcastFullState,
     broadcastSplash,
     broadcastAnswerSplash,
+    broadcastFx,
     toggleCamera,
     toggleMic,
     toggleCameraAndMic,

@@ -199,7 +199,7 @@
   }
 
   let answerSplashTimeout = null;
-  function showAnswerRevealSplash({ tag = "📢 POPRAWNA ODPOWIEDŹ", answerText = "", subText = "", color = "#fbbf24", broadcast = true }) {
+  function showAnswerRevealSplash({ tag = "📢 POPRAWNA ODPOWIEDŹ", answerText = "", subText = "", color = "#fbbf24", sound = "", broadcast = true }) {
     const wrap = $("#answer-reveal-splash");
     const card = $("#answer-splash-card");
     if (!wrap || !card || !answerText) return;
@@ -221,8 +221,14 @@
     if (answerSplashTimeout) clearTimeout(answerSplashTimeout);
     answerSplashTimeout = setTimeout(() => wrap.classList.add("hidden"), 2450);
 
+    if (!broadcast && sound && window.SoundFX) {
+      if (sound === "correct") SoundFX.correct();
+      else if (sound === "wrong") SoundFX.wrong();
+      else if (sound === "lifeline") SoundFX.lifeline();
+    }
+
     if (broadcast && window.TurniejNet?.isHost()) {
-      window.TurniejNet.broadcastAnswerSplash({ tag, answerText, subText, color });
+      window.TurniejNet.broadcastAnswerSplash({ tag, answerText, subText, color, sound });
     }
   }
 
@@ -344,8 +350,11 @@
       c.fill();
     }
 
-    function burst(count = 95, colors = ["#00e5ff", "#ff2a6d", "#fbbf24", "#8b5cf6", "#10b981"], forcedType = null) {
+    function burst(count = 95, colors = ["#00e5ff", "#ff2a6d", "#fbbf24", "#8b5cf6", "#10b981"], forcedType = null, broadcast = true) {
       const fx = forcedType || nextEffect();
+      if (broadcast && window.TurniejNet?.isHost()) {
+        window.TurniejNet.broadcastFx(count, colors, fx);
+      }
       const w = canvas.width;
       const h = canvas.height;
       const pick = () => colors[Math.floor(Math.random() * colors.length)];
@@ -652,6 +661,7 @@
       bingoOwners: {},
       bingoAwardedLines: [],
       bingoCellBonusCount: { team1: 0, team2: 0 },
+      teamStreaks: [0, 0],
       activeDoubleTeamIdx: null,
       activeShieldTeamIdx: null,
       activeHintUsed: null,
@@ -669,6 +679,7 @@
       auctionStage: "pick",
       auctionBid: 0,
       auctionLeaderIdx: null,
+      auctionEscrow: { teamIdx: null, amount: 0 },
       auctionActiveCatId: null,
       auctionAnswerShown: false,
       numbersPhase: "draft",
@@ -729,6 +740,12 @@
       parsed.runtime.toolsState = { ...freshRt.toolsState, ...(parsed.runtime.toolsState || {}) };
       parsed.runtime.qTimer = { ...freshRt.qTimer, ...(parsed.runtime.qTimer || {}) };
       if (!parsed.runtime.bingoCellBonusCount) parsed.runtime.bingoCellBonusCount = { team1: 0, team2: 0 };
+      if (!Array.isArray(parsed.runtime.teamStreaks) || parsed.runtime.teamStreaks.length < 2) {
+        parsed.runtime.teamStreaks = [0, 0];
+      }
+      if (!parsed.runtime.auctionEscrow || typeof parsed.runtime.auctionEscrow !== "object") {
+        parsed.runtime.auctionEscrow = { teamIdx: null, amount: 0 };
+      }
       if (parsed.runtime.auctionStage === "grid") parsed.runtime.auctionStage = "pick";
       if (parsed.runtime.auctionStage === "bidding" && !parsed.runtime.auctionActiveCatId) {
         parsed.runtime.auctionStage = "pick";
@@ -749,9 +766,11 @@
   let lastClaimedBingoKey = null;
   let lastUnblurredClueIdx = -1;
   let lastRevealedNumTileId = null;
+  let justUnfoldedAbcd = false;
   let editorTab = "general";
   let editorLifelineMode = "bingo";
   let editorSelectedBingoKey = "0-0";
+  let editorExpandedAuctionIdx = -1;
   let activeToolTab = "coin";
   let netModalTab = "host";
   let toolWheelItems = ["⚡ Team 1", "🔥 Team 2", "🎯 Powtórz", "⭐ Bonus"];
@@ -803,9 +822,19 @@
     return false;
   }
 
+  function getOptionLetter(idx) {
+    return String.fromCharCode(65 + Number(idx));
+  }
+
+  function getItemOptionsList(item) {
+    if (!item || !Array.isArray(item.options)) return [];
+    return item.options
+      .map((raw, idx) => ({ idx, letter: getOptionLetter(idx), text: String(raw || "").trim() }))
+      .filter((o) => o.text.length > 0);
+  }
+
   function hasVisibleAbcd(item) {
-    if (!item || !Array.isArray(item.options)) return false;
-    const valid = item.options.filter((o) => String(o || "").trim().length > 0);
+    const valid = getItemOptionsList(item);
     if (valid.length < 2) return false;
     if (item.hideOptionsUntilHint && !state.runtime.abcdExpanded) return false;
     return true;
@@ -813,17 +842,17 @@
 
   function buildAbcdGridHtml(item, showAns = false) {
     if (!hasVisibleAbcd(item)) return "";
-    const letters = ["A", "B", "C", "D"];
+    const opts = getItemOptionsList(item);
     const sel = state.runtime.abcdSelected;
     const elim = Array.isArray(state.runtime.abcdEliminated) ? state.runtime.abcdEliminated : [];
     const correct = String(item.correctOption || "").toUpperCase();
+    const unfoldCls = justUnfoldedAbcd ? "just-unfolded" : "";
+    justUnfoldedAbcd = false;
 
     return `
-      <div class="abcd-grid">
-        ${letters
-          .map((lt, idx) => {
-            const text = String(item.options[idx] || "").trim();
-            if (!text) return "";
+      <div class="abcd-grid ${opts.length > 4 ? "many-opts" : ""} ${unfoldCls}">
+        ${opts
+          .map(({ letter: lt, text }) => {
             const isElim = elim.includes(lt);
             const isSel = sel === lt;
             const isCor = showAns && correct === lt;
@@ -842,6 +871,41 @@
     `;
   }
 
+  // -------------------- SERIA POPRAWNYCH ODPOWIEDZI (STREAK MULTIPLIER) --------------------
+  function getTeamStreak(teamIdx) {
+    return Number(state.runtime.teamStreaks?.[teamIdx] || 0);
+  }
+
+  function getStreakMultiplierForCount(streakCount) {
+    if (streakCount >= 4) return 2;
+    if (streakCount === 3) return 1.5;
+    if (streakCount === 2) return 1.25;
+    return 1;
+  }
+
+  function getStreakMultiplier(teamIdx) {
+    return getStreakMultiplierForCount(getTeamStreak(teamIdx));
+  }
+
+  function incrementTeamStreak(teamIdx) {
+    if (!Array.isArray(state.runtime.teamStreaks)) state.runtime.teamStreaks = [0, 0];
+    state.runtime.teamStreaks[teamIdx] = Number(state.runtime.teamStreaks[teamIdx] || 0) + 1;
+    const streak = state.runtime.teamStreaks[teamIdx];
+    return { streak, mult: getStreakMultiplierForCount(streak) };
+  }
+
+  function resetTeamStreak(teamIdx) {
+    if (!Array.isArray(state.runtime.teamStreaks)) state.runtime.teamStreaks = [0, 0];
+    state.runtime.teamStreaks[teamIdx] = 0;
+  }
+
+  function formatMultSummary(doubleMult, streakCount, streakMult) {
+    const parts = [];
+    if (doubleMult === 2) parts.push("⚡2×");
+    if (streakMult > 1) parts.push(`🔥Seria ${streakCount} (×${streakMult})`);
+    return parts.length ? ` (${parts.join(" • ")})` : "";
+  }
+
   function resolveBingoForTeam(tIdx, isWin) {
     if (!window.TurniejNet?.isHost()) return;
     const key = activeBingoCellKey || state.runtime.bingoActiveKey;
@@ -853,27 +917,32 @@
     const cell = state.config.bingo.cells[key] || {};
     const basePts = cell.isFree ? 20 : Number(state.config.bingo.pointTiers[r] ?? 5);
     const mult = getTeamMultiplier(tIdx);
-    const pts = basePts * mult;
     const curOwner = state.runtime.bingoOwners[key];
-    const ansText = cell.answer || (cell.correctOption && cell.options ? `${cell.correctOption}: ${cell.options[["A","B","C","D"].indexOf(cell.correctOption)] || ""}` : "");
+    const optMatch = getItemOptionsList(cell).find((o) => o.letter === String(cell.correctOption || "").toUpperCase());
+    const ansText = cell.answer || (optMatch ? `${optMatch.letter}: ${optMatch.text}` : "");
 
     consumeTeamMultiplier(tIdx);
 
     if (isWin) {
+      const { streak, mult: sMult } = incrementTeamStreak(tIdx);
+      const pts = Math.round(basePts * mult * sMult);
+      const multNote = formatMultSummary(mult, streak, sMult);
       const wasSteal = Boolean(state.runtime.bingoStealMode) || (curOwner && curOwner !== "missed" && curOwner !== teamId);
       state.runtime.bingoOwners[key] = teamId;
       lastClaimedBingoKey = key;
       SoundFX.correct();
-      confetti.burst(wasSteal ? 105 : 65, [team.color, "#fbbf24"]);
-      changeTeamScore(tIdx, pts, wasSteal ? "🔥 PRZEJĘCIE BINGO!" : mult === 2 ? "BINGO ⚡2×" : "BINGO", false);
+      confetti.burst(wasSteal ? 110 : sMult > 1 ? 95 : 65, [team.color, "#fbbf24"]);
+      changeTeamScore(tIdx, pts, wasSteal ? `🔥 PRZEJĘCIE BINGO!${multNote}` : `BINGO${multNote}`, false);
       showAnswerRevealSplash({
         tag: wasSteal ? `🔥 PRZEJĘCIE POLA! — ${team.icon} ${team.name}` : `✅ ${team.icon} ${team.name} — ZALICZONE!`,
         answerText: ansText || "POPRAWNA ODPOWIEDŹ!",
-        subText: `+${pts} PKT${mult === 2 ? " (⚡2×)" : ""}`,
-        color: wasSteal ? "#f97316" : "#10b981"
+        subText: `+${pts} PKT${multNote}`,
+        color: wasSteal ? "#f97316" : "#10b981",
+        sound: "correct"
       });
       checkAndCelebrateNewBingo();
     } else {
+      const pts = Math.round(basePts * mult);
       const shielded = consumeTeamShield(tIdx);
       if (curOwner !== "team1" && curOwner !== "team2") {
         state.runtime.bingoOwners[key] = "missed";
@@ -884,17 +953,20 @@
         showAnswerRevealSplash({
           tag: `🛡️ TARCZA OBRONIŁA ${team.name.toUpperCase()}!`,
           answerText: ansText || "BŁĘDNA ODPOWIEDŹ",
-          subText: `0 PKT (ochrona tarczy)`,
-          color: "#38bdf8"
+          subText: `0 PKT (ochrona tarczy i serii)`,
+          color: "#38bdf8",
+          sound: "lifeline"
         });
       } else {
+        resetTeamStreak(tIdx);
         SoundFX.wrong();
         changeTeamScore(tIdx, -pts, mult === 2 ? "BINGO ⚡2× — BŁĄD" : "BINGO — BŁĄD", false);
         showAnswerRevealSplash({
           tag: `❌ ${team.icon} ${team.name} — BŁĘDNA ODPOWIEDŹ`,
           answerText: ansText || "NIE ZALICZONE",
           subText: `-${pts} PKT${mult === 2 ? " (⚡2×)" : ""}`,
-          color: "#ef4444"
+          color: "#ef4444",
+          sound: "wrong"
         });
       }
     }
@@ -921,21 +993,25 @@
       const ptsTable = state.config.fourClues.pointsByRevealed || [40, 30, 20, 10];
       const basePts = ptsTable[Math.max(0, Math.min(3, effectiveCount - 1))] ?? 10;
       const mult = getTeamMultiplier(tIdx);
-      const pts = basePts * mult;
       consumeTeamMultiplier(tIdx);
 
       if (isWin) {
+        const { streak, mult: sMult } = incrementTeamStreak(tIdx);
+        const pts = Math.round(basePts * mult * sMult);
+        const multNote = formatMultSummary(mult, streak, sMult);
         state.runtime.cluesAnswerShown = true;
         SoundFX.correct();
-        confetti.burst(65, [team.color, "#fbbf24"]);
-        changeTeamScore(tIdx, pts, mult === 2 ? "4 MATERIAŁY ⚡2×" : "4 MATERIAŁY", false);
+        confetti.burst(sMult > 1 ? 95 : 65, [team.color, "#fbbf24"]);
+        changeTeamScore(tIdx, pts, `4 MATERIAŁY${multNote}`, false);
         showAnswerRevealSplash({
           tag: `✅ ${team.icon} ${team.name} — ZGADLI!`,
           answerText: round.answer || "POPRAWNA ODPOWIEDŹ!",
-          subText: `+${pts} PKT${mult === 2 ? " (⚡2×)" : ""}`,
-          color: "#10b981"
+          subText: `+${pts} PKT${multNote}`,
+          color: "#10b981",
+          sound: "correct"
         });
       } else {
+        const pts = Math.round(basePts * mult);
         const shielded = consumeTeamShield(tIdx);
         if (shielded) {
           saveState();
@@ -944,16 +1020,19 @@
             tag: `🛡️ DRUGA SZANSA OBRONIŁA ${team.name.toUpperCase()}!`,
             answerText: "Błędny strzał — brak kary",
             subText: `0 PKT (tarcza zużyta)`,
-            color: "#38bdf8"
+            color: "#38bdf8",
+            sound: "lifeline"
           });
         } else {
+          resetTeamStreak(tIdx);
           SoundFX.wrong();
           changeTeamScore(tIdx, -pts, mult === 2 ? "4 MATERIAŁY ⚡2×" : "4 MATERIAŁY", false);
           showAnswerRevealSplash({
             tag: `❌ ${team.icon} ${team.name} — PUDŁO!`,
             answerText: state.runtime.cluesAnswerShown ? (round.answer || "Błąd") : "Błędna odpowiedź!",
             subText: `-${pts} PKT${mult === 2 ? " (⚡2×)" : ""}`,
-            color: "#ef4444"
+            color: "#ef4444",
+            sound: "wrong"
           });
         }
       }
@@ -977,46 +1056,79 @@
     changeTeamScore(tIdx, isWin ? 5 : -5, "", false);
   }
 
+  function refundAuctionEscrow(silent = false) {
+    const esc = state.runtime.auctionEscrow;
+    if (esc && esc.teamIdx !== null && Number(esc.amount || 0) > 0) {
+      const tIdx = Number(esc.teamIdx);
+      const amt = Number(esc.amount);
+      if (state.config.teams[tIdx]) {
+        state.config.teams[tIdx].score = Number(state.config.teams[tIdx].score || 0) + amt;
+        if (!silent) spawnScoreShower(tIdx, amt);
+      }
+    }
+    state.runtime.auctionEscrow = { teamIdx: null, amount: 0 };
+  }
+
   function resolveAuctionQuestion(isCorrect) {
     if (!window.TurniejNet?.isHost()) return;
     const idx = state.runtime.auctionLeaderIdx ?? activeControlTeamIdx;
     const team = state.config.teams[idx];
     const mult = getTeamMultiplier(idx);
-    const bid = state.runtime.auctionBid * mult;
+    const rawBid = Number(state.runtime.auctionBid || 0);
+    const escAmt = state.runtime.auctionEscrow?.teamIdx === idx ? Number(state.runtime.auctionEscrow.amount || 0) : 0;
+    state.runtime.auctionEscrow = { teamIdx: null, amount: 0 };
+
     const catId = state.runtime.auctionActiveCatId;
     const cat = state.config.auction.categories.find((c) => c.id === catId) || {};
 
     consumeTeamMultiplier(idx);
-    state.runtime.auctionDone[catId] = { winnerIdx: idx, bid, correct: isCorrect };
 
     if (isCorrect) {
+      const { streak, mult: sMult } = incrementTeamStreak(idx);
+      const profit = Math.round(rawBid * mult * sMult);
+      const multNote = formatMultSummary(mult, streak, sMult);
+      state.runtime.auctionDone[catId] = { winnerIdx: idx, bid: profit, correct: true };
       SoundFX.correct();
-      confetti.burst(85, [team.color, "#fbbf24"]);
-      changeTeamScore(idx, bid, mult === 2 ? "LICYTACJA ⚡2×" : "LICYTACJA", false);
+      confetti.burst(sMult > 1 ? 115 : 85, [team.color, "#fbbf24"]);
+      // Zwróć zablokowaną stawkę (escrow) + dodaj wygraną! Efekt netto względem stanu sprzed licytacji = +profit!
+      changeTeamScore(idx, escAmt + profit, `LICYTACJA${multNote}`, false);
       showAnswerRevealSplash({
         tag: `✅ ${team.icon} ${team.name} — WYGRANA LICYTACJA!`,
         answerText: cat.answer || "POPRAWNA ODPOWIEDŹ!",
-        subText: `+${bid} PKT${mult === 2 ? " (⚡2×)" : ""}`,
-        color: "#10b981"
+        subText: `+${profit} PKT${multNote}${escAmt > 0 ? ` (+ zwrot ${escAmt} z puli)` : ""}`,
+        color: "#10b981",
+        sound: "correct"
       });
     } else {
       const shielded = consumeTeamShield(idx);
+      const totalRisk = Math.round(rawBid * mult);
+      state.runtime.auctionDone[catId] = { winnerIdx: idx, bid: shielded ? 0 : totalRisk, correct: false };
       if (shielded) {
         SoundFX.lifeline();
+        if (escAmt > 0) changeTeamScore(idx, escAmt, "ZWROT STAWKI (TARCZA)", false);
         showAnswerRevealSplash({
           tag: `🛡️ BEZPIECZNY ZAKŁAD OBRONIŁ ${team.name.toUpperCase()}!`,
           answerText: cat.answer || "Błędna odpowiedź",
-          subText: `0 PKT (zamiast -${bid} PKT)`,
-          color: "#38bdf8"
+          subText: `0 PKT (zwrot ${escAmt} PKT z puli)`,
+          color: "#38bdf8",
+          sound: "lifeline"
         });
       } else {
+        resetTeamStreak(idx);
         SoundFX.wrong();
-        changeTeamScore(idx, -bid, mult === 2 ? "LICYTACJA ⚡2× — BŁĄD" : "LICYTACJA — BŁĄD", false);
+        // Stawka escAmt już zeszła z konta przy licytowaniu! Jeśli było 2× lub brak escrow, dopisz tylko różnicę!
+        const extraPenalty = totalRisk - escAmt;
+        if (extraPenalty !== 0) {
+          changeTeamScore(idx, -extraPenalty, mult === 2 ? "LICYTACJA ⚡2× — BŁĄD" : "LICYTACJA — BŁĄD", false);
+        } else {
+          spawnScoreShower(idx, -totalRisk);
+        }
         showAnswerRevealSplash({
           tag: `❌ ${team.icon} ${team.name} — PRZEGRANA LICYTACJA`,
           answerText: cat.answer || "Błędna odpowiedź",
-          subText: `-${bid} PKT${mult === 2 ? " (⚡2×)" : ""}`,
-          color: "#ef4444"
+          subText: `-${totalRisk} PKT${mult === 2 ? " (⚡2×)" : ""}`,
+          color: "#ef4444",
+          sound: "wrong"
         });
       }
     }
@@ -1443,23 +1555,51 @@
     const renderTeam = (team, idx) => {
       const has2x = state.runtime.activeDoubleTeamIdx === idx;
       const hasShield = state.runtime.activeShieldTeamIdx === idx;
+      const streak = getTeamStreak(idx);
+      const streakMult = getStreakMultiplierForCount(streak);
+      const teamId = idx === 0 ? "team1" : "team2";
+      const activeBingoOwner = state.runtime.bingoActiveKey ? state.runtime.bingoOwners?.[state.runtime.bingoActiveKey] : "";
+      const hasSteal = Boolean(
+        state.runtime.bingoActiveKey &&
+        state.runtime.bingoStealMode &&
+        ((activeBingoOwner && activeBingoOwner !== "missed" && activeBingoOwner !== teamId) || (!activeBingoOwner && activeControlTeamIdx === idx))
+      );
+      const escrowAmt = state.runtime.auctionEscrow?.teamIdx === idx ? Number(state.runtime.auctionEscrow.amount || 0) : 0;
       const isActiveCtrl = isHost && activeControlTeamIdx === idx;
+
+      const statusIcons = [];
+      if (streak >= 1) {
+        const sLabel = streakMult > 1 ? `🔥 Seria ${streak} • ×${streakMult}` : `🔥 Seria ${streak}`;
+        statusIcons.push(`<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""}" title="Seria poprawnych odpowiedzi (2=×1.25, 3=×1.5, 4+=×2)">${sLabel}</span>`);
+      }
+      if (hasSteal) {
+        statusIcons.push(`<span class="status-icon-pill status-pill-steal" title="Aktywna Kradzież / Przejęcie pola!">🦊 Kradzież</span>`);
+      }
+      if (has2x) {
+        statusIcons.push(`<span class="active-2x-pill" title="Podwójne punkty za następną odpowiedź">⚡ 2× PKT</span>`);
+      }
+      if (hasShield) {
+        statusIcons.push(`<span class="active-shield-pill" title="Tarcza chroni przed utratą punktów">🛡️ Tarcza</span>`);
+      }
+      if (escrowAmt > 0) {
+        statusIcons.push(`<span class="status-icon-pill status-pill-escrow" title="Zablokowana stawka w aktualnej licytacji">🔨 Pula: ${escrowAmt}</span>`);
+      }
+
       return `
-      <div class="sb-team ${idx === 1 ? "team-right" : ""} ${isActiveCtrl ? "is-active-control-team" : ""}" style="--tc:${esc(team.color)}" ${isHost ? `data-select-active-team="${idx}"` : ""}>
-        <div class="sb-team-ident">
-          <div class="sb-icon">${renderTeamEmblemHtml(team, "team-logo-img")}</div>
-          <div>
-            <div class="sb-name">${esc(team.name)}</div>
-            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:2px">
-              ${isActiveCtrl ? `<span class="active-ctrl-tag host-only">🎯 AKTYWNA (Tab)</span>` : ""}
-              ${has2x ? `<span class="active-2x-pill">⚡ 2× PKT</span>` : ""}
-              ${hasShield ? `<span class="active-shield-pill">🛡️ TARCZA</span>` : ""}
+      <div class="sb-team-col ${idx === 1 ? "is-right" : ""}">
+        <div class="sb-team ${idx === 1 ? "team-right" : ""} ${isActiveCtrl ? "is-active-control-team" : ""}" style="--tc:${esc(team.color)}" ${isHost ? `data-select-active-team="${idx}"` : ""}>
+          <div class="sb-team-ident">
+            <div class="sb-icon">${renderTeamEmblemHtml(team, "team-logo-img")}</div>
+            <div>
+              <div class="sb-name">${esc(team.name)}</div>
+              ${isActiveCtrl ? `<div style="margin-top:2px"><span class="active-ctrl-tag host-only">🎯 AKTYWNA (Tab)</span></div>` : ""}
             </div>
           </div>
+          <div class="sb-score-wrap">
+            <div class="sb-score ${bumpedIdx === idx ? "bump" : ""} ${isHost ? "clickable-score" : ""}" ${isHost ? `data-score-custom="${idx}" title="Kliknij, aby zmienić punkty (albo Tab + Enter / Bksp)"` : ""}>${team.score}</div>
+          </div>
         </div>
-        <div class="sb-score-wrap">
-          <div class="sb-score ${bumpedIdx === idx ? "bump" : ""} ${isHost ? "clickable-score" : ""}" ${isHost ? `data-score-custom="${idx}" title="Kliknij, aby zmienić punkty (albo Tab + Enter / Bksp)"` : ""}>${team.score}</div>
-        </div>
+        <div class="sb-status-strip">${statusIcons.join("")}</div>
       </div>
     `;
     };
@@ -1503,6 +1643,46 @@
     return { matches, hasT0, hasT1, cls, badges };
   }
 
+  // Chirurgiczna aktualizacja podświetleń Kapitana w DOM (ZERO przeładowywania, ZERO migania!)
+  function applySuggestionsToDOM() {
+    const syncEl = (el, kind, targetId) => {
+      const sug = getSuggestionMeta(kind, targetId);
+      el.classList.remove("has-sug-t0", "has-sug-t1", "has-sug-both");
+      if (sug.cls) el.classList.add(sug.cls);
+      el.querySelectorAll(":scope > .sug-badge-left, :scope > .sug-badge-right").forEach((b) => b.remove());
+      if (sug.badges) el.insertAdjacentHTML("afterbegin", sug.badges);
+    };
+
+    $$("[data-bingo-cell]").forEach((el) => syncEl(el, "bingo", el.dataset.bingoCell));
+    $$("[data-abcd-pick]").forEach((el) => syncEl(el, "abcd", el.dataset.abcdPick));
+    $$("[data-num-tile]").forEach((tileEl) => {
+      const front = tileEl.querySelector(".num-front");
+      if (front) syncEl(front, "numbers", tileEl.dataset.numTile);
+    });
+    $$("[data-toggle-lifeline]").forEach((el) => {
+      const parts = el.dataset.toggleLifeline.split(":");
+      const tIdx = Number(parts[0]);
+      const mode = parts.length === 3 ? parts[1] : getActiveLifelineMode();
+      const lIdx = Number(parts.length === 3 ? parts[2] : parts[1]);
+      const team = state.config.teams[tIdx];
+      const ll = team ? getTeamLifelines(team, mode)[lIdx] : null;
+      if (!ll) return;
+      const sug = getSuggestionMeta("lifeline", ll.id);
+      el.classList.remove("has-sug-t0", "has-sug-t1", "has-sug-both");
+      if (sug.cls) el.classList.add(sug.cls);
+      el.querySelectorAll(".lifeline-suggest-tag").forEach((b) => b.remove());
+      if (sug.matches.length) {
+        const tag = `<span class="lifeline-suggest-tag" style="background:${esc(team.color)};color:${tIdx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>`;
+        if (el.classList.contains("lifeline-card")) {
+          const st = el.querySelector("strong");
+          if (st) st.insertAdjacentHTML("beforeend", " " + tag);
+        } else {
+          el.insertAdjacentHTML("beforeend", tag);
+        }
+      }
+    });
+  }
+
   async function renderPlayersDocks() {
     const showDocks = state.runtime.docksVisible && state.runtime.view !== "lobby";
     $("#arena-shell").classList.toggle("no-docks", !showDocks);
@@ -1522,7 +1702,7 @@
           team.players.slice(0, 2).map(async (p, pIdx) => {
             const slotKey = `p-${idx}-${pIdx}`;
             const mod = window.TurniejNet?.getSlotModeration(slotKey) || { muted: false, camDisabled: false };
-            const awaySec = isHost ? (window.TurniejNet?.getSlotFocusAway(slotKey) || 0) : 0;
+            const isAway = isHost ? Boolean(window.TurniejNet?.getSlotFocusAway(slotKey)) : false;
             const peerObj = window.TurniejNet?.getPeerBySlot(slotKey);
             return `
             <div class="dock-player-card" style="--tc:${esc(team.color)}">
@@ -1536,7 +1716,7 @@
               })}
               <div class="dock-player-name">${esc(p.name)}</div>
               ${p.role ? `<div class="dock-player-role">${esc(p.role)}</div>` : ""}
-              ${awaySec >= 4 ? `<span class="host-away-badge host-only ${awaySec >= 10 ? "is-long" : ""}" title="Cichy wskaźnik (tylko dla Hosta): gracz był poza kartą gry w trakcie aktywnego pytania">👀 Poza oknem: ${awaySec}s</span>` : ""}
+              <span class="host-away-badge host-only ${isAway ? "" : "hidden"}" data-away-badge="${slotKey}" title="Cichy wskaźnik (tylko dla Hosta): gracz jest poza oknem gry w trakcie pytania">👀 Poza oknem</span>
               ${
                 mod.muted || mod.camDisabled
                   ? `<div class="mod-status-badges">
@@ -1581,31 +1761,46 @@
         })
         .join("");
 
-      // Okrągły 3D Buzzer pod kołami ratunkowymi dla każdej drużyny!
-      const teamBuzzIdx = bState.entries.findIndex((e) => e.teamIdx === idx);
-      const teamEntry = teamBuzzIdx >= 0 ? bState.entries[teamBuzzIdx] : null;
-      const isTeamFirst = teamBuzzIdx === 0;
-      const isTeamLater = teamBuzzIdx > 0;
-      const canClick = isHost ? !bState.locked && !teamEntry : mySlot?.teamIdx === idx && !bState.locked && !bState.entries.some((e) => e.slotKey === mySlot.slotKey);
+      // Okrągły 3D Buzzer — TYLKO w trybie „4 Materiały”!
+      const showBuzzerInDock = state.runtime.view === "clues";
+      let buzzerZoneHtml = "";
+      if (showBuzzerInDock) {
+        const teamBuzzIdx = bState.entries.findIndex((e) => e.teamIdx === idx);
+        const teamEntry = teamBuzzIdx >= 0 ? bState.entries[teamBuzzIdx] : null;
+        const isTeamFirst = teamBuzzIdx === 0;
+        const isTeamLater = teamBuzzIdx > 0;
+        const canClick = isHost ? !bState.locked && !teamEntry : mySlot?.teamIdx === idx && !bState.locked && !bState.entries.some((e) => e.slotKey === mySlot.slotKey);
 
-      let rbIcon = "🔔";
-      let rbText = "ZGŁASZAM SIĘ!";
-      let rbSub = !isHost && mySlot?.teamIdx === idx ? "SPACJA" : team.name;
-      let rbCls = "";
-      if (isTeamFirst) {
-        rbIcon = "🥇";
-        rbText = "PIERWSI!";
-        rbSub = teamEntry.playerName;
-        rbCls = "is-team-first";
-      } else if (isTeamLater) {
-        rbIcon = teamBuzzIdx === 1 ? "🥈" : `#${teamBuzzIdx + 1}`;
-        rbText = `+${(teamEntry.deltaMs / 1000).toFixed(2)}s`;
-        rbSub = teamEntry.playerName;
-        rbCls = "is-team-second";
-      } else if (bState.locked) {
-        rbIcon = "🔒";
-        rbText = "BLOKADA";
-        rbSub = "";
+        let rbIcon = "🔔";
+        let rbText = "ZGŁASZAM SIĘ!";
+        let rbSub = !isHost && mySlot?.teamIdx === idx ? "SPACJA" : team.name;
+        let rbCls = "";
+        if (isTeamFirst) {
+          rbIcon = "🥇";
+          rbText = "PIERWSI!";
+          rbSub = teamEntry.playerName;
+          rbCls = "is-team-first";
+        } else if (isTeamLater) {
+          rbIcon = teamBuzzIdx === 1 ? "🥈" : `#${teamBuzzIdx + 1}`;
+          rbText = `+${(teamEntry.deltaMs / 1000).toFixed(2)}s`;
+          rbSub = teamEntry.playerName;
+          rbCls = "is-team-second";
+        } else if (bState.locked) {
+          rbIcon = "🔒";
+          rbText = "BLOKADA";
+          rbSub = "";
+        }
+        buzzerZoneHtml = `
+          <div class="dock-buzzer-zone">
+            <div class="round-buzzer-bezel">
+              <button class="round-buzzer-btn ${rbCls}" data-dock-buzzer="${idx}" ${canClick ? "" : "disabled"} title="Zgłoś się do odpowiedzi (${esc(team.name)})">
+                <span class="rb-ico">${esc(rbIcon)}</span>
+                <span class="rb-txt">${esc(rbText)}</span>
+                ${rbSub ? `<span class="rb-sub">${esc(rbSub)}</span>` : ""}
+              </button>
+            </div>
+          </div>
+        `;
       }
 
       dock.innerHTML = `
@@ -1621,15 +1816,7 @@
           <div class="dock-lifelines-label"><span>Koła Ratunkowe</span><span class="mode-ll-badge">${esc(llModeLabel)}</span></div>
           ${lifelinesHtml}
         </div>
-        <div class="dock-buzzer-zone">
-          <div class="round-buzzer-bezel">
-            <button class="round-buzzer-btn ${rbCls}" data-dock-buzzer="${idx}" ${canClick ? "" : "disabled"} title="Zgłoś się do odpowiedzi (${esc(team.name)})">
-              <span class="rb-ico">${esc(rbIcon)}</span>
-              <span class="rb-txt">${esc(rbText)}</span>
-              ${rbSub ? `<span class="rb-sub">${esc(rbSub)}</span>` : ""}
-            </button>
-          </div>
-        </div>
+        ${buzzerZoneHtml}
       `;
     }
     window.TurniejNet?.attachStreamsToDOM();
@@ -1713,7 +1900,9 @@
     const pfdStatus = $("#pfd-buzz-status");
 
     if (pfdStatus) {
-      if (myRankIdx === 0) {
+      if (state.runtime.view !== "clues") {
+        pfdStatus.className = "pfd-buzz-status hidden";
+      } else if (myRankIdx === 0) {
         pfdStatus.textContent = "🥇 BYŁEŚ PIERWSZY!";
         pfdStatus.className = "pfd-buzz-status is-first";
       } else if (myRankIdx > 0) {
@@ -1904,6 +2093,7 @@
 
       SoundFX.bingoOpen();
       saveState();
+      renderScoreboardBar();
     }
     await renderSpotlight();
   }
@@ -2029,18 +2219,17 @@
         }
 
         const canZoom = isPublicOpen;
-        const sug = getSuggestionMeta("clues", String(idx));
-        const isCap = window.TurniejNet?.isCaptain();
         const justCls = lastUnblurredClueIdx === idx ? "just-unblurred" : "";
         const secretBadge = isSecretOpenForMe
           ? `<span class="clue-secret-badge">🔍 TYLKO DLA WAS</span>`
           : isHostSecretOpen
-          ? `<span class="clue-secret-badge">🔍 Widzi: ${hostSecretTeams.map((ti) => `${state.config.teams[ti].icon} ${state.config.teams[ti].name}`).join(", ")}</span>`
+          ? hostSecretTeams
+              .map((ti) => `<button type="button" class="clue-secret-badge is-removable" data-remove-secret-clue="${ti}:${idx}" title="Kliknij, aby cofnąć tajny materiał dla ${esc(state.config.teams[ti].name)}">🔍 ${esc(state.config.teams[ti].icon)} ${esc(state.config.teams[ti].name)} ✕</button>`)
+              .join("")
           : "";
 
         return `
-          <div class="clue-card ${isOpen ? "revealed" : "is-blurred"} ${isSecretOpenForMe || isHostSecretOpen ? "is-secret-clue" : ""} ${justCls} ${sug.cls}" ${!isPublicOpen && (isHost || isCap) ? `data-clue-reveal="${idx}"` : ""}>
-            ${sug.badges}
+          <div class="clue-card ${isOpen ? "revealed" : "is-blurred"} ${isSecretOpenForMe || isHostSecretOpen ? "is-secret-clue" : ""} ${justCls}" ${!isPublicOpen && isHost ? `data-clue-reveal="${idx}"` : ""}>
             <div class="clue-card-top">
               <strong>${typeIco} ${esc(label)}</strong>
               <div style="display:flex;gap:6px;align-items:center">
@@ -2063,10 +2252,17 @@
   }
 
   // -------------------- GRA 4: LICYTACJA --------------------
+  function getTeamAuctionOwnEscrow(teamIdx) {
+    return state.runtime.auctionEscrow?.teamIdx === teamIdx ? Number(state.runtime.auctionEscrow.amount || 0) : 0;
+  }
+
   function getTeamAuctionMax(teamIdx) {
     const score = Number(state.config.teams[teamIdx].score || 0);
-    if (state.config.auction.allowNegativeCredit) return Math.max(score, Number(state.config.auction.baseCreditIfZero || 50));
-    return Math.max(0, score);
+    const totalAvailable = score + getTeamAuctionOwnEscrow(teamIdx);
+    if (state.config.auction.allowNegativeCredit) {
+      return Math.max(totalAvailable, Number(state.config.auction.baseCreditIfZero || 50));
+    }
+    return Math.max(0, totalAvailable);
   }
 
   function stopAuctionTimer() {
@@ -2148,15 +2344,13 @@
       $("#auction-categories-grid").innerHTML = state.config.auction.categories
         .map((cat) => {
           const done = state.runtime.auctionDone[cat.id];
-          const sug = getSuggestionMeta("auction-cat", cat.id);
           let badge = "";
           if (done) {
             const wTeam = state.config.teams[done.winnerIdx];
             badge = `<span class="auction-done-badge">${esc(wTeam?.icon || "")} ${done.correct ? "+" : "-"}${done.bid}</span>`;
           }
           return `
-            <button class="auction-cat-card ${done ? "done" : ""} ${sug.cls}" style="position:relative" data-auction-pick-cat="${esc(cat.id)}" ${done ? "disabled" : ""}>
-              ${sug.badges}
+            <button class="auction-cat-card ${done ? "done" : ""}" style="position:relative" ${isHost ? `data-auction-pick-cat="${esc(cat.id)}"` : ""} ${done || !isHost ? "disabled" : ""}>
               <span class="auction-cat-ico">${esc(cat.icon || "🎯")}</span>
               <span class="auction-cat-name">${esc(cat.name)}</span>
               ${badge}
@@ -2189,6 +2383,7 @@
 
       for (let idx = 0; idx < 2; idx++) {
         const team = state.config.teams[idx];
+        const ownEscrow = getTeamAuctionOwnEscrow(idx);
         const maxBudget = getTeamAuctionMax(idx);
         const side = $(`#bid-side-${idx}`);
         side.style.setProperty("--tc", team.color);
@@ -2200,7 +2395,10 @@
         side.innerHTML = `
           <div class="bid-side-head">
             <h3 style="color:${esc(team.color)};font-size:1.25rem">${esc(team.icon)} ${esc(team.name)}</h3>
-            <span class="bid-available">💰 <strong>${maxBudget}</strong></span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              ${ownEscrow > 0 ? `<span class="bid-escrow-pill">🔨 W puli: ${ownEscrow}</span>` : ""}
+              <span class="bid-available" title="Maksymalna oferta (konto ${team.score} + w puli ${ownEscrow})">💰 Maks: <strong>${maxBudget}</strong></span>
+            </div>
           </div>
           ${
             isHost
@@ -2217,7 +2415,7 @@
               <input class="input" type="number" id="custom-bid-input-${idx}" min="${minNext}" max="${maxBudget}" placeholder="Min. ${minNext}" />
               <button class="btn btn-sm btn-primary" data-place-bid="${idx}:custom:0" ${!canBidMin ? "disabled" : ""}>Podbij</button>
             </div>`
-              : `<div class="muted" style="text-align:center;padding:12px">Budżet drużyny: <strong>${maxBudget} PKT</strong></div>`
+              : `<div class="muted" style="text-align:center;padding:12px">Na koncie: <strong>${team.score} PKT</strong>${ownEscrow > 0 ? ` • W puli: <strong>${ownEscrow} PKT</strong>` : ""}</div>`
           }
         `;
       }
@@ -2284,15 +2482,20 @@
   }
 
   function selectAuctionCategory(catId) {
+    refundAuctionEscrow(true);
     state.runtime.auctionActiveCatId = catId;
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
     state.runtime.auctionStage = "bidding";
     state.runtime.auctionAnswerShown = false;
+    state.runtime.abcdExpanded = false;
+    state.runtime.abcdSelected = null;
+    state.runtime.abcdEliminated = [];
     hostLocalPeek.auction = false;
     resetAuctionTimer();
     SoundFX.flip();
     saveState();
+    renderScoreboardBar();
     renderAuction();
   }
 
@@ -2492,8 +2695,9 @@
                 ${
                   isHost && !isRev
                     ? `<div class="trade-card-tools">
-                        <button class="btn btn-xs btn-secondary" data-secret-peek="0:${tileId}" title="Pokaż na stałe TAJNIE dla ${esc(t0.name)}">👁️${esc(t0.icon)}</button>
-                        <button class="btn btn-xs btn-secondary" data-secret-peek="1:${tileId}" title="Pokaż na stałe TAJNIE dla ${esc(t1.name)}">👁️${esc(t1.icon)}</button>
+                        <button class="btn btn-xs btn-secondary ${(hostPeeksByTeam[0] || []).some((x) => x.tileId === tileId) ? "is-peek-active" : ""}" data-secret-peek="0:${tileId}" title="Kliknij, aby włączyć / odklikać tajny podgląd dla ${esc(t0.name)}">👁️${esc(t0.icon)}</button>
+                        <button class="btn btn-xs btn-secondary ${(hostPeeksByTeam[1] || []).some((x) => x.tileId === tileId) ? "is-peek-active" : ""}" data-secret-peek="1:${tileId}" title="Kliknij, aby włączyć / odklikać tajny podgląd dla ${esc(t1.name)}">👁️${esc(t1.icon)}</button>
+                        ${isLocked ? `<button class="btn btn-xs btn-warning" data-unlock-num-tile="${tileId}" title="Odblokuj kartę">🔓🔒</button>` : ""}
                         <button class="btn btn-xs btn-gold" data-trade-reveal="${tileId}" title="Odsłoń publicznie i nalicz punkty!">🔓</button>
                       </div>`
                     : ""
@@ -2645,12 +2849,16 @@
           return toast(`Wybierz kartę należącą do ${team.name}!`, "#ef4444");
         }
         if (!Array.isArray(state.runtime.numbersLockedTileIds)) state.runtime.numbersLockedTileIds = [];
-        if (!state.runtime.numbersLockedTileIds.includes(tileId)) {
+        const existingIdx = state.runtime.numbersLockedTileIds.indexOf(tileId);
+        if (existingIdx >= 0) {
+          state.runtime.numbersLockedTileIds.splice(existingIdx, 1);
+          toast(`🔓 Odblokowano kartę #${visNum} (${team.name})!`, "#10b981");
+        } else {
           state.runtime.numbersLockedTileIds.push(tileId);
+          toast(`🔒 Karta #${visNum} (${team.name}) została ZABLOKOWANA!`, "#fbbf24");
         }
         numbersActionMode = null;
         SoundFX.lifeline();
-        toast(`🔒 Karta #${visNum} (${team.name}) została ZABLOKOWANA!`, "#fbbf24");
         saveState();
         renderNumbersGame([tileId]);
         return;
@@ -2659,8 +2867,14 @@
       if (mode.kind === "secret-peek") {
         const tile = state.config.numbersGame.tiles.find((t) => t.id === tileId);
         if (tile) {
-          window.TurniejNet?.hostSecretPeekTile(mode.teamIdx, tileId, visNum, tile);
-          toast(`👁️ Karta #${visNum} widoczna na stałe TAJNIE dla ${team.name}!`, team.color);
+          const curPeeks = (window.TurniejNet?.getHostSecretPeeks() || { 0: [], 1: [] })[mode.teamIdx] || [];
+          if (curPeeks.some((x) => x.tileId === tileId)) {
+            window.TurniejNet?.hostRemoveSecretPeekTile(mode.teamIdx, tileId);
+            toast(`🙈 Cofnięto tajny podgląd karty #${visNum} dla ${team.name}!`, "#94a3b8");
+          } else {
+            window.TurniejNet?.hostSecretPeekTile(mode.teamIdx, tileId, visNum, tile);
+            toast(`👁️ Karta #${visNum} widoczna na stałe TAJNIE dla ${team.name}!`, team.color);
+          }
         }
         numbersActionMode = null;
         renderNumbersGame([tileId]);
@@ -3371,25 +3585,40 @@
             <div class="field"><label>Pytanie</label><textarea class="textarea" data-ed-bingo-cell="question">${esc(cell.question || "")}</textarea></div>
             <div class="field"><label>Odpowiedź</label><textarea class="textarea" style="min-height:50px" data-ed-bingo-cell="answer">${esc(cell.answer || "")}</textarea></div>
             <div class="ed-section" style="background:rgba(139,92,246,0.08);margin-top:8px">
-              <h4 style="margin-bottom:8px;color:#c4b5fd">🔤 Opcjonalne odpowiedzi A / B / C / D (pytanie ABCD lub rozwijane Podpowiedzią)</h4>
-              <div class="ed-grid-2">
-                <div class="field"><label>Opcja A</label><input class="input" data-ed-bingo-opt="0" value="${esc(cell.options?.[0] || "")}" placeholder="np. Geralt z Rivii" /></div>
-                <div class="field"><label>Opcja B</label><input class="input" data-ed-bingo-opt="1" value="${esc(cell.options?.[1] || "")}" placeholder="np. Vesemir" /></div>
-                <div class="field"><label>Opcja C</label><input class="input" data-ed-bingo-opt="2" value="${esc(cell.options?.[2] || "")}" placeholder="np. Lambert" /></div>
-                <div class="field"><label>Opcja D</label><input class="input" data-ed-bingo-opt="3" value="${esc(cell.options?.[3] || "")}" placeholder="np. Eskel" /></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+                <h4 style="margin:0;color:#c4b5fd">🔤 Opcje wyboru (A / B / C / D / E / F...) — Podpowiedź usuwa połowę błędnych!</h4>
+                <button class="btn btn-xs btn-primary" data-ed-bingo-add-opt="1">+ Dodaj opcję</button>
               </div>
-              <div class="ed-grid-2" style="align-items:center">
+              <div>
+                ${(() => {
+                  const arr = Array.isArray(cell.options) && cell.options.length ? cell.options : ["", "", "", ""];
+                  const count = Math.max(4, arr.length);
+                  return Array.from({ length: count }, (_, oIdx) => {
+                    const lt = getOptionLetter(oIdx);
+                    return `
+                      <div class="ed-abcd-opt-row">
+                        <span class="ed-abcd-opt-badge">${lt}</span>
+                        <input class="input" style="flex:1" data-ed-bingo-opt="${oIdx}" value="${esc(arr[oIdx] || "")}" placeholder="Treść opcji ${lt}..." />
+                        ${count > 2 ? `<button class="btn btn-xs btn-danger" data-ed-bingo-del-opt="${oIdx}" title="Usuń opcję ${lt}">✕</button>` : ""}
+                      </div>`;
+                  }).join("");
+                })()}
+              </div>
+              <div class="ed-grid-2" style="align-items:center;margin-top:8px">
                 <div class="field">
                   <label>Poprawna litera</label>
                   <select class="select" data-ed-bingo-cell="correctOption">
                     <option value="" ${!cell.correctOption ? "selected" : ""}>Brak (pytanie otwarte)</option>
-                    <option value="A" ${cell.correctOption === "A" ? "selected" : ""}>A</option>
-                    <option value="B" ${cell.correctOption === "B" ? "selected" : ""}>B</option>
-                    <option value="C" ${cell.correctOption === "C" ? "selected" : ""}>C</option>
-                    <option value="D" ${cell.correctOption === "D" ? "selected" : ""}>D</option>
+                    ${Array.from({ length: Math.max(4, Array.isArray(cell.options) ? cell.options.length : 4) }, (_, oIdx) => {
+                      const lt = getOptionLetter(oIdx);
+                      return `<option value="${lt}" ${cell.correctOption === lt ? "selected" : ""}>${lt}</option>`;
+                    }).join("")}
                   </select>
                 </div>
-                <label class="toggle-chip" style="margin-top:8px"><input type="checkbox" data-ed-bingo-hide-abcd ${cell.hideOptionsUntilHint ? "checked" : ""} /><span>💡 Ukryj ABCD dopóki drużyna nie użyje Podpowiedzi</span></label>
+                <label class="toggle-chip" style="margin-top:8px">
+                  <input type="checkbox" data-ed-bingo-auto-abcd ${!cell.hideOptionsUntilHint ? "checked" : ""} />
+                  <span>✅ Pokazuj opcje automatycznie przy pytaniu (💡 Podpowiedź = usuwa połowę!)</span>
+                </label>
               </div>
             </div>
             <div class="ed-grid-3">
@@ -3453,14 +3682,58 @@
           <h3><span>🔨 Kategorie (${a.categories.length})</span><button class="btn btn-sm btn-primary" id="ed-add-auction-cat">+ Kategoria</button></h3>
           ${a.categories
             .map(
-              (cat, idx) => `
-            <div class="ed-item-row">
-              <input class="input" style="width:50px;text-align:center" data-auction-field="${idx}:icon" value="${esc(cat.icon || "🎯")}" />
-              <input class="input" style="width:155px" data-auction-field="${idx}:name" value="${esc(cat.name)}" />
-              <input class="input" style="flex:1.5;min-width:190px" data-auction-field="${idx}:question" value="${esc(cat.question)}" />
-              <input class="input" style="flex:1;min-width:130px" data-auction-field="${idx}:answer" value="${esc(cat.answer)}" />
-              <button class="btn btn-xs btn-danger" data-ed-del-auction="${idx}">✕</button>
-            </div>`
+              (cat, idx) => {
+                const isExp = editorExpandedAuctionIdx === idx;
+                const opts = Array.isArray(cat.options) ? cat.options : [];
+                const optCount = Math.max(4, opts.length);
+                const activeOptsCount = opts.filter((x) => String(x || "").trim()).length;
+                return `
+            <div style="margin-bottom:8px">
+              <div class="ed-item-row">
+                <input class="input" style="width:50px;text-align:center" data-auction-field="${idx}:icon" value="${esc(cat.icon || "🎯")}" />
+                <input class="input" style="width:155px" data-auction-field="${idx}:name" value="${esc(cat.name)}" />
+                <input class="input" style="flex:1.5;min-width:190px" data-auction-field="${idx}:question" value="${esc(cat.question)}" />
+                <input class="input" style="flex:1;min-width:130px" data-auction-field="${idx}:answer" value="${esc(cat.answer)}" />
+                <button class="btn btn-xs ${activeOptsCount >= 2 ? "btn-accent" : "btn-secondary"}" data-ed-auction-toggle-opts="${idx}" title="Opcje wyboru A/B/C/D+">🔤${activeOptsCount ? `(${activeOptsCount})` : ""}</button>
+                <button class="btn btn-xs btn-danger" data-ed-del-auction="${idx}">✕</button>
+              </div>
+              ${
+                isExp
+                  ? `<div class="ed-section" style="background:rgba(139,92,246,0.08);margin-top:6px;padding:10px">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+                        <strong style="font-size:0.84rem;color:#c4b5fd">🔤 Opcje wyboru dla „${esc(cat.name)}”</strong>
+                        <button class="btn btn-xs btn-primary" data-ed-auction-add-opt="${idx}">+ Dodaj opcję</button>
+                      </div>
+                      ${Array.from({ length: optCount }, (_, oIdx) => {
+                        const lt = getOptionLetter(oIdx);
+                        return `
+                          <div class="ed-abcd-opt-row">
+                            <span class="ed-abcd-opt-badge">${lt}</span>
+                            <input class="input" style="flex:1" data-ed-auction-opt="${idx}:${oIdx}" value="${esc(opts[oIdx] || "")}" placeholder="Opcja ${lt}..." />
+                            ${optCount > 2 ? `<button class="btn btn-xs btn-danger" data-ed-auction-del-opt="${idx}:${oIdx}">✕</button>` : ""}
+                          </div>`;
+                      }).join("")}
+                      <div class="ed-grid-2" style="align-items:center;margin-top:6px">
+                        <div class="field">
+                          <label>Poprawna litera</label>
+                          <select class="select" data-auction-field="${idx}:correctOption">
+                            <option value="" ${!cat.correctOption ? "selected" : ""}>Brak</option>
+                            ${Array.from({ length: optCount }, (_, oIdx) => {
+                              const lt = getOptionLetter(oIdx);
+                              return `<option value="${lt}" ${cat.correctOption === lt ? "selected" : ""}>${lt}</option>`;
+                            }).join("")}
+                          </select>
+                        </div>
+                        <label class="toggle-chip" style="margin-top:8px">
+                          <input type="checkbox" data-ed-auction-auto-abcd="${idx}" ${!cat.hideOptionsUntilHint ? "checked" : ""} />
+                          <span>✅ Pokazuj opcje automatycznie przy pytaniu</span>
+                        </label>
+                      </div>
+                    </div>`
+                  : ""
+              }
+            </div>`;
+              }
             )
             .join("")}
         </div>
@@ -3579,11 +3852,17 @@
     if (!sp) {
       stopAllActiveMedia(modal);
       modal.classList.add("hidden");
+      modal.classList.remove("just-opened");
       box.innerHTML = "";
       return;
     }
 
+    const wasHidden = modal.classList.contains("hidden");
     modal.classList.remove("hidden");
+    if (wasHidden) {
+      modal.classList.add("just-opened");
+      setTimeout(() => modal.classList.remove("just-opened"), 260);
+    }
     if (sp.kind === "host") {
       const host = state.config.meta.host || { name: "Gospodarz", icon: "🎙️", avatar: "" };
       let fallbackHtml = `<span class="avatar-fallback-txt">${esc(host.icon || "🎙️")}</span>`;
@@ -3669,6 +3948,8 @@
       let activeAText = "";
       let activeMediaHtml = "";
       let activeAbcdHtml = "";
+      let activeAbcdCount = 0;
+      let activeCluesStripHtml = "";
       let showAns = false;
       let showHostPeek = false;
       let isBingoQ = false;
@@ -3686,6 +3967,7 @@
         showAns = Boolean(state.runtime.bingoAnswerShown);
         showHostPeek = Boolean(isHost && hostLocalPeek.bingo);
         activeAbcdHtml = buildAbcdGridHtml(cell, showAns);
+        activeAbcdCount = hasVisibleAbcd(cell) ? getItemOptionsList(cell).length : 0;
 
         if (cell.mediaType && cell.mediaType !== "none" && cell.mediaUrl) {
           const resolved = await resolveMediaUrl(cell.mediaUrl);
@@ -3705,15 +3987,70 @@
           showAns = Boolean(state.runtime.auctionAnswerShown);
           showHostPeek = Boolean(isHost && hostLocalPeek.auction);
           activeAbcdHtml = buildAbcdGridHtml(cat, showAns);
+          activeAbcdCount = hasVisibleAbcd(cat) ? getItemOptionsList(cat).length : 0;
         }
       } else if (state.runtime.view === "clues") {
         const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
         if (round) {
           activeQBadge = `🎬 4 MATERIAŁY • ${round.title || ""}`;
-          activeQText = `Odpowiedź na zagadkę z „4 Materiałów”`;
+          activeQText = `Odkryte materiały w tej rundzie`;
           activeAText = round.answer || "";
           showAns = Boolean(state.runtime.cluesAnswerShown);
           showHostPeek = Boolean(isHost && hostLocalPeek.clues);
+
+          // Pokaż wszystkie publicznie odkryte kafle + tajne Ekstra Materiały widoczne dla tego widza!
+          const revealed = state.runtime.cluesRevealed || [];
+          const mySecretClues = !isHost ? (window.TurniejNet?.getSecretCluesForMe() || []) : [];
+          const hostSecretClues = isHost ? (window.TurniejNet?.getHostSecretClues() || { 0: [], 1: [] }) : { 0: [], 1: [] };
+          const typeIcons = { text: "📝", image: "🖼️", video: "🎬", audio: "🎵", youtube: "▶️" };
+
+          const visibleCards = await Promise.all(
+            (round.clues || []).slice(0, 4).map(async (rawClue, cIdx) => {
+              const isPublicOpen = Boolean(revealed[cIdx]);
+              const mySec = mySecretClues.find((x) => x.clueIdx === cIdx);
+              const hostSecTeams = [0, 1].filter((ti) => (hostSecretClues[ti] || []).some((x) => x.clueIdx === cIdx));
+              const isSecretForMe = Boolean(!isPublicOpen && mySec);
+              const isHostSecret = Boolean(!isPublicOpen && isHost && hostSecTeams.length > 0);
+              if (!isPublicOpen && !isSecretForMe && !isHostSecret) return "";
+
+              const clue = isSecretForMe && mySec?.clue ? mySec.clue : rawClue;
+              const label = clue.label || `Materiał #${cIdx + 1}`;
+              const ico = typeIcons[clue.type] || "📦";
+              const resolved = await resolveMediaUrl(clue.mediaUrl || "");
+              let bodyHtml = "";
+              if (clue.type === "image" && resolved) {
+                bodyHtml = `<img src="${esc(resolved)}" alt="${esc(label)}" />${clue.content ? `<small class="muted">${esc(clue.content)}</small>` : ""}`;
+              } else if (clue.type === "video" && resolved) {
+                bodyHtml = `<video controls src="${esc(resolved)}"></video>${clue.content ? `<small class="muted">${esc(clue.content)}</small>` : ""}`;
+              } else if (clue.type === "audio" && resolved) {
+                bodyHtml = `<audio controls src="${esc(resolved)}"></audio>${clue.content ? `<small class="muted">${esc(clue.content)}</small>` : ""}`;
+              } else if (clue.type === "youtube" && resolved) {
+                bodyHtml = `<iframe src="${esc(extractYouTubeEmbed(resolved))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+              } else {
+                bodyHtml = `<div>${esc(clue.content || "Materiał")}</div>`;
+              }
+              const tagHtml = isSecretForMe
+                ? `<span class="clue-secret-badge">🔍 TYLKO DLA WAS</span>`
+                : isHostSecret
+                ? `<span class="clue-secret-badge">🔍 ${hostSecTeams.map((ti) => state.config.teams[ti].icon).join("")}</span>`
+                : "";
+              return `
+                <div class="sp-clue-mini ${isSecretForMe || isHostSecret ? "is-secret" : ""}">
+                  <div class="sp-clue-mini-head">
+                    <span>${ico} ${esc(label)}</span>
+                    ${tagHtml}
+                  </div>
+                  <div class="sp-clue-mini-body">${bodyHtml}</div>
+                </div>
+              `;
+            })
+          );
+          const filtered = visibleCards.filter(Boolean);
+          if (filtered.length) {
+            activeCluesStripHtml = `<div class="spotlight-clues-strip">${filtered.join("")}</div>`;
+          } else {
+            activeQText = `Brak jeszcze odkrytych materiałów — zgłaszający odpowiada w ciemno!`;
+          }
         }
       } else if (state.runtime.view === "numbers") {
         activeQBadge = `🎲 NUMERKI — ${state.runtime.numbersPhase === "trade" ? "STÓŁ TARGOWANIA" : "WYBIERANIE"}`;
@@ -3724,12 +4061,15 @@
         const team = state.config.teams[tIdx];
         if (!team) return "";
         const has2x = state.runtime.activeDoubleTeamIdx === tIdx;
+        const hasShield = state.runtime.activeShieldTeamIdx === tIdx;
+        const streak = getTeamStreak(tIdx);
+        const streakMult = getStreakMultiplierForCount(streak);
         const isActiveCtrl = isHost && activeControlTeamIdx === tIdx;
         const membersHtml = (
           await Promise.all(
             team.players.slice(0, 2).map(async (p, pIdx) => {
               const slotKey = `p-${tIdx}-${pIdx}`;
-              const awaySec = isHost ? (window.TurniejNet?.getSlotFocusAway(slotKey) || 0) : 0;
+              const isAway = isHost ? Boolean(window.TurniejNet?.getSlotFocusAway(slotKey)) : false;
               return `
                 <div class="spotlight-member-card" style="--tc:${esc(team.color)}">
                   ${await renderCamAvatar({
@@ -3741,7 +4081,7 @@
                   })}
                   <div style="font-weight:900;font-size:1.1rem">${esc(p.name)}</div>
                   <div class="muted" style="font-size:0.75rem">${esc(p.role || "Zawodnik")}</div>
-                  ${awaySec >= 4 ? `<span class="host-away-badge host-only ${awaySec >= 10 ? "is-long" : ""}">👀 Poza oknem: ${awaySec}s</span>` : ""}
+                  <span class="host-away-badge host-only ${isAway ? "" : "hidden"}" data-away-badge="${slotKey}">👀 Poza oknem</span>
                 </div>
               `;
             })
@@ -3768,7 +4108,9 @@
               ${team.image ? `<img class="dock-team-logo" style="width:34px;height:34px" src="${esc(team.image)}" alt="" />` : `<span style="font-size:1.5rem">${esc(team.icon || "⭐")}</span>`}
               <strong style="font-size:1.38rem;color:${esc(team.color)}">${esc(team.name)} — ${team.score} PKT</strong>
               ${isActiveCtrl ? `<span class="active-ctrl-tag host-only">🎯 AKTYWNA</span>` : ""}
+              ${streak >= 1 ? `<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""}">🔥 ${streak}${streakMult > 1 ? ` • ×${streakMult}` : ""}</span>` : ""}
               ${has2x ? `<span class="active-2x-pill">⚡ 2×</span>` : ""}
+              ${hasShield ? `<span class="active-shield-pill">🛡️</span>` : ""}
             </div>
             <div class="spotlight-team-players">${membersHtml || '<p class="muted">Brak graczy</p>'}</div>
             <div class="spotlight-lifelines-row">${lifelinesHtml}</div>
@@ -3788,7 +4130,9 @@
       // Ultra-cienki pasek sterowania skrótami Hosta (zwolnione ~100px przestrzeni na WIELKIE kamery!)
       const actIdx = activeControlTeamIdx;
       const actTeam = state.config.teams[actIdx] || state.config.teams[0];
-      const actPts = bingoBasePts * getTeamMultiplier(actIdx);
+      const nextStreakMult = getStreakMultiplierForCount(getTeamStreak(actIdx) + 1);
+      const actPts = Math.round(bingoBasePts * getTeamMultiplier(actIdx) * nextStreakMult);
+      const actLossPts = Math.round(bingoBasePts * getTeamMultiplier(actIdx));
       const act2x = getTeamMultiplier(actIdx) === 2 ? " ⚡2×" : "";
       const hintBadge = state.runtime.activeHintUsed
         ? `<span class="spotlight-hint-pill">💡 ${esc(state.runtime.activeHintUsed.label)}</span>`
@@ -3809,8 +4153,8 @@
               }
             </div>
             <div class="hotkey-inline-hint">
-              ${isBingoQ ? `<span><kbd>Enter</kbd> +${actPts}</span><span><kbd>Bksp</kbd> -${actPts}</span><span><kbd>X</kbd> Nikt</span>` : ""}
-              ${activeAbcdHtml ? `<span><kbd>1</kbd>–<kbd>4</kbd> ABCD</span>` : ""}
+              ${isBingoQ ? `<span><kbd>Enter</kbd> +${actPts}</span><span><kbd>Bksp</kbd> -${actLossPts}</span><span><kbd>X</kbd> Nikt</span>` : ""}
+              ${activeAbcdHtml ? `<span><kbd>1</kbd>–<kbd>${Math.min(9, activeAbcdCount)}</kbd> Opcje</span>` : ""}
               ${activeAText ? `<span><kbd>K</kbd> Podgląd</span><span><kbd>A</kbd> Odsłoń</span>` : ""}
               <span><kbd>T</kbd> Losuj</span>
               <span><kbd>H</kbd> Skróty</span>
@@ -3820,9 +4164,9 @@
         : "";
 
       box.innerHTML = `
-        <div class="spotlight-team-stage ${activeAbcdHtml ? "has-abcd" : ""}" style="--tc:${esc(accentColor)}">
+        <div class="spotlight-team-stage ${activeAbcdHtml ? "has-abcd" : ""} ${activeCluesStripHtml ? "has-clues" : ""}" style="--tc:${esc(accentColor)}">
           ${
-            activeQText
+            activeQText || activeCluesStripHtml
               ? `<div class="spotlight-question-banner" style="--tc:${esc(accentColor)}">
                   <div class="spotlight-q-head">
                     <span class="section-pill" style="margin-bottom:0">${esc(activeQBadge)}</span>
@@ -3830,7 +4174,8 @@
                     ${hintBadge}
                   </div>
                   <div class="qtimer-mount" id="spotlight-qtimer">${buildQTimerHtml()}</div>
-                  <div class="big-question-text">${esc(activeQText)}</div>
+                  ${activeQText && !activeCluesStripHtml ? `<div class="big-question-text">${esc(activeQText)}</div>` : ""}
+                  ${activeCluesStripHtml}
                   ${activeAbcdHtml}
                   ${activeMediaHtml}
                   ${showHostPeek && activeAText ? `<div class="host-peek-answer-box host-only" id="sp-peek-box"><span class="peek-tag">🔒 TYLKO HOST</span><strong>${esc(activeAText)}</strong></div>` : ""}
@@ -3918,25 +4263,26 @@
       onModerationUpdate: () => renderPlayersDocks(),
       onFocusStatusUpdate: () => {
         if (!window.TurniejNet?.isHost()) return;
-        renderPlayersDocks();
-        if (state.runtime.spotlight?.kind === "team") renderSpotlight();
+        $$("[data-away-badge]").forEach((el) => {
+          const slot = el.dataset.awayBadge;
+          const isAway = Boolean(window.TurniejNet?.getSlotFocusAway(slot));
+          el.classList.toggle("hidden", !isAway);
+        });
       },
       onSecretPeekUpdate: () => {
         renderSecretPeekBanner();
         if (state.runtime.view === "numbers") renderNumbersGame();
-        if (state.runtime.view === "clues") renderFourClues();
+        if (state.runtime.view === "clues") {
+          renderFourClues();
+          if (state.runtime.spotlight?.kind === "team") renderSpotlight();
+        }
       },
       onSuggestionUpdate: () => {
-        renderPlayersDocks();
-        renderLobby();
-        if (state.runtime.spotlight?.kind === "team") renderSpotlight();
-        if (state.runtime.view === "bingo") renderBingo();
-        if (state.runtime.view === "clues") renderFourClues();
-        if (state.runtime.view === "auction") renderAuction();
-        if (state.runtime.view === "numbers") renderNumbersGame();
+        applySuggestionsToDOM();
       },
       onRemoteSplash: ({ teamIdx, delta, reason }) => showScoreSplash(teamIdx, delta, reason, false),
       onRemoteAnswerSplash: (payload) => showAnswerRevealSplash({ ...payload, broadcast: false }),
+      onRemoteFx: ({ count, colors, fxType }) => confetti.burst(count, colors, fxType, false),
       onStateSync: (pubState) => {
         const prevScores = [state?.config?.teams?.[0]?.score ?? 0, state?.config?.teams?.[1]?.score ?? 0];
         const prevOwners = { ...(state?.runtime?.bingoOwners || {}) };
@@ -3965,6 +4311,7 @@
         renderSpotlight();
         syncToolsFromState();
         renderAllQTimers();
+        syncPlayerFocusNow();
 
         // Sypanie się punktów u graczy przy zmianie wyniku!
         for (let i = 0; i < 2; i++) {
@@ -4355,10 +4702,36 @@
       const tileId = Number(tileIdStr);
       const tile = state.config.numbersGame.tiles.find((t) => t.id === tileId);
       const visualNum = state.runtime.numbersOrder.indexOf(tileId) + 1;
-      if (tile) {
+      const curPeeks = (window.TurniejNet.getHostSecretPeeks() || { 0: [], 1: [] })[tIdx] || [];
+      if (curPeeks.some((x) => x.tileId === tileId)) {
+        window.TurniejNet.hostRemoveSecretPeekTile(tIdx, tileId);
+        SoundFX.click();
+        toast(`🙈 Cofnięto tajny podgląd karty #${visualNum} dla ${state.config.teams[tIdx].name}!`, "#94a3b8");
+      } else if (tile) {
         window.TurniejNet.hostSecretPeekTile(tIdx, tileId, visualNum, tile);
         toast(`🕵️ Pokazano kartę #${visualNum} tajnie TYLKO dla ${state.config.teams[tIdx].name}!`, state.config.teams[tIdx].color);
       }
+      return;
+    }
+    if (target.dataset.unlockNumTile !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      const tileId = Number(target.dataset.unlockNumTile);
+      if (Array.isArray(state.runtime.numbersLockedTileIds)) {
+        state.runtime.numbersLockedTileIds = state.runtime.numbersLockedTileIds.filter((id) => id !== tileId);
+      }
+      const visNum = state.runtime.numbersOrder.indexOf(tileId) + 1;
+      SoundFX.click();
+      toast(`🔓 Odblokowano kartę #${visNum}!`, "#10b981");
+      saveState();
+      renderNumbersGame();
+      return;
+    }
+    if (target.dataset.removeSecretClue) {
+      if (!window.TurniejNet?.isHost()) return;
+      const [tIdxStr, cIdxStr] = target.dataset.removeSecretClue.split(":");
+      window.TurniejNet.hostRemoveSecretClue(Number(tIdxStr), Number(cIdxStr));
+      SoundFX.click();
+      toast(`🙈 Cofnięto tajny materiał #${Number(cIdxStr) + 1} dla ${state.config.teams[Number(tIdxStr)].name}!`, "#94a3b8");
       return;
     }
     if (target.id === "btn-clear-secret-peek") {
@@ -4376,6 +4749,7 @@
       state.runtime.bingoStealMode = !state.runtime.bingoStealMode;
       SoundFX.click();
       saveState();
+      renderScoreboardBar();
       renderSpotlight();
       toast(state.runtime.bingoStealMode ? "🔥 Tryb PRZEJĘCIA (Steal) AKTYWNY!" : "Tryb Przejęcia wyłączony", "#f97316");
       return;
@@ -4511,13 +4885,9 @@
       return;
     }
 
-    // Sugestie Kapitana — czyszczenie przez Hosta lub sugestia licytacji
+    // Sugestie Kapitana — czyszczenie przez Hosta
     if (target.id === "btn-clear-suggestions") {
       window.TurniejNet?.clearSuggestions();
-      return;
-    }
-    if (target.dataset.capBid) {
-      window.TurniejNet?.sendCaptainSuggestion("auction-bid", target.dataset.capBid, `Licytacja: ${target.dataset.capBid}`);
       return;
     }
 
@@ -4621,32 +4991,43 @@
         addQuestionTimerSeconds(15);
       }
 
-      // 4. 💡 Podpowiedź ABCD — rozwija listę A/B/C/D (lub robi 50/50 jeśli ABCD jest już otwarte)!
+      // 4. 💡 Podpowiedź ABCD+ — jeśli opcje ukryte -> rozwija je; jeśli już widoczne -> usuwa POŁOWĘ błędnych (dla 4, 6, 8+ opcji!)
       if (isHintLifeline(ll)) {
+        const activeItem = state.runtime.bingoActiveKey
+          ? state.config.bingo.cells[state.runtime.bingoActiveKey]
+          : state.runtime.view === "auction" && state.runtime.auctionActiveCatId
+          ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
+          : null;
         if (ll.used) {
           state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${team.icon} ${team.name}: ${ll.name}` };
-          const activeItem = state.runtime.bingoActiveKey
-            ? state.config.bingo.cells[state.runtime.bingoActiveKey]
-            : state.runtime.view === "auction" && state.runtime.auctionActiveCatId
-            ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
-            : null;
-          if (activeItem && Array.isArray(activeItem.options) && activeItem.options.filter(Boolean).length >= 2) {
+          const validOpts = getItemOptionsList(activeItem);
+          if (activeItem && validOpts.length >= 2) {
             if (activeItem.hideOptionsUntilHint && !state.runtime.abcdExpanded) {
               state.runtime.abcdExpanded = true;
-              toast(`💡 Rozwinięto listę ABCD do zaznaczania!`, "#fbbf24");
-            } else if (activeItem.correctOption) {
-              const cor = String(activeItem.correctOption).toUpperCase();
-              const wrongs = ["A", "B", "C", "D"].filter((lt, i) => lt !== cor && String(activeItem.options[i] || "").trim());
+              justUnfoldedAbcd = true;
+              toast(`💡 Rozwinięto listę opcji do zaznaczania!`, "#fbbf24");
+            } else {
+              const cor = String(activeItem.correctOption || "").toUpperCase();
+              const alreadyElim = new Set(state.runtime.abcdEliminated || []);
+              const remaining = validOpts.filter((o) => !alreadyElim.has(o.letter));
+              const wrongs = remaining.filter((o) => !cor || o.letter !== cor).map((o) => o.letter);
               for (let i = wrongs.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
                 [wrongs[i], wrongs[j]] = [wrongs[j], wrongs[i]];
               }
-              state.runtime.abcdEliminated = wrongs.slice(0, 2);
-              toast(`💡 50/50 — wykreślono 2 błędne odpowiedzi!`, "#fbbf24");
+              const toElimCount = Math.max(1, Math.min(wrongs.length, Math.floor(remaining.length / 2)));
+              const newlyElim = wrongs.slice(0, toElimCount);
+              state.runtime.abcdEliminated = [...alreadyElim, ...newlyElim];
+              if (state.runtime.abcdEliminated.includes(state.runtime.abcdSelected)) {
+                state.runtime.abcdSelected = null;
+              }
+              toast(`💡 50/50 — wykreślono połowę błędnych opcji (${newlyElim.length})!`, "#fbbf24");
             }
           }
-        } else if (state.runtime.activeHintUsed?.teamIdx === tIdx) {
-          state.runtime.activeHintUsed = null;
+        } else {
+          if (state.runtime.activeHintUsed?.teamIdx === tIdx) state.runtime.activeHintUsed = null;
+          state.runtime.abcdEliminated = [];
+          if (activeItem?.hideOptionsUntilHint) state.runtime.abcdExpanded = false;
         }
       }
 
@@ -4673,16 +5054,25 @@
         }
       }
 
-      // 6. 🔍 Ekstra Materiał (4 Materiały) — odsłania następny materiał TAJNIE TYLKO drużynie, która go użyła!
-      if (isExtraClueLifeline(ll) && ll.used && state.runtime.view === "clues") {
-        const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
+      // 6. 🔍 Ekstra Materiał (4 Materiały) — odsłania następny materiał TAJNIE TYLKO drużynie, która go użyła! (odklikanie cofa!)
+      if (isExtraClueLifeline(ll) && state.runtime.view === "clues") {
         const hostClues = window.TurniejNet?.getHostSecretClues() || { 0: [], 1: [] };
-        const alreadyForTeam = new Set((hostClues[tIdx] || []).map((x) => x.clueIdx));
-        const nextHiddenIdx = [0, 1, 2, 3].find((i) => !state.runtime.cluesRevealed[i] && !alreadyForTeam.has(i));
-        if (round && nextHiddenIdx !== undefined) {
-          lastUnblurredClueIdx = nextHiddenIdx;
-          window.TurniejNet?.hostAddSecretClue(tIdx, nextHiddenIdx, round.clues[nextHiddenIdx]);
-          toast(`🔍 Materiał #${nextHiddenIdx + 1} odsłonięty TAJNIE TYLKO dla ${team.name}!`, team.color);
+        if (ll.used) {
+          const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
+          const alreadyForTeam = new Set((hostClues[tIdx] || []).map((x) => x.clueIdx));
+          const nextHiddenIdx = [0, 1, 2, 3].find((i) => !state.runtime.cluesRevealed[i] && !alreadyForTeam.has(i));
+          if (round && nextHiddenIdx !== undefined) {
+            lastUnblurredClueIdx = nextHiddenIdx;
+            window.TurniejNet?.hostAddSecretClue(tIdx, nextHiddenIdx, round.clues[nextHiddenIdx]);
+            toast(`🔍 Materiał #${nextHiddenIdx + 1} odsłonięty TAJNIE TYLKO dla ${team.name}!`, team.color);
+          }
+        } else {
+          const teamList = hostClues[tIdx] || [];
+          if (teamList.length) {
+            const lastItem = teamList[teamList.length - 1];
+            window.TurniejNet?.hostRemoveSecretClue(tIdx, lastItem.clueIdx);
+            toast(`🙈 Cofnięto tajny materiał #${lastItem.clueIdx + 1} dla ${team.name}!`, "#94a3b8");
+          }
         }
       }
 
@@ -4759,15 +5149,10 @@
       return;
     }
 
-    // 4 MATERIAŁY (Host odsłania, Kapitan podświetla sugerowaną podpowiedź!)
+    // 4 MATERIAŁY (TYLKO Host odsłania — gracze/kapitan nie zaznaczają kafelków!)
     if (target.dataset.clueReveal !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
       const idx = Number(target.dataset.clueReveal);
-      if (!window.TurniejNet?.isHost()) {
-        if (window.TurniejNet?.isCaptain()) {
-          window.TurniejNet.sendCaptainSuggestion("clues", String(idx), `Podpowiedź #${idx + 1}`);
-        }
-        return;
-      }
       const wasNoneOpen = !state.runtime.cluesRevealed.some(Boolean);
       state.runtime.cluesRevealed[idx] = true;
       lastUnblurredClueIdx = idx;
@@ -4811,7 +5196,7 @@
       return;
     }
 
-    // LICYTACJA
+    // LICYTACJA — REAL-TIME ESCROW (punkty schodzą z konta od razu, a przebity rywal dostaje zwrot!)
     if (target.dataset.placeBid) {
       if (!window.TurniejNet?.isHost()) return;
       const [idxStr, action, amtStr] = target.dataset.placeBid.split(":");
@@ -4823,26 +5208,36 @@
       else if (action === "custom") nextBid = Number($(`#custom-bid-input-${idx}`)?.value || 0);
       if (nextBid <= state.runtime.auctionBid) return toast("Oferta musi być wyższa!", "#ef4444");
       if (nextBid > maxBudget) return toast(`Maksymalny budżet to ${maxBudget} pkt!`, "#ef4444");
-      const spentDiff = nextBid - state.runtime.auctionBid;
+
+      const prevEsc = state.runtime.auctionEscrow || { teamIdx: null, amount: 0 };
+      if (prevEsc.teamIdx === idx) {
+        const diff = nextBid - Number(prevEsc.amount || 0);
+        state.config.teams[idx].score = Number(state.config.teams[idx].score || 0) - diff;
+        spawnScoreShower(idx, -diff);
+      } else {
+        if (prevEsc.teamIdx !== null && Number(prevEsc.amount || 0) > 0 && state.config.teams[prevEsc.teamIdx]) {
+          state.config.teams[prevEsc.teamIdx].score = Number(state.config.teams[prevEsc.teamIdx].score || 0) + Number(prevEsc.amount);
+          spawnScoreShower(prevEsc.teamIdx, Number(prevEsc.amount));
+        }
+        state.config.teams[idx].score = Number(state.config.teams[idx].score || 0) - nextBid;
+        spawnScoreShower(idx, -nextBid);
+      }
+
+      state.runtime.auctionEscrow = { teamIdx: idx, amount: nextBid };
       state.runtime.auctionBid = nextBid;
       state.runtime.auctionLeaderIdx = idx;
       SoundFX.bid();
-      spawnScoreShower(idx, -spentDiff);
       resetAuctionTimer();
       saveState();
+      renderScoreboardBar(idx);
+      renderLobby();
       renderAuction();
       return;
     }
 
     if (target.dataset.auctionPickCat) {
+      if (!window.TurniejNet?.isHost()) return;
       const catId = target.dataset.auctionPickCat;
-      if (!window.TurniejNet?.isHost()) {
-        if (window.TurniejNet?.isCaptain()) {
-          const cat = state.config.auction.categories.find((c) => c.id === catId);
-          if (cat) window.TurniejNet.sendCaptainSuggestion("auction-cat", catId, `${cat.icon} ${cat.name}`);
-        }
-        return;
-      }
       window.TurniejNet?.clearSuggestions();
       selectAuctionCategory(catId);
       return;
@@ -5094,6 +5489,58 @@
       renderEditor();
       return;
     }
+    if (target.dataset.edBingoAddOpt) {
+      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "" };
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (!Array.isArray(cell.options) || cell.options.length < 4) {
+        const cur = Array.isArray(cell.options) ? cell.options : [];
+        cell.options = [cur[0] || "", cur[1] || "", cur[2] || "", cur[3] || ""];
+      }
+      if (cell.options.length >= 10) return toast("Maksymalnie 10 opcji (A–J)!", "#fbbf24");
+      cell.options.push("");
+      saveState();
+      renderEditor();
+      return;
+    }
+    if (target.dataset.edBingoDelOpt !== undefined) {
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (cell && Array.isArray(cell.options) && cell.options.length > 2) {
+        cell.options.splice(Number(target.dataset.edBingoDelOpt), 1);
+        saveState();
+        renderEditor();
+      }
+      return;
+    }
+    if (target.dataset.edAuctionToggleOpts !== undefined) {
+      const idx = Number(target.dataset.edAuctionToggleOpts);
+      editorExpandedAuctionIdx = editorExpandedAuctionIdx === idx ? -1 : idx;
+      renderEditor();
+      return;
+    }
+    if (target.dataset.edAuctionAddOpt !== undefined) {
+      const cat = state.config.auction.categories[Number(target.dataset.edAuctionAddOpt)];
+      if (cat) {
+        if (!Array.isArray(cat.options) || cat.options.length < 4) {
+          const cur = Array.isArray(cat.options) ? cat.options : [];
+          cat.options = [cur[0] || "", cur[1] || "", cur[2] || "", cur[3] || ""];
+        }
+        if (cat.options.length >= 10) return toast("Maksymalnie 10 opcji (A–J)!", "#fbbf24");
+        cat.options.push("");
+        saveState();
+        renderEditor();
+      }
+      return;
+    }
+    if (target.dataset.edAuctionDelOpt) {
+      const [cIdx, oIdx] = target.dataset.edAuctionDelOpt.split(":").map(Number);
+      const cat = state.config.auction.categories[cIdx];
+      if (cat && Array.isArray(cat.options) && cat.options.length > 2) {
+        cat.options.splice(oIdx, 1);
+        saveState();
+        renderEditor();
+      }
+      return;
+    }
     if (target.dataset.edAddPlayer !== undefined) {
       const team = state.config.teams[Number(target.dataset.edAddPlayer)];
       if (team.players.length >= 2) {
@@ -5326,9 +5773,20 @@
     } else if (el.dataset.edBingoOpt !== undefined) {
       if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "", mediaType: "none", mediaUrl: "" };
       const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      const oIdx = Number(el.dataset.edBingoOpt);
       if (!Array.isArray(cell.options)) cell.options = ["", "", "", ""];
-      cell.options[Number(el.dataset.edBingoOpt)] = el.value;
+      while (cell.options.length <= oIdx) cell.options.push("");
+      cell.options[oIdx] = el.value;
       saveState();
+    } else if (el.dataset.edAuctionOpt) {
+      const [cIdx, oIdx] = el.dataset.edAuctionOpt.split(":").map(Number);
+      const cat = state.config.auction.categories[cIdx];
+      if (cat) {
+        if (!Array.isArray(cat.options)) cat.options = ["", "", "", ""];
+        while (cat.options.length <= oIdx) cat.options.push("");
+        cat.options[oIdx] = el.value;
+        saveState();
+      }
     } else if (el.dataset.edBingoCell) {
       if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "", mediaType: "none", mediaUrl: "" };
       state.config.bingo.cells[editorSelectedBingoKey][el.dataset.edBingoCell] = el.value;
@@ -5390,10 +5848,18 @@
       saveState();
       return;
     }
-    if (el.matches("[data-ed-bingo-hide-abcd]")) {
+    if (el.matches("[data-ed-bingo-auto-abcd]")) {
       if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "" };
-      state.config.bingo.cells[editorSelectedBingoKey].hideOptionsUntilHint = el.checked;
+      state.config.bingo.cells[editorSelectedBingoKey].hideOptionsUntilHint = !el.checked;
       saveState();
+      return;
+    }
+    if (el.dataset.edAuctionAutoAbcd !== undefined) {
+      const cat = state.config.auction.categories[Number(el.dataset.edAuctionAutoAbcd)];
+      if (cat) {
+        cat.hideOptionsUntilHint = !el.checked;
+        saveState();
+      }
       return;
     }
     if (el.matches("[data-ed-bingo-free]")) {
@@ -5622,6 +6088,7 @@
   $("#btn-auction-reset").addEventListener("click", () => {
     if (!confirm("Odblokować wszystkie kategorie licytacji?")) return;
     stopAuctionTimer();
+    refundAuctionEscrow(false);
     state.runtime.auctionDone = {};
     state.runtime.auctionStage = "pick";
     state.runtime.auctionBid = 0;
@@ -5632,26 +6099,34 @@
     resetAuctionTimer();
     autoResetTimerIfIdle();
     saveState();
+    renderScoreboardBar();
+    renderLobby();
     renderAuction();
   });
   $("#btn-timer-start").addEventListener("click", startAuctionTimer);
   $("#btn-timer-reset").addEventListener("click", resetAuctionTimer);
   $("#btn-auction-lock").addEventListener("click", lockAuctionToQuestion);
   $("#btn-auction-clear-bids").addEventListener("click", () => {
+    refundAuctionEscrow(false);
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
     resetAuctionTimer();
     saveState();
+    renderScoreboardBar();
+    renderLobby();
     renderAuction();
   });
   $("#btn-auction-back-to-pick").addEventListener("click", () => {
     stopAuctionTimer();
+    refundAuctionEscrow(false);
     state.runtime.auctionStage = "pick";
     state.runtime.auctionActiveCatId = null;
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
     autoResetTimerIfIdle();
     saveState();
+    renderScoreboardBar();
+    renderLobby();
     renderAuction();
   });
 
@@ -5669,10 +6144,12 @@
     // Ignoruj skróty TYLKO jeśli fokus jest w WIDOCZNYM polu tekstowym (nigdy w ukrytym inpucie!)
     if (ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName) && ae.offsetParent !== null) return;
 
-    // SPACJA dla połączonego gracza = BUZZER!
+    // SPACJA dla połączonego gracza = BUZZER (TYLKO w trybie „4 Materiały”!)
     if (e.code === "Space" && window.TurniejNet && !window.TurniejNet.isHost()) {
-      e.preventDefault();
-      window.TurniejNet.pressBuzzer();
+      if (state.runtime.view === "clues") {
+        e.preventDefault();
+        window.TurniejNet.pressBuzzer();
+      }
       return;
     }
 
@@ -5709,18 +6186,19 @@
     const k = e.key.toLowerCase();
     const otherModalOpen = !$("#editor-modal").classList.contains("hidden") || !$("#network-modal").classList.contains("hidden");
 
-    // 1 / 2 / 3 / 4 podczas otwartego pytania ABCD -> zaznacz odpowiedź A / B / C / D!
-    if (["1", "2", "3", "4"].includes(e.key) && !otherModalOpen) {
+    // 1–9 podczas otwartego pytania ABCD+ -> zaznacz odpowiedź A–I!
+    if (/^[1-9]$/.test(e.key) && !otherModalOpen) {
       const abcdItem = state.runtime.bingoActiveKey
         ? state.config.bingo.cells[state.runtime.bingoActiveKey]
         : state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId
         ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
         : null;
       if (abcdItem && hasVisibleAbcd(abcdItem)) {
-        const lt = ["A", "B", "C", "D"][Number(e.key) - 1];
-        if (!(state.runtime.abcdEliminated || []).includes(lt)) {
+        const opts = getItemOptionsList(abcdItem);
+        const picked = opts[Number(e.key) - 1];
+        if (picked && !(state.runtime.abcdEliminated || []).includes(picked.letter)) {
           e.preventDefault();
-          state.runtime.abcdSelected = state.runtime.abcdSelected === lt ? null : lt;
+          state.runtime.abcdSelected = state.runtime.abcdSelected === picked.letter ? null : picked.letter;
           SoundFX.click();
           saveState();
           if (state.runtime.spotlight?.kind === "team") renderSpotlight();
@@ -5767,6 +6245,7 @@
       state.runtime.bingoStealMode = !state.runtime.bingoStealMode;
       SoundFX.click();
       saveState();
+      renderScoreboardBar();
       renderSpotlight();
       toast(state.runtime.bingoStealMode ? "🔥 Tryb PRZEJĘCIA (Steal) AKTYWNY!" : "Tryb Przejęcia wyłączony", "#f97316");
       return;
@@ -5963,44 +6442,23 @@
     }
   });
 
-  // -------------------- CICHY WSKAŹNIK „POZA OKNEM PODCZAS PYTANIA” (BUFOR 4s, ZERO POPUPÓW, TYLKO HOST WIDZI!) --------------------
-  let playerAwaySince = 0;
-  let lastSentAwaySec = 0;
-  function markPlayerAwayNow() {
-    if (window.TurniejNet?.isHost()) return;
-    if (isQuestionActive() && !playerAwaySince) playerAwaySince = Date.now();
-  }
-  function markPlayerFocusedNow() {
-    playerAwaySince = 0;
-    if (lastSentAwaySec > 0) {
-      lastSentAwaySec = 0;
-      window.TurniejNet?.sendFocusAway(0);
+  // -------------------- NATYCHMIASTOWY CICHY WSKAŹNIK „POZA OKNEM” (OD RAZU, TYLKO PRZY ZMIANIE STANU, ZERO MIGANIA!) --------------------
+  let lastSentAway = false;
+  function syncPlayerFocusNow() {
+    if (!window.TurniejNet || window.TurniejNet.isHost() || !window.TurniejNet.isRoomActive()) {
+      lastSentAway = false;
+      return;
+    }
+    const awayNow = Boolean(isQuestionActive() && (document.hidden || !document.hasFocus()));
+    if (awayNow !== lastSentAway) {
+      lastSentAway = awayNow;
+      window.TurniejNet.sendFocusAway(awayNow);
     }
   }
-  window.addEventListener("blur", markPlayerAwayNow);
-  window.addEventListener("focus", markPlayerFocusedNow);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) markPlayerAwayNow();
-    else if (document.hasFocus()) markPlayerFocusedNow();
-  });
-  setInterval(() => {
-    if (!window.TurniejNet || window.TurniejNet.isHost() || !window.TurniejNet.isRoomActive()) return;
-    const away = document.hidden || !document.hasFocus();
-    if (away && isQuestionActive()) {
-      if (!playerAwaySince) playerAwaySince = Date.now();
-      const sec = Math.floor((Date.now() - playerAwaySince) / 1000);
-      if (sec >= 4 && sec !== lastSentAwaySec) {
-        lastSentAwaySec = sec;
-        window.TurniejNet.sendFocusAway(sec);
-      }
-    } else {
-      playerAwaySince = 0;
-      if (lastSentAwaySec > 0) {
-        lastSentAwaySec = 0;
-        window.TurniejNet.sendFocusAway(0);
-      }
-    }
-  }, 1000);
+  window.addEventListener("blur", syncPlayerFocusNow);
+  window.addEventListener("focus", syncPlayerFocusNow);
+  document.addEventListener("visibilitychange", syncPlayerFocusNow);
+  setInterval(syncPlayerFocusNow, 1000);
 
   // START — Wymagane hasło Gospodarza (SHA-256) lub Dołączenie jako Gracz!
   const urlRoom = new URLSearchParams(window.location.search).get("room");
