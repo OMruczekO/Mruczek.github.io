@@ -7,6 +7,8 @@ window.DEFAULT_TOURNAMENT_DATA = {
   meta: {
     title: "TURNIEJ WIEDZY",
     subtitle: "Wielki Pojedynek Drużyn",
+    answerTimerSeconds: 30,
+    answerTimerAutoStart: true,
     host: {
       name: "Gospodarz",
       icon: "🎙️",
@@ -14,7 +16,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
     },
     rules: [
       "Za udzielenie niepoprawnej odpowiedzi przyznawane są ujemne pkt o wartości możliwej do uzyskania liczby pkt.",
-      "Każda drużyna ma 3 Umiejętności (Koła Ratunkowe) — pomocnicze oraz utrudniające rozgrywkę przeciwnikom.",
+      "Każdy tryb gry ma własne Koła Ratunkowe (Umiejętności) — dopasowane do rozgrywki!",
       "Możliwość odebrania pola przeciwnika na planszy Bingo pytaniem OD PROWADZĄCEGO (HIGH RISK => HIGH REWARD)."
     ]
   },
@@ -31,11 +33,28 @@ window.DEFAULT_TOURNAMENT_DATA = {
         { name: "Gracz 1", role: "Kapitan", avatar: "" },
         { name: "Gracz 2", role: "Zawodnik", avatar: "" }
       ],
-      lifelines: [
-        { id: "t1_l1", name: "Podpowiedź", icon: "💡", desc: "Prowadzący daje subtelną wskazówkę do pytania.", used: false },
-        { id: "t1_l2", name: "Punkty x2", icon: "⚡", desc: "Zadeklaruj przed odpowiedzią — podwaja zysk i ryzyko.", used: false },
-        { id: "t1_l3", name: "Sabotaż", icon: "🔇", desc: "Utrudnia rozgrywkę drużynie przeciwnej w tej turze.", used: false }
-      ]
+      lifelinesByMode: {
+        bingo: [
+          { id: "t1_b1", name: "Podpowiedź ABCD", icon: "💡", desc: "Rozwija listę A/B/C/D do zaznaczania (a przy otwartym ABCD eliminuje 2 błędne opcje 50/50!).", used: false, isHint: true },
+          { id: "t1_b2", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty w najbliższej odpowiedzi!", used: false, isDouble: true },
+          { id: "t1_b3", name: "Zmiana Pytania", icon: "🔄", desc: "Automatycznie losuje inne wolne pole Bingo za te same punkty!", used: false, isSwapQuestion: true }
+        ],
+        clues: [
+          { id: "t1_c1", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty za zgadnięcie hasła!", used: false, isDouble: true },
+          { id: "t1_c2", name: "Ekstra Materiał", icon: "🔍", desc: "Automatycznie odsłania kolejny materiał BEZ utraty progu punktowego!", used: false, isExtraClue: true },
+          { id: "t1_c3", name: "Druga Szansa", icon: "🛡️", desc: "Automatycznie chroni przed ujemnymi punktami przy błędnym strzale!", used: false, isShield: true }
+        ],
+        auction: [
+          { id: "t1_a1", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja stawkę wylicytowanego pytania!", used: false, isDouble: true },
+          { id: "t1_a2", name: "Bezpieczny Zakład", icon: "🛡️", desc: "Automatycznie chroni przed utratą stawki przy błędzie!", used: false, isShield: true },
+          { id: "t1_a3", name: "+15s Czasu", icon: "⏱️", desc: "Automatycznie dodaje 15 sekund do licznika odpowiedzi!", used: false, isExtraTime: true }
+        ],
+        numbers: [
+          { id: "t1_n1", name: "Tajny Podgląd", icon: "👁️", desc: "Automatycznie wysyła tajny podgląd 1 zakrytej karty TYLKO tej drużynie!", used: false, isSecretPeek: true },
+          { id: "t1_n2", name: "Blokada Karty", icon: "🔒", desc: "Automatycznie blokuje 1 kartę drużyny przed wymianą w trakcie targu!", used: false, isLockCard: true },
+          { id: "t1_n3", name: "Wymuszona Wymiana", icon: "🔄", desc: "Automatycznie zamienia losową kartę drużyny z niezablokowaną kartą rywali!", used: false, isForceSwap: true }
+        ]
+      }
     },
     {
       id: "team2",
@@ -48,11 +67,28 @@ window.DEFAULT_TOURNAMENT_DATA = {
         { name: "Gracz 3", role: "Kapitan", avatar: "" },
         { name: "Gracz 4", role: "Zawodnik", avatar: "" }
       ],
-      lifelines: [
-        { id: "t2_l1", name: "Podpowiedź", icon: "💡", desc: "Prowadzący daje subtelną wskazówkę do pytania.", used: false },
-        { id: "t2_l2", name: "Punkty x2", icon: "⚡", desc: "Zadeklaruj przed odpowiedzią — podwaja zysk i ryzyko.", used: false },
-        { id: "t2_l3", name: "Sabotaż", icon: "🔇", desc: "Utrudnia rozgrywkę drużynie przeciwnej w tej turze.", used: false }
-      ]
+      lifelinesByMode: {
+        bingo: [
+          { id: "t2_b1", name: "Podpowiedź ABCD", icon: "💡", desc: "Rozwija listę A/B/C/D do zaznaczania (a przy otwartym ABCD eliminuje 2 błędne opcje 50/50!).", used: false, isHint: true },
+          { id: "t2_b2", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty w najbliższej odpowiedzi!", used: false, isDouble: true },
+          { id: "t2_b3", name: "Zmiana Pytania", icon: "🔄", desc: "Automatycznie losuje inne wolne pole Bingo za te same punkty!", used: false, isSwapQuestion: true }
+        ],
+        clues: [
+          { id: "t2_c1", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty za zgadnięcie hasła!", used: false, isDouble: true },
+          { id: "t2_c2", name: "Ekstra Materiał", icon: "🔍", desc: "Automatycznie odsłania kolejny materiał BEZ utraty progu punktowego!", used: false, isExtraClue: true },
+          { id: "t2_c3", name: "Druga Szansa", icon: "🛡️", desc: "Automatycznie chroni przed ujemnymi punktami przy błędnym strzale!", used: false, isShield: true }
+        ],
+        auction: [
+          { id: "t2_a1", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja stawkę wylicytowanego pytania!", used: false, isDouble: true },
+          { id: "t2_a2", name: "Bezpieczny Zakład", icon: "🛡️", desc: "Automatycznie chroni przed utratą stawki przy błędzie!", used: false, isShield: true },
+          { id: "t2_a3", name: "+15s Czasu", icon: "⏱️", desc: "Automatycznie dodaje 15 sekund do licznika odpowiedzi!", used: false, isExtraTime: true }
+        ],
+        numbers: [
+          { id: "t2_n1", name: "Tajny Podgląd", icon: "👁️", desc: "Automatycznie wysyła tajny podgląd 1 zakrytej karty TYLKO tej drużynie!", used: false, isSecretPeek: true },
+          { id: "t2_n2", name: "Blokada Karty", icon: "🔒", desc: "Automatycznie blokuje 1 kartę drużyny przed wymianą w trakcie targu!", used: false, isLockCard: true },
+          { id: "t2_n3", name: "Wymuszona Wymiana", icon: "🔄", desc: "Automatycznie zamienia losową kartę drużyny z niezablokowaną kartą rywali!", used: false, isForceSwap: true }
+        ]
+      }
     }
   ],
 
@@ -61,19 +97,21 @@ window.DEFAULT_TOURNAMENT_DATA = {
   // ==========================================================================
   bingo: {
     bingoLineBonus: 50,
+    bonusEveryCells: 5,
+    bingoCellBonus: 25,
     categories: ["Gry", "Szczęście", "Anime", "Seriale", "Filmy", "Ciekawostki", "Matematyka"],
     pointTiers: [5, 10, 15, 20, 25, 30, 35],
     // Komórki indeksowane jako "row-col" (0..6, 0..6)
     // Pole "3-3" (20 pkt, Seriale) to domyślnie FREE
     cells: {
       // --- GRY (col 0) ---
-      "0-0": { question: "Jak nazywa się główny bohater serii gier Wiedźmin?", answer: "Geralt z Rivii", mediaType: "none", mediaUrl: "" },
-      "1-0": { question: "W którym roku miała premierę pierwsza część Minecrafta (wersja 1.0)?", answer: "2011 (18 listopada 2011)", mediaType: "none", mediaUrl: "" },
-      "2-0": { question: "Jak nazywa się fikcyjne miasto z GTA: San Andreas wzorowane na Los Angeles?", answer: "Los Santos", mediaType: "none", mediaUrl: "" },
-      "3-0": { question: "Które studio stworzyło serię Dark Souls oraz Elden Ring?", answer: "FromSoftware", mediaType: "none", mediaUrl: "" },
-      "4-0": { question: "Jak nazywa się waluta używana w świecie gier Fallout?", answer: "Kapsle (Bottle Caps)", mediaType: "none", mediaUrl: "" },
-      "5-0": { question: "Kto skomponował słynny motyw muzyczny 'Megalovania' z gry Undertale?", answer: "Toby Fox", mediaType: "none", mediaUrl: "" },
-      "6-0": { question: "Podaj pełną nazwę silnika graficznego Valve użytego w Half-Life 2.", answer: "Source Engine", mediaType: "none", mediaUrl: "" },
+      "0-0": { question: "Jak nazywa się główny bohater serii gier Wiedźmin?", answer: "Geralt z Rivii", options: ["Geralt z Rivii", "Vesemir z Kaer Morhen", "Lambert", "Eskel"], correctOption: "A", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "1-0": { question: "W którym roku miała premierę pierwsza pełna wersja Minecrafta (1.0)?", answer: "2011 (18 listopada 2011)", options: ["2009", "2010", "2011", "2013"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      "2-0": { question: "Jak nazywa się fikcyjne miasto z GTA: San Andreas wzorowane na Los Angeles?", answer: "Los Santos", options: ["Vice City", "Liberty City", "Los Santos", "San Fierro"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      "3-0": { question: "Które studio stworzyło serię Dark Souls oraz Elden Ring?", answer: "FromSoftware", options: ["Capcom", "FromSoftware", "Square Enix", "Bandai Namco"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "4-0": { question: "Jak nazywa się waluta używana w świecie gier Fallout?", answer: "Kapsle (Bottle Caps)", options: ["Złote Monety", "Kapsle (Bottle Caps)", "Baterie Fuzyjne", "Żetony Krypty"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "5-0": { question: "Kto skomponował słynny motyw muzyczny 'Megalovania' z gry Undertale?", answer: "Toby Fox", options: ["Koji Kondo", "Mick Gordon", "Toby Fox", "C418"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "6-0": { question: "Podaj pełną nazwę silnika graficznego Valve użytego w Half-Life 2.", answer: "Source Engine", options: ["CryEngine", "Unreal Engine 2", "Source Engine", "id Tech 4"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
 
       // --- SZCZĘŚCIE (col 1) ---
       "0-1": { question: "Orzeł czy reszka? Wybierz stronę przed rzutem prowadzącego!", answer: "Zdecyduje rzut monetą!", mediaType: "none", mediaUrl: "" },
@@ -85,49 +123,49 @@ window.DEFAULT_TOURNAMENT_DATA = {
       "6-1": { question: "JACKPOT SZCZĘŚCIA: Wylosuj numer 1-4. Jedna opcja daje +35 pkt, jedna 0 pkt, dwie -35 pkt!", answer: "Zgodnie z tajnym wyborem Hosta", mediaType: "none", mediaUrl: "" },
 
       // --- ANIME (col 2) ---
-      "0-2": { question: "Jak nazywa się główny bohater anime One Piece, marzący o zostaniu Królem Piratów?", answer: "Monkey D. Luffy", mediaType: "none", mediaUrl: "" },
-      "1-2": { question: "Jak nazywa się notes zabijający ludzi po wpisaniu ich imienia i nazwiska?", answer: "Death Note", mediaType: "none", mediaUrl: "" },
-      "2-2": { question: "Jak brzmi nazwa techniki Naruto tworzącej jego klony cienia?", answer: "Kage Bunshin no Jutsu", mediaType: "none", mediaUrl: "" },
-      "3-2": { question: "Jak nazywa się Stand Jotaro Kujo z JoJo's Bizarre Adventure?", answer: "Star Platinum", mediaType: "none", mediaUrl: "" },
-      "4-2": { question: "Kto jest autorem mangi Berserk?", answer: "Kentaro Miura", mediaType: "none", mediaUrl: "" },
-      "5-2": { question: "Jak nazywa się elitarna jednostka zwiadowcza w Attack on Titan?", answer: "Korpus Zwiadowczy (Survey Corps / Chōsa Heidan)", mediaType: "none", mediaUrl: "" },
-      "6-2": { question: "W jakim mieście toczy się akcja anime Steins;Gate?", answer: "Akihabara (Tokio)", mediaType: "none", mediaUrl: "" },
+      "0-2": { question: "Jak nazywa się główny bohater anime One Piece, marzący o zostaniu Królem Piratów?", answer: "Monkey D. Luffy", options: ["Roronoa Zoro", "Monkey D. Luffy", "Portgas D. Ace", "Shanks"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "1-2": { question: "Jak nazywa się notes zabijający ludzi po wpisaniu ich imienia i nazwiska?", answer: "Death Note", options: ["Dark Book", "Soul Ledger", "Death Note", "Shinigami Diary"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "2-2": { question: "Jak brzmi nazwa techniki Naruto tworzącej jego klony cienia?", answer: "Kage Bunshin no Jutsu", options: ["Rasengan", "Chidori", "Kage Bunshin no Jutsu", "Amaterasu"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "3-2": { question: "Jak nazywa się Stand Jotaro Kujo z JoJo's Bizarre Adventure?", answer: "Star Platinum", options: ["The World", "Crazy Diamond", "Gold Experience", "Star Platinum"], correctOption: "D", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      "4-2": { question: "Kto jest autorem mangi Berserk?", answer: "Kentaro Miura", options: ["Eiichiro Oda", "Kentaro Miura", "Akira Toriyama", "Hajime Isayama"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "5-2": { question: "Jak nazywa się elitarna jednostka zwiadowcza w Attack on Titan?", answer: "Korpus Zwiadowczy (Survey Corps / Chōsa Heidan)", options: ["Żandarmeria", "Garnizon", "Korpus Zwiadowczy (Survey Corps)", "Batalion Tytanów"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "6-2": { question: "W jakim mieście toczy się akcja anime Steins;Gate?", answer: "Akihabara (Tokio)", options: ["Kioto", "Osaka", "Akihabara (Tokio)", "Sapporo"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
 
       // --- SERIALE (col 3) ---
-      "0-3": { question: "Jak nazywa się nauczyciel chemii z serialu Breaking Bad?", answer: "Walter White (Heisenberg)", mediaType: "none", mediaUrl: "" },
-      "1-3": { question: "Jak nazywa się równoległy, mroczny wymiar w serialu Stranger Things?", answer: "Upside Down (Druga Strona)", mediaType: "none", mediaUrl: "" },
-      "2-3": { question: "Jak brzmi motto rodu Starków z Gry o Tron?", answer: "Nadchodzi zima (Winter is Coming)", mediaType: "none", mediaUrl: "" },
+      "0-3": { question: "Jak nazywa się nauczyciel chemii z serialu Breaking Bad?", answer: "Walter White (Heisenberg)", options: ["Jesse Pinkman", "Walter White (Heisenberg)", "Hank Schrader", "Gus Fring"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "1-3": { question: "Jak nazywa się równoległy, mroczny wymiar w serialu Stranger Things?", answer: "Upside Down (Druga Strona)", options: ["Shadow Realm", "Upside Down (Druga Strona)", "Dark Zone", "The Void"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "2-3": { question: "Jak brzmi motto rodu Starków z Gry o Tron?", answer: "Nadchodzi zima (Winter is Coming)", options: ["Ogień i Krew", "Słysz mój ryk", "Nadchodzi zima (Winter is Coming)", "My nie siejemy"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
       "3-3": { isFree: true, question: "POLE FREE — Darmowe pole dla drużyny lub szybkie wyzwanie od Hosta!", answer: "FREE!", mediaType: "none", mediaUrl: "" },
-      "4-3": { question: "Jak nazywa się firma papiernicza, w której pracują bohaterowie The Office (US)?", answer: "Dunder Mifflin", mediaType: "none", mediaUrl: "" },
-      "5-3": { question: "Jakie imię nosi prawnik Jimmy McGill po zmianie tożsamości?", answer: "Saul Goodman", mediaType: "none", mediaUrl: "" },
-      "6-3": { question: "W którym mieście toczy się główna akcja serialu Arcane?", answer: "Piltover i Zaun", mediaType: "none", mediaUrl: "" },
+      "4-3": { question: "Jak nazywa się firma papiernicza, w której pracują bohaterowie The Office (US)?", answer: "Dunder Mifflin", options: ["Dunder Mifflin", "Vance Refrigeration", "Sabre Corp", "Wernham Hogg"], correctOption: "A", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "5-3": { question: "Jakie imię nosi prawnik Jimmy McGill po zmianie tożsamości?", answer: "Saul Goodman", options: ["Mike Ehrmantraut", "Howard Hamlin", "Saul Goodman", "Chuck McGill"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "6-3": { question: "W którym mieście toczy się główna akcja serialu Arcane?", answer: "Piltover i Zaun", options: ["Demacia i Noxus", "Piltover i Zaun", "Ionia", "Bilgewater"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
 
       // --- FILMY (col 4) ---
-      "0-4": { question: "Którego ze zmysłów całkowicie pozbawione są potwory polujące na ludzi w filmie 'Ciche miejsce'?", answer: "Wzroku", mediaType: "none", mediaUrl: "" },
-      "1-4": { question: "Jak nazywa się reżyser filmów Incepcja, Interstellar oraz Oppenheimer?", answer: "Christopher Nolan", mediaType: "none", mediaUrl: "" },
-      "2-4": { question: "Jakiego koloru pigułkę wybiera Neo w filmie Matrix?", answer: "Czerwoną", mediaType: "none", mediaUrl: "" },
-      "3-4": { question: "Ile Kamieni Nieskończoności musiał zebrać Thanos w MCU?", answer: "6", mediaType: "none", mediaUrl: "" },
-      "4-4": { question: "Jak nazywa się statek kosmiczny Hana Solo w Gwiezdnych Wojnach?", answer: "Sokół Millennium (Millennium Falcon)", mediaType: "none", mediaUrl: "" },
-      "5-4": { question: "Który film jako pierwszy w historii zdobył Oscara za Najlepszy Film będąc produkcją nieanglojęzyczną?", answer: "Parasite (2019)", mediaType: "none", mediaUrl: "" },
-      "6-4": { question: "Jak nazywa się fikcyjny materiał, z którego wykonana jest tarcza Kapitana Ameryki?", answer: "Vibranium", mediaType: "none", mediaUrl: "" },
+      "0-4": { question: "Którego ze zmysłów całkowicie pozbawione są potwory polujące na ludzi w filmie 'Ciche miejsce'?", answer: "Wzroku", options: ["Słuchu", "Węchu", "Wzroku", "Dotyku"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "1-4": { question: "Jak nazywa się reżyser filmów Incepcja, Interstellar oraz Oppenheimer?", answer: "Christopher Nolan", options: ["Denis Villeneuve", "Christopher Nolan", "Quentin Tarantino", "Ridley Scott"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "2-4": { question: "Jakiego koloru pigułkę wybiera Neo w filmie Matrix?", answer: "Czerwoną", options: ["Niebieską", "Zieloną", "Czerwoną", "Żółtą"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      "3-4": { question: "Ile Kamieni Nieskończoności musiał zebrać Thanos w MCU?", answer: "6", options: ["4", "5", "6", "7"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "4-4": { question: "Jak nazywa się statek kosmiczny Hana Solo w Gwiezdnych Wojnach?", answer: "Sokół Millennium (Millennium Falcon)", options: ["X-Wing", "Sokół Millennium", "Slave I", "Enterprise"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "5-4": { question: "Który film jako pierwszy w historii zdobył Oscara za Najlepszy Film będąc produkcją nieanglojęzyczną?", answer: "Parasite (2019)", options: ["Roma", "Oldboy", "Parasite (2019)", "Spirited Away"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "6-4": { question: "Jak nazywa się fikcyjny materiał, z którego wykonana jest tarcza Kapitana Ameryki?", answer: "Vibranium", options: ["Adamantium", "Vibranium", "Mithril", "Beskar"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
 
       // --- CIEKAWOSTKI (col 5 - pytania użytkownika z prezentacji!) ---
-      "0-5": { question: "Jakie zwierzę widnieje w oficjalnym logo przeglądarki internetowej Firefox?", answer: "Panda mała / czerwona – choć powszechnie mówi się na nie ognisty lis", mediaType: "none", mediaUrl: "" },
-      "1-5": { question: "Dlaczego po zjedzeniu ostro przyprawionego jedzenia (np. papryczki chili) picie zimnej wody nie pomaga?", answer: "Kapsaicyna odpowiadająca za ostrość nie rozpuszcza się w wodzie – woda tylko rozprowadza ją po ustach – za to świetnie rozpuszcza się w tłuszczach i kazeinie zawartej w mleku", mediaType: "none", mediaUrl: "" },
-      "2-5": { question: "Jaki naturalny, słodki produkt spożywczy nigdy się nie psuje, a jego jadalne zapasy sprzed 3000 lat archeolodzy odnaleźli w grobowcach egipskich faraonów?", answer: "Miód", mediaType: "none", mediaUrl: "" },
-      "3-5": { question: "Ile serc ma ośmiornica?", answer: "3 serca", mediaType: "none", mediaUrl: "" },
-      "4-5": { question: "Jaki gaz powstający podczas wyładowań atmosferycznych odpowiada za charakterystyczny zapach powietrza po burzy z piorunami?", answer: "Ozon", mediaType: "none", mediaUrl: "" },
-      "5-5": { question: "Która planeta w Układzie Słonecznym jako jedyna obraca się wokół własnej osi w przeciwną stronę niż Ziemia, przez co Słońce wschodzi tam na zachodzie?", answer: "Wenus", mediaType: "none", mediaUrl: "" },
-      "6-5": { question: "Jakiego koloru jest krew ośmiornicy?", answer: "Niebieskiego", mediaType: "none", mediaUrl: "" },
+      "0-5": { question: "Jakie zwierzę widnieje w oficjalnym logo przeglądarki internetowej Firefox?", answer: "Panda mała / czerwona – choć powszechnie mówi się na nie ognisty lis", options: ["Lis rudy", "Panda mała (czerwona)", "Wilk polarny", "Szop pracz"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "1-5": { question: "Dlaczego po zjedzeniu ostro przyprawionego jedzenia (np. papryczki chili) picie zimnej wody nie pomaga?", answer: "Kapsaicyna nie rozpuszcza się w wodzie (tylko rozprowadza ją po ustach), za to rozpuszcza się w tłuszczach i kazeinie w mleku", options: ["Woda podnosi temperaturę chili", "Kapsaicyna nie rozpuszcza się w wodzie, tylko w tłuszczach", "Chili reaguje chemicznie z tlenem", "Zimna woda zamyka kubki smakowe"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "2-5": { question: "Jaki naturalny, słodki produkt spożywczy nigdy się nie psuje, a jego jadalne zapasy sprzed 3000 lat archeolodzy odnaleźli w grobowcach egipskich faraonów?", answer: "Miód", options: ["Syrop klonowy", "Cukier trzcinowy", "Miód", "Daktyle"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "3-5": { question: "Ile serc ma ośmiornica?", answer: "3 serca", options: ["1 serce", "2 serca", "3 serca", "4 serca"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      "4-5": { question: "Jaki gaz powstający podczas wyładowań atmosferycznych odpowiada za charakterystyczny zapach powietrza po burzy z piorunami?", answer: "Ozon", options: ["Azot", "Metan", "Ozon", "Argon"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "5-5": { question: "Która planeta w Układzie Słonecznym jako jedyna obraca się wokół własnej osi w przeciwną stronę niż Ziemia, przez co Słońce wschodzi tam na zachodzie?", answer: "Wenus", options: ["Mars", "Wenus", "Merkury", "Saturn"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "6-5": { question: "Jakiego koloru jest krew ośmiornicy?", answer: "Niebieskiego", options: ["Czerwonego", "Zielonego", "Niebieskiego", "Przezroczystego"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
 
       // --- MATEMATYKA (col 6) ---
-      "0-6": { question: "Ile wynosi 12 × 12?", answer: "144", mediaType: "none", mediaUrl: "" },
-      "1-6": { question: "Ile stopni wynosi suma kątów wewnętrznych w każdym trójkącie?", answer: "180°", mediaType: "none", mediaUrl: "" },
-      "2-6": { question: "Jaka jest jedyna parzysta liczba pierwsza?", answer: "2", mediaType: "none", mediaUrl: "" },
-      "3-6": { question: "Ile wynosi pierwiastek kwadratowy z 625?", answer: "25", mediaType: "none", mediaUrl: "" },
-      "4-6": { question: "Ile wynosi 2 do potęgi 10 (2^10)?", answer: "1024", mediaType: "none", mediaUrl: "" },
-      "5-6": { question: "Ile wynosi 5! (silnia z pięciu)?", answer: "120 (5×4×3×2×1)", mediaType: "none", mediaUrl: "" },
-      "6-6": { question: "Podaj 5 pierwszych cyfr po przecinku liczby Pi (3,...).", answer: "14159 (3,14159)", mediaType: "none", mediaUrl: "" }
+      "0-6": { question: "Ile wynosi 12 × 12?", answer: "144", options: ["124", "132", "144", "156"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "1-6": { question: "Ile stopni wynosi suma kątów wewnętrznych w każdym trójkącie?", answer: "180°", options: ["90°", "180°", "270°", "360°"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "2-6": { question: "Jaka jest jedyna parzysta liczba pierwsza?", answer: "2", options: ["0", "2", "4", "6"], correctOption: "B", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "3-6": { question: "Ile wynosi pierwiastek kwadratowy z 625?", answer: "25", options: ["15", "20", "25", "35"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "4-6": { question: "Ile wynosi 2 do potęgi 10 (2^10)?", answer: "1024", options: ["512", "1000", "1024", "2048"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "5-6": { question: "Ile wynosi 5! (silnia z pięciu)?", answer: "120 (5×4×3×2×1)", options: ["60", "100", "120", "240"], correctOption: "C", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" },
+      "6-6": { question: "Podaj 5 pierwszych cyfr po przecinku liczby Pi (3,...).", answer: "14159 (3,14159)", options: ["14159", "14195", "14519", "14152"], correctOption: "A", hideOptionsUntilHint: true, mediaType: "none", mediaUrl: "" }
     }
   },
 
@@ -211,6 +249,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
   numbersGame: {
     title: "NUMERKI — WIELKI FINAŁ",
     subtitle: "Wybierz numer na planszy i sprawdź co kryje się pod spodem!",
+    picksPerTeam: 4,
     autoApplyScore: true,
     tiles: [
       { id: 1, type: "points", value: 10, label: "+10 PKT", desc: "Bezpieczne punkty!", icon: "⭐" },

@@ -87,7 +87,7 @@
         <button class="btn btn-lg btn-primary" style="width:100%;margin-top:12px" id="btn-gate-join">🚀 DOŁĄCZ</button>
       </div>
 
-      <!-- ZAKŁADKA GOSPODARZA (HASŁO: CATCODE) -->
+      <!-- ZAKŁADKA GOSPODARZA (AUTORYZACJA HASŁEM) -->
       <div class="entry-gate-body hidden" id="gate-panel-host">
         <div class="host-lock-box">
           <div style="font-size:2.4rem">🔐</div>
@@ -120,6 +120,15 @@
       <div class="buzzer-splash-rank">🥇 PIERWSZY ZGŁOSIŁ SIĘ!</div>
       <div class="buzzer-splash-who" id="buzzer-splash-who">⚡ Gracz 1</div>
       <div class="buzzer-splash-team" id="buzzer-splash-team">TEAM 1</div>
+    </div>
+  </div>
+
+  <!-- CENTRALNY REVEAL ODPOWIEDZI NA ŚRODKU EKRANU (KOLOROWY POP PO ODPOWIEDZI!) -->
+  <div class="answer-splash hidden" id="answer-reveal-splash" aria-live="assertive">
+    <div class="answer-splash-card" id="answer-splash-card">
+      <div class="answer-splash-tag" id="answer-splash-tag">✅ POPRAWNA ODPOWIEDŹ</div>
+      <div class="answer-splash-text" id="answer-splash-text">Geralt z Rivii</div>
+      <div class="answer-splash-sub" id="answer-splash-sub">⚡ Team 1 • +15 PKT</div>
     </div>
   </div>
 
@@ -163,23 +172,28 @@
 
     <div class="host-controls">
       <button class="pill-btn accent-green host-only" id="btn-open-network" title="Pokój Online dla graczy">🌐 Online</button>
-      <button class="pill-btn accent-cyan host-only" id="btn-open-tools" title="Narzędzia losowości (T)">🛠️ Tools</button>
-      <button class="icon-btn host-only" id="btn-host-preview" title="Widok z perspektywy gracza / Tryb Prezentacji (P)">👁️</button>
-      <button class="icon-btn host-only" id="btn-open-hotkeys" title="Skróty klawiszowe Gospodarza (H)">⌨️</button>
-      <button class="icon-btn" id="btn-toggle-hud" title="Pokaż/ukryj panele graczy">👤</button>
-      <button class="icon-btn host-only" id="btn-sound" title="Dźwięki Hosta">🔊</button>
-      <button class="pill-btn accent-gold host-only" id="btn-podium" title="Ekran Finałowy">🏆</button>
-      <button class="pill-btn accent-purple host-only" id="btn-open-editor" title="Edytor Hosta">⚙️</button>
+      <button class="pill-btn accent-cyan host-only" id="btn-open-tools" title="Narzędzia losowości (T)">🎲 Losuj</button>
+      <div class="host-menu-wrap host-only">
+        <button class="pill-btn accent-purple" id="btn-toggle-host-menu" title="Menu i Ustawienia Gospodarza">⚙️ Menu ▾</button>
+        <div class="host-menu-drawer glass-panel hidden" id="host-menu-drawer">
+          <div class="hmd-section">
+            <span class="hmd-label">⚙️ Ustawienia i Narzędzia</span>
+            <div class="hmd-grid">
+              <button class="hmd-item" id="btn-open-editor">⚙️ Ustawienia</button>
+              <button class="hmd-item" id="btn-open-hotkeys">⌨️ Skróty (H)</button>
+              <button class="hmd-item" id="btn-podium">🏆 Finał</button>
+              <button class="hmd-item" id="btn-host-preview">👁️ Podgląd (P)</button>
+              <button class="hmd-item" id="btn-toggle-hud">👤 Panele</button>
+              <button class="hmd-item" id="btn-sound">🔊 Dźwięki</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
   <!-- GÓRNY PASEK DRUŻYN, PUNKTACJI ORAZ KAMERKI/AVATARA GOSPODARZA -->
   <section class="scoreboard-bar" id="scoreboard-bar"></section>
-
-  <!-- GLOBALNY PASEK ZGŁOSZEŃ BUZZERA (WIDOCZNY WE WSZYSTKICH GRACH GDY KTOŚ SIĘ ZGŁOSI!) -->
-  <div class="global-buzzer-wrap hidden" id="global-buzzer-wrap">
-    <div class="global-buzzer-bar glass-panel" id="global-buzzer-bar"></div>
-  </div>
 
   <!-- PRZYCISK WYJŚCIA Z TRYBU SKUPIENIA LUB PODGLĄDU GRACZA -->
   <button class="btn btn-sm btn-gold exit-focus-btn hidden" id="btn-exit-focus">✕ Wyjdź z powiększenia (Esc)</button>
@@ -197,18 +211,8 @@
 
           <div class="lobby-center-card glass-panel">
             <div class="section-pill">REGULAMIN</div>
-            <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px">
-              <h2 class="lobby-title" style="margin-bottom:0">Zasady Turnieju</h2>
-              <button class="btn btn-xs btn-secondary host-only" id="btn-edit-rules-inline" title="Edytuj regulamin turnieju">✏️ Edytuj</button>
-            </div>
+            <h2 class="lobby-title">Zasady Turnieju</h2>
             <ol class="rules-list" id="lobby-rules-list"></ol>
-            <div class="inline-rules-editor hidden host-only" id="inline-rules-editor">
-              <textarea class="textarea" id="inline-rules-textarea" rows="5" placeholder="Jedna zasada w każdej linii..."></textarea>
-              <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
-                <button class="btn btn-sm btn-success" id="btn-save-rules-inline">💾 Zapisz regulamin</button>
-                <button class="btn btn-sm btn-ghost" id="btn-cancel-rules-inline">Anuluj</button>
-              </div>
-            </div>
 
             <div class="quick-launch host-only">
               <div class="quick-launch-grid">
@@ -247,9 +251,9 @@
             <h2 class="view-heading">🎯 BINGO</h2>
             <div class="bingo-stats" id="bingo-stats"></div>
           </div>
-          <div class="toolbar-right">
-            <button class="btn btn-sm btn-secondary host-only" data-toggle-focus="bingo" title="Powiększ planszę Bingo na cały ekran">⛶ Powiększ</button>
-            <button class="btn btn-sm btn-ghost host-only" id="btn-bingo-reset" title="Wyczyść wszystkie kolory na planszy">↺ Reset</button>
+          <div class="toolbar-right host-only">
+            <button class="btn btn-sm btn-secondary" data-toggle-focus="bingo" title="Pełny ekran planszy (F)">⛶</button>
+            <button class="btn btn-sm btn-ghost" id="btn-bingo-reset" title="Wyczyść kolory na planszy">↺</button>
           </div>
         </div>
 
@@ -274,27 +278,20 @@
           </div>
         </div>
 
-        <!-- PANEL STATUSU BUZZERA (OKRĄGŁE GUZIKI ZGŁASZAM SIĘ SĄ POD KOŁAMI OBU DRUŻYN!) -->
-        <div class="buzzer-arena glass-panel" id="buzzer-arena">
-          <div class="buzzer-status-col" id="buzzer-status-display"></div>
-          <div class="buzzer-controls-col">
-            <div class="host-only" style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-sm btn-warning" id="btn-buzzer-reset">🔄 Reset Buzzera</button>
-              <button class="btn btn-sm btn-secondary" id="btn-buzzer-lock">🔒 Zablokuj</button>
-            </div>
-          </div>
-        </div>
-
         <div class="clues-stage">
           <div class="clues-title-strip glass-panel">
             <h3 id="clues-round-title">Runda 1</h3>
+            <div class="qtimer-mount" id="clues-qtimer"></div>
           </div>
 
           <div class="clues-grid" id="clues-grid"></div>
 
           <div class="clues-answer-panel glass-panel">
             <div class="clues-answer-left">
-              <button class="btn btn-warning host-only" id="btn-clues-reveal-answer">👁️ Odpowiedź</button>
+              <div class="host-peek-answer-box hidden host-only" id="clues-peek-box">
+                <span class="peek-tag">🔒 TYLKO HOST</span>
+                <strong id="clues-peek-text"></strong>
+              </div>
               <div class="answer-reveal-box hidden" id="clues-answer-box">
                 <strong id="clues-answer-text"></strong>
               </div>
@@ -304,36 +301,46 @@
         </div>
       </section>
 
-      <!-- ==================== WIDOK 4: LICYTACJA ==================== -->
+      <!-- ==================== WIDOK 4: LICYTACJA (1. WYBÓR KATEGORII -> 2. LICYTACJA -> 3. PYTANIE) ==================== -->
       <section class="view" id="view-auction">
         <div class="view-toolbar glass-panel">
           <div class="toolbar-left">
             <h2 class="view-heading">🔨 LICYTACJA</h2>
             <div class="auction-step-pills" id="auction-step-pills">
-              <span class="step-pill active" data-astep="bidding">1. 🔨 Licytacja</span>
-              <span class="step-pill" data-astep="pick">2. 🎯 Wybór kategorii</span>
+              <span class="step-pill active" data-astep="pick">1. 🎯 Wybór kategorii</span>
+              <span class="step-pill" data-astep="bidding">2. 🔨 Licytacja</span>
               <span class="step-pill" data-astep="question">3. ❓ Pytanie</span>
             </div>
           </div>
           <div class="toolbar-right host-only">
             <button class="btn btn-sm btn-secondary" data-toggle-focus="auction" title="Powiększ Licytację na cały ekran">⛶</button>
-            <button class="btn btn-sm btn-accent hidden" id="btn-auction-random" title="Wylosuj kategorię">🎰 Losuj</button>
+            <button class="btn btn-sm btn-accent" id="btn-auction-random" title="Wylosuj kategorię">🎰 Losuj</button>
             <button class="btn btn-sm btn-ghost" id="btn-auction-reset" title="Odblokuj wszystkie kategorie">↺ Reset</button>
           </div>
         </div>
 
-        <!-- ETAP 1: LICYTACJA -->
-        <div id="auction-stage-bidding">
+        <!-- ETAP 1: WYBÓR KATEGORII (NAJPIERW!) -->
+        <div id="auction-stage-pick">
+          <div class="auction-pick-banner glass-panel">
+            <div class="pick-banner-left">
+              <strong id="auction-remaining-count">🎯 Wybierz kategorię do licytacji (pozostało 18)</strong>
+            </div>
+          </div>
+          <div class="auction-categories-grid" id="auction-categories-grid"></div>
+        </div>
+
+        <!-- ETAP 2: LICYTACJA O WYBRANĄ KATEGORIĘ -->
+        <div id="auction-stage-bidding" class="hidden">
           <div class="auction-banner glass-panel">
             <div class="auction-cat-badge">
-              <span>🔨</span>
+              <span id="auction-bidding-cat-ico">🔫</span>
               <div>
-                <small class="muted">WALKA O WYBÓR KATEGORII</small>
-                <h2 id="auction-remaining-count">Dostępne kategorie: 18</h2>
+                <small class="muted">LICYTOWANA KATEGORIA</small>
+                <h2 id="auction-bidding-cat-name">CS:GO</h2>
               </div>
             </div>
             <div class="auction-pot-display">
-              <small class="muted">OFERTA</small>
+              <small class="muted">AKTUALNA OFERTA</small>
               <div class="pot-value" id="auction-current-bid">0 PKT</div>
               <div class="pot-leader" id="auction-leader-badge">Brak ofert</div>
             </div>
@@ -352,7 +359,10 @@
             <div class="bid-center-actions glass-panel">
               <div class="gavel-icon">🔨</div>
               <button class="btn btn-lg btn-gold host-only" id="btn-auction-lock" disabled>🔨 SPRZEDANE!</button>
-              <button class="btn btn-xs btn-ghost host-only" id="btn-auction-clear-bids">↺ Wyzeruj oferty</button>
+              <div class="host-only" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+                <button class="btn btn-xs btn-ghost" id="btn-auction-clear-bids">↺ Wyzeruj</button>
+                <button class="btn btn-xs btn-secondary" id="btn-auction-back-to-pick">↩ Zmień kat.</button>
+              </div>
               <div class="player-only captain-only captain-bid-suggest" id="captain-bid-suggest">
                 <small class="muted">👑 Sugestia Kapitana:</small>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px">
@@ -366,24 +376,6 @@
             </div>
             <div class="bid-side glass-panel" id="bid-side-1"></div>
           </div>
-
-          <div class="auction-preview-strip glass-panel">
-            <div class="preview-strip-head"><span class="muted">Dostępne kategorie w puli:</span></div>
-            <div class="auction-chips-wrap" id="auction-preview-chips"></div>
-          </div>
-        </div>
-
-        <!-- ETAP 2: WYBÓR KATEGORII -->
-        <div id="auction-stage-pick" class="hidden">
-          <div class="auction-pick-banner glass-panel">
-            <div class="pick-banner-left">
-              <span class="winner-pill" id="auction-pick-winner">⚡ Team 1</span>
-              <span class="stake-pill" id="auction-pick-stake">Stawka: 25 PKT</span>
-              <strong>Wybierz kategorię z puli!</strong>
-            </div>
-            <button class="btn btn-sm btn-ghost host-only" id="btn-auction-back-to-bid">↩ Cofnij do licytacji</button>
-          </div>
-          <div class="auction-categories-grid" id="auction-categories-grid"></div>
         </div>
 
         <!-- ETAP 3: PYTANIE -->
@@ -394,9 +386,14 @@
               <span class="winner-pill" id="auction-winner-pill">⚡ Team 1</span>
               <span class="stake-pill" id="auction-stake-pill">Stawka: 50 PKT</span>
             </div>
+            <div class="qtimer-mount" id="auction-qtimer"></div>
             <div class="big-question-text" id="auction-q-text"></div>
+            <div id="auction-abcd-mount" style="width:100%"></div>
             <div class="question-answer-zone">
-              <button class="btn btn-warning host-only" id="btn-auction-show-answer">👁️ Odpowiedź</button>
+              <div class="host-peek-answer-box hidden host-only" id="auction-peek-box">
+                <span class="peek-tag">🔒 TYLKO HOST</span>
+                <strong id="auction-peek-text"></strong>
+              </div>
               <div class="answer-reveal-box hidden" id="auction-answer-box">
                 <strong id="auction-a-text"></strong>
               </div>
@@ -406,15 +403,15 @@
         </div>
       </section>
 
-      <!-- ==================== WIDOK 5: NUMERKI ==================== -->
+      <!-- ==================== WIDOK 5: NUMERKI (WYBIERANIE Z LIMITEM -> OSOBNY STÓŁ TARGOWANIA + TAJNY PODGLĄD 1 DRUŻYNY) ==================== -->
       <section class="view" id="view-numbers">
         <div class="view-toolbar glass-panel">
           <div class="toolbar-left">
             <h2 class="view-heading" id="numbers-title">🎲 NUMERKI</h2>
             <div class="phase-switch host-only" role="group" aria-label="Faza gry Numerki">
-              <button class="phase-btn active" data-num-phase="draft">✋ Wybieranie</button>
-              <button class="phase-btn" data-num-phase="trade">🤝 Wymiana</button>
-              <button class="phase-btn" data-num-phase="reveal">🔓 Odsłanianie</button>
+              <button class="phase-btn active" data-num-phase="draft">1. ✋ Wybieranie</button>
+              <button class="phase-btn" data-num-phase="trade">2. 🤝 Stół Targowania</button>
+              <button class="phase-btn" data-num-phase="reveal">3. 🔓 Plansza (Odsłanianie)</button>
             </div>
           </div>
           <div class="toolbar-right host-only">
@@ -422,9 +419,9 @@
               <button class="turn-btn active" data-turn="0" id="turn-btn-0">Team 1</button>
               <button class="turn-btn" data-turn="1" id="turn-btn-1">Team 2</button>
             </div>
-            <button class="btn btn-sm btn-secondary" data-toggle-focus="numbers" title="Powiększ Numerki na cały ekran">⛶</button>
-            <button class="btn btn-sm btn-secondary" id="btn-numbers-peek" title="Podgląd Hosta">👁️</button>
-            <button class="btn btn-sm btn-accent" id="btn-numbers-shuffle">🔀 Przetasuj</button>
+            <button class="btn btn-sm btn-secondary" data-toggle-focus="numbers" title="Pełny ekran (F)">⛶</button>
+            <button class="btn btn-sm btn-secondary" id="btn-numbers-peek" title="Podgląd wszystkich kart wyłącznie dla Gospodarza">👁️ Podgląd</button>
+            <button class="btn btn-sm btn-accent" id="btn-numbers-shuffle">🔀</button>
           </div>
         </div>
 
@@ -433,7 +430,20 @@
           <div class="numbers-phase-tip" id="numbers-phase-tip"></div>
         </div>
 
+        <!-- INTERAKTYWNY BANER WYBORU KARTY (BLOKADA / WYMUSZONA WYMIANA / TAJNY PODGLĄD) -->
+        <div class="numbers-action-banner glass-panel hidden host-only" id="numbers-action-banner"></div>
+
+        <!-- TAJNY PODGLĄD KARTY (WIDOCZNY WYŁĄCZNIE DLA WYBRANEJ DRUŻYNY LUB STATUS U HOSTA!) -->
+        <div class="secret-peek-banner glass-panel hidden" id="secret-peek-banner"></div>
+
+        <!-- PEŁNA PLANSZA NUMERÓW (FAZA WYBIERANIA / PEŁNE ODSŁANIANIE) -->
         <div class="numbers-grid" id="numbers-grid"></div>
+
+        <!-- OSOBNE OKNO / STÓŁ TARGOWANIA (KARTY OBU DRUŻYN OBOK SIEBIE — WYMIANY, BLEFY, TAJNY PODGLĄD!) -->
+        <div class="numbers-trade-table hidden" id="numbers-trade-table">
+          <div class="trade-team-panel glass-panel" id="trade-panel-0"></div>
+          <div class="trade-team-panel glass-panel" id="trade-panel-1"></div>
+        </div>
       </section>
     </main>
 
@@ -474,25 +484,28 @@
       </div>
       <div class="modal-body">
         <div class="hotkeys-grid">
-          <div class="hk-row"><kbd>1</kbd>–<kbd>5</kbd><span>Przełącz grę (Lobby, Bingo, 4 Materiały, Licytacja, Numerki)</span></div>
-          <div class="hk-row"><kbd>P</kbd><span><strong>Widok z perspektywy gracza</strong> (Tryb Prezentacji — ukrywa panel Hosta)</span></div>
-          <div class="hk-row"><kbd>G</kbd><span>Powiększ <strong>Gospodarza</strong> na cały ekran (Spotlight)</span></div>
-          <div class="hk-row"><kbd>Q</kbd> / <kbd>W</kbd><span>Zoom całej <strong>Drużyny 1 (Q) / Drużyny 2 (W)</strong> z kołami i pytaniem</span></div>
-          <div class="hk-row"><kbd>F</kbd><span>Tryb Skupienia (powiększ aktywną planszę na 100% ekranu)</span></div>
-          <div class="hk-row"><kbd>T</kbd><span>Otwórz / zamknij <strong>Narzędzia Losowości (Tools)</strong></span></div>
-          <div class="hk-row"><kbd>A</kbd><span>Pokaż / ukryj <strong>Odpowiedź</strong> w bieżącym pytaniu</span></div>
-          <div class="hk-row"><kbd>R</kbd><span><strong>Reset Buzzera</strong> (odblokuj zgłoszenia drużyn)</span></div>
-          <div class="hk-row"><kbd>C</kbd> / <kbd>M</kbd><span>Włącz / wyłącz <strong>Kamerkę (C)</strong> lub <strong>Mikrofon (M)</strong> Gospodarza</span></div>
-          <div class="hk-row"><kbd>H</kbd> / <kbd>Esc</kbd><span>Pokaż skróty (H) / Zamknij aktywne okno lub powiększenie (Esc)</span></div>
+          <div class="hk-row"><kbd>Tab</kbd> / <kbd>Z</kbd><span><strong>Przełącz aktywną drużynę</strong> (Team 1 ⇄ Team 2) do sterowania</span></div>
+          <div class="hk-row"><kbd>Enter</kbd> / <kbd>+</kbd><span><strong>ZALICZ i DODAJ punkty</strong> aktywnej drużynie + pop odpowiedzi</span></div>
+          <div class="hk-row"><kbd>Bksp</kbd> / <kbd>-</kbd><span><strong>NIE ZALICZ i ODEJMIJ punkty</strong> aktywnej drużynie + pop odpowiedzi</span></div>
+          <div class="hk-row"><kbd>1</kbd>–<kbd>4</kbd><span>Gdy otwarte ABCD: <strong>Zaznacz A/B/C/D</strong> (poza pytaniem: zmiana trybu 1–5)</span></div>
+          <div class="hk-row"><kbd>X</kbd> / <kbd>U</kbd><span>Bingo: <strong>Szare pole (X)</strong> / <strong>Tryb Przejęcia — Kradzież (U)</strong></span></div>
+          <div class="hk-row"><kbd>K</kbd> / <kbd>A</kbd><span><strong>Podgląd Hosta (K)</strong> / <strong>Pokaż odpowiedź na środku (A)</strong></span></div>
+          <div class="hk-row"><kbd>R</kbd> / <kbd>L</kbd><span>Buzzer: <strong>Reset Buzzera (R)</strong> / <strong>Zablokuj lub odblokuj (L)</strong></span></div>
+          <div class="hk-row"><kbd>S</kbd> / <kbd>V</kbd> / <kbd>B</kbd><span>Licznik czasu: <strong>Start/Pauza (S)</strong>, <strong>+15s (V)</strong>, <strong>Reset (B)</strong></span></div>
+          <div class="hk-row"><kbd>Q</kbd> / <kbd>W</kbd> / <kbd>E</kbd><span>Spotlight: <strong>Team 1 (Q) / Team 2 (W) / Obie (E)</strong> + Prowadzący</span></div>
+          <div class="hk-row"><kbd>F</kbd> / <kbd>G</kbd><span><strong>Pełny ekran planszy (F)</strong> / <strong>Pełny ekran Gospodarza (G)</strong></span></div>
+          <div class="hk-row"><kbd>T</kbd> / <kbd>P</kbd><span><strong>Narzędzia Losowości (T)</strong> / <strong>Widok Gracza (P)</strong></span></div>
+          <div class="hk-row"><kbd>C</kbd> / <kbd>M</kbd> / <kbd>H</kbd><span><strong>Kamera (C)</strong>, <strong>Mikrofon (M)</strong>, <strong>Skróty (H)</strong>, <strong>Zamknij (Esc)</strong></span></div>
+          <div class="hk-row"><kbd>Shift</kbd>+<kbd>Bksp</kbd><span><strong>Reset wszystkich ustawień i pytań do wersji podstawowej (BASIC)</strong></span></div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== MODAL: PEŁNOEKRANOWY SPOTLIGHT (GOSPODARZ / DRUŻYNA+PYTANIE / KAFELEK) ==================== -->
+  <!-- ==================== MODAL: PEŁNOEKRANOWY SPOTLIGHT (JEDYNE OKNO PYTANIA BINGO + ZOOM DRUŻYN & PROWADZĄCEGO!) ==================== -->
   <div class="modal-backdrop spotlight-backdrop hidden" id="spotlight-modal">
     <div class="spotlight-card glass-panel" id="spotlight-card">
-      <button class="modal-close spotlight-close host-only" id="btn-close-spotlight" title="Zamknij pełny ekran (Esc)">✕</button>
+      <button class="modal-close spotlight-close host-only" id="btn-close-spotlight" title="Zamknij okno (Esc)">✕</button>
       <div class="spotlight-content" id="spotlight-content"></div>
     </div>
   </div>
@@ -517,69 +530,27 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: PYTANIE BINGO ==================== -->
-  <div class="modal-backdrop hidden" id="bingo-modal">
-    <div class="modal-card modal-lg glass-panel">
-      <div class="modal-header">
-        <div class="modal-badges">
-          <span class="cat-badge" id="bm-category">Ciekawostki</span>
-          <span class="pts-badge" id="bm-points">15 PKT</span>
-          <span class="steal-badge hidden" id="bm-steal-badge">🔥 PRZEJĘCIE</span>
+  <!-- ==================== PŁYWAJĄCE NARZĘDZIA LOSOWOŚCI (WIDOCZNE NA PYTANIU BEZ JEGO PRZYSŁANIANIA!) ==================== -->
+  <div class="floating-tools-layer hidden" id="tools-modal">
+    <div class="floating-tools-card glass-panel" id="floating-tools-card">
+      <div class="floating-tools-head">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:1.1rem">🎲</span>
+          <strong>Losowanie NA ŻYWO</strong>
         </div>
-        <button class="modal-close host-only" data-close="bingo-modal">✕</button>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button class="btn btn-xs btn-ghost host-only" id="btn-tools-dock-side" title="Przenieś na lewą / prawą stronę ekranu">⇄</button>
+          <button class="modal-close host-only" style="width:28px;height:28px;font-size:0.85rem" id="btn-close-tools" title="Zamknij losowanie (T)">✕</button>
+        </div>
       </div>
-
-      <div class="modal-body">
-        <div class="bm-question-box">
-          <p class="big-question-text" id="bm-question"></p>
-          <div class="bm-media-container hidden" id="bm-media"></div>
-        </div>
-
-        <div class="question-answer-zone">
-          <button class="btn btn-warning host-only" id="bm-toggle-answer">👁️ Odpowiedź</button>
-          <div class="answer-reveal-box hidden" id="bm-answer-box">
-            <strong id="bm-answer"></strong>
-          </div>
-        </div>
-
-        <div class="bm-options-bar host-only">
-          <label class="toggle-chip"><input type="checkbox" id="bm-double-pts" /><span>⚡ x2</span></label>
-          <label class="toggle-chip"><input type="checkbox" id="bm-steal-mode" /><span>🔥 Steal</span></label>
-          <button class="btn btn-xs btn-secondary" data-spotlight-team="0" title="Zoom Drużyny 1 z pytaniem i kołami (Q)">🎯 Zoom Team 1</button>
-          <button class="btn btn-xs btn-secondary" data-spotlight-team="1" title="Zoom Drużyny 2 z pytaniem i kołami (W)">🎯 Zoom Team 2</button>
-          <div class="bm-quick-paint">
-            <span class="muted">🎨</span>
-            <button class="paint-dot" id="bm-paint-t1" title="Kolor Team 1"></button>
-            <button class="paint-dot" id="bm-paint-t2" title="Kolor Team 2"></button>
-            <button class="paint-dot dot-gray" id="bm-paint-missed" title="Szare pole">✕</button>
-            <button class="paint-dot dot-clear" id="bm-paint-none" title="Wyczyść">↺</button>
-          </div>
-        </div>
-
-        <div class="bm-actions-grid host-only" id="bm-actions-grid"></div>
+      <div class="tools-mini-tabs host-only" id="tools-tabs">
+        <button class="ed-tab active" data-tool-tab="coin" title="Moneta 3D">💰 Moneta</button>
+        <button class="ed-tab" data-tool-tab="wheel" title="Koło Fortuny">🎡 Koło</button>
+        <button class="ed-tab" data-tool-tab="dice" title="Kości 3D">🎲 Kości</button>
+        <button class="ed-tab" data-tool-tab="number" title="Liczba">🔢 Liczba</button>
+        <button class="ed-tab" data-tool-tab="card" title="Karta">🃏 Karta</button>
       </div>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: NARZĘDZIA LOSOWOŚCI (🛠️ TOOLS — WIDOCZNE NA ŻYWO DLA WSZYSTKICH!) ==================== -->
-  <div class="modal-backdrop hidden" id="tools-modal">
-    <div class="modal-card modal-lg glass-panel">
-      <div class="modal-header">
-        <div>
-          <h2>🛠️ Narzędzia Losowości (NA ŻYWO)</h2>
-          <small class="muted">Wszyscy gracze widzą dokładnie ten sam wynik losowania w czasie rzeczywistym!</small>
-        </div>
-        <button class="modal-close host-only" id="btn-close-tools">✕</button>
-      </div>
-      <div class="editor-tabs host-only" id="tools-tabs">
-        <button class="ed-tab active" data-tool-tab="coin">💰 Moneta</button>
-        <button class="ed-tab" data-tool-tab="dice">🎲 Kości</button>
-        <button class="ed-tab" data-tool-tab="number">🔢 Liczba</button>
-        <button class="ed-tab" data-tool-tab="wheel">🎡 Losuj z Listy</button>
-        <button class="ed-tab" data-tool-tab="card">🃏 Karta</button>
-        <button class="ed-tab" data-tool-tab="timer">⏱️ Stoper</button>
-      </div>
-      <div class="modal-body tools-body" id="tools-body"></div>
+      <div class="tools-body" id="tools-body"></div>
     </div>
   </div>
 
@@ -615,8 +586,8 @@
     <div class="modal-card modal-editor glass-panel">
       <div class="modal-header">
         <div>
-          <h2>⚙️ Edytor Turnieju</h2>
-          <small class="muted">Zmiany zapisują się automatycznie.</small>
+          <h2>⚙️ Ustawienia i Edytor Turnieju</h2>
+          <small class="muted">Wszystkie opcje gry, licznik czasu, auto-zoom, bonusy oraz treść pytań — zapisują się automatycznie.</small>
         </div>
         <button class="modal-close" data-close="editor-modal">✕</button>
       </div>

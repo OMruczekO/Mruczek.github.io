@@ -334,9 +334,9 @@ body.role-player { padding-bottom: 72px; }
   transition: box-shadow 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
 }
 
-.cam-avatar-frame.size-xl { width: 96px; height: 96px; }
-.cam-avatar-frame.size-lg { width: 76px; height: 76px; border-radius: 16px; }
-.cam-avatar-frame.size-host { width: 64px; height: 64px; border-radius: 14px; }
+.cam-avatar-frame.size-xl { width: 158px; height: 126px; border-radius: 18px; }
+.cam-avatar-frame.size-lg { width: 108px; height: 92px; border-radius: 16px; }
+.cam-avatar-frame.size-host { width: 138px; height: 94px; border-radius: 16px; }
 
 .cam-avatar-frame .avatar-fallback-img {
   width: 100%;
@@ -596,7 +596,7 @@ body.role-player { padding-bottom: 72px; }
   font-size: 0.86rem;
 }
 
-/* ==================== EKRAN WEJŚCIOWY (ENTRY GATE + HASŁO CATCODE) ==================== */
+/* ==================== EKRAN WEJŚCIOWY (ENTRY GATE + AUTORYZACJA HOSTA) ==================== */
 body.role-locked > *:not(.entry-gate):not(.bg-grid):not(.bg-glow):not(.toast-container) {
   filter: blur(18px);
   pointer-events: none;
@@ -1498,6 +1498,194 @@ body.host-preview-mode .exit-preview-btn { display: inline-flex !important; }
   gap: 6px;
 }
 
+/* ==================== PRYWATNY PODGLĄD ODPOWIEDZI HOSTA ==================== */
+.host-peek-answer-box {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: rgba(139, 92, 246, 0.22);
+  border: 2px dashed rgba(167, 139, 250, 0.78);
+  text-align: center;
+  font-size: 1.05rem;
+  color: #ede9fe;
+}
+
+.peek-tag {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(139, 92, 246, 0.55);
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+/* ==================== STUDIO AUTO-ZOOM BAR & WYRÓŻNIONY PROWADZĄCY W SPOTLIGHT ==================== */
+.studio-zoom-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+}
+
+.mini-auto-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #fde68a;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.mini-zoom-btn {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.mini-zoom-btn:hover { background: rgba(0, 229, 255, 0.22); border-color: var(--team1); }
+
+.spotlight-featured-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 22px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(15, 23, 42, 0.94));
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 32px rgba(251, 191, 36, 0.35);
+  margin: 0 auto;
+}
+
+.spotlight-host-mini-cam {
+  width: 124px !important;
+  height: 92px !important;
+  border-radius: 14px !important;
+}
+
+.spotlight-both-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  width: 100%;
+}
+
+.spotlight-team-col {
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid color-mix(in srgb, var(--tc) 50%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ==================== BINGO INLINE BONUS & AKTYWNY MNOŻNIK 2X ==================== */
+.bingo-bonus-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.mini-num-input {
+  width: 56px !important;
+  padding: 3px 6px !important;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+
+.active-2x-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #fbbf24);
+  color: #090d16;
+  font-size: 0.76rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.7);
+  animation: pulseScale 1.1s infinite;
+}
+
+/* ==================== NUMERKI: OSOBNY STÓŁ TARGOWANIA + TAJNY PODGLĄD ==================== */
+.numbers-trade-table {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.trade-team-panel {
+  padding: 18px;
+  border-top: 5px solid var(--tc);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.trade-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.trade-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.trade-card-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trade-card-tools {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.secret-peek-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 20px;
+  margin-bottom: 14px;
+  border: 2px solid #a78bfa;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.34), rgba(15, 23, 42, 0.96));
+  box-shadow: 0 0 32px rgba(139, 92, 246, 0.45);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .numbers-trade-table, .spotlight-both-grid { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 720px) {
   .hotkeys-grid, .gate-team-cards { grid-template-columns: 1fr; }
 }
@@ -1612,11 +1800,11 @@ body.host-preview-mode .exit-preview-btn { display: inline-flex !important; }
 .arena-shell {
   position: relative;
   z-index: 5;
-  max-width: 1680px;
+  max-width: 1780px;
   margin: 14px auto 36px;
   padding: 0 18px;
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr) 224px;
+  grid-template-columns: 264px minmax(0, 1fr) 264px;
   gap: 16px;
   align-items: start;
 }
@@ -2809,4 +2997,1615 @@ body.host-preview-mode .exit-preview-btn { display: inline-flex !important; }
 
 @media (max-width: 720px) {
   .clues-grid, .ed-grid-2, .ed-grid-3, .ed-grid-4, .bm-actions-grid, .quick-launch-grid { grid-template-columns: 1fr; }
+}
+
+
+/* ============================================================================
+   V9: MINIMALIST STUDIO POLISH, BALANCED SPOTLIGHT, 3D TOOLS, TIMER & ANTI-COPY
+   ============================================================================ */
+
+/* Subtelniejszy, bardziej minimalistyczny wygląd szkła i pasków */
+:root {
+  --glass-bg: rgba(11, 17, 32, 0.78);
+  --glass-border: rgba(148, 163, 184, 0.16);
+}
+
+body {
+  background: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(56, 189, 248, 0.14), transparent 65%),
+              radial-gradient(ellipse 65% 45% at 85% 90%, rgba(168, 85, 247, 0.13), transparent 60%),
+              #060a14;
+}
+
+.topbar {
+  background: rgba(8, 12, 24, 0.82);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 10px 22px;
+}
+
+.glass-panel {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.nav-btn {
+  border-radius: 10px;
+  padding: 7px 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.nav-btn kbd { opacity: 0.45; font-size: 0.65rem; }
+
+/* Minimalistyczne Menu Gospodarza (Studio Drawer) */
+.host-menu-wrap {
+  position: relative;
+}
+
+.host-menu-drawer {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 292px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(10, 15, 30, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: modalZoomIn 0.18s ease;
+}
+
+.hmd-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.hmd-section:last-child { padding-bottom: 0; border-bottom: none; }
+
+.hmd-label {
+  font-size: 0.68rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
+}
+
+.hmd-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.hmd-row .mini-zoom-btn {
+  flex: 1;
+  padding: 6px 8px;
+  text-align: center;
+  transition: all 0.16s ease;
+}
+.hmd-row .mini-zoom-btn.active {
+  background: rgba(0, 229, 255, 0.24);
+  border-color: var(--team1);
+  color: #a5f3fc;
+}
+
+.hmd-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 3px 2px;
+}
+
+.hmd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.hmd-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.hmd-item:hover {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(167, 139, 250, 0.55);
+  transform: translateY(-1px);
+}
+
+/* ==================== ZUNIFIKOWANY SPOTLIGHT (BINGO + ZOOM DRUŻYN + RÓWNY PROWADZĄCY!) ==================== */
+.spotlight-backdrop {
+  z-index: 240;
+  background: rgba(3, 6, 15, 0.88);
+  backdrop-filter: blur(14px);
+  padding: 14px;
+}
+
+.spotlight-card {
+  width: min(1420px, 97vw);
+  max-height: 95vh;
+  padding: 18px 22px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(165deg, rgba(14, 21, 40, 0.96), rgba(7, 11, 22, 0.98));
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.spotlight-content {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.spotlight-team-stage {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spotlight-question-banner {
+  padding: 16px 22px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(22, 32, 58, 0.88), rgba(11, 17, 34, 0.95));
+  border: 1px solid color-mix(in srgb, var(--tc, var(--gold)) 45%, transparent);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.spotlight-q-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spotlight-hint-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  animation: softAppear 0.25s ease;
+}
+
+/* Równomierna siatka kamer: Prowadzący + Drużyna 1 (+ Drużyna 2) — ZERO marnowanej przestrzeni, RÓWNA wielkość kamer! */
+.spotlight-broadcast-row {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  align-items: stretch;
+}
+.spotlight-broadcast-row.mode-single {
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.55fr);
+}
+.spotlight-broadcast-row.mode-both {
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 0.72fr) minmax(0, 1fr);
+}
+
+.spotlight-host-panel {
+  padding: 14px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(251, 191, 36, 0.14), rgba(15, 23, 42, 0.92));
+  border: 2px solid rgba(251, 191, 36, 0.62);
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+
+/* RÓWNY ROZMIAR KAMER DLA GOSPODARZA I GRACZY W OKNIE ZOOM! */
+.spotlight-equal-cam {
+  width: 184px !important;
+  height: 158px !important;
+  border-radius: 18px !important;
+  font-size: 2.4rem !important;
+}
+.mode-both .spotlight-equal-cam {
+  width: 156px !important;
+  height: 136px !important;
+  border-radius: 16px !important;
+  font-size: 2rem !important;
+}
+
+.spotlight-team-col {
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1.5px solid color-mix(in srgb, var(--tc) 48%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.spotlight-team-players {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.spotlight-member-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid color-mix(in srgb, var(--tc) 38%, transparent);
+  min-width: 0;
+}
+
+/* Minimalistyczny dolny pasek sterowania Hosta w zintegrowanym oknie pytania */
+.spotlight-host-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(5, 9, 20, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.spotlight-dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spotlight-dock-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.spotlight-score-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+/* ==================== LICZNIK CZASU NA ODPOWIEDŹ (QTIMER) ==================== */
+.qtimer-mount {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.qtimer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(6, 11, 24, 0.78);
+  border: 1.5px solid rgba(0, 229, 255, 0.42);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.16);
+  min-width: min(420px, 100%);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.qtimer-bar.is-amber {
+  border-color: rgba(251, 191, 36, 0.75);
+  box-shadow: 0 0 22px rgba(251, 191, 36, 0.28);
+}
+
+.qtimer-bar.is-critical {
+  border-color: #ef4444;
+  box-shadow: 0 0 28px rgba(239, 68, 68, 0.55);
+  animation: pulseScale 0.7s infinite;
+}
+
+.qtimer-digits {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 900;
+  min-width: 52px;
+  text-align: center;
+  color: #a5f3fc;
+}
+.qtimer-bar.is-amber .qtimer-digits { color: #fde68a; }
+.qtimer-bar.is-critical .qtimer-digits { color: #fca5a5; }
+
+.qtimer-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  min-width: 90px;
+}
+
+.qtimer-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00e5ff, #38bdf8);
+  transition: width 0.18s linear, background 0.25s ease;
+}
+.qtimer-bar.is-amber .qtimer-fill { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.qtimer-bar.is-critical .qtimer-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+.qtimer-ctrls {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.clues-title-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.clues-title-strip .qtimer-mount { width: auto; }
+
+/* ==================== PŁYWAJĄCE NARZĘDZIA LOSOWOŚCI (PONAD PYTANIEM, BEZ ZASŁANIANIA!) ==================== */
+.floating-tools-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 380;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 20px;
+}
+
+.floating-tools-layer.dock-left-side {
+  justify-content: flex-start;
+}
+
+.floating-tools-card {
+  pointer-events: auto;
+  width: 342px;
+  max-width: 94vw;
+  max-height: calc(100vh - 210px);
+  border-radius: 18px;
+  background: rgba(9, 14, 28, 0.95);
+  backdrop-filter: blur(18px);
+  border: 1.5px solid rgba(0, 229, 255, 0.34);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 32px rgba(0, 229, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: modalZoomIn 0.22s ease;
+}
+
+.floating-tools-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.32);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.88rem;
+}
+
+.tools-mini-tabs {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+.tools-mini-tabs .ed-tab {
+  padding: 4px 6px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.floating-tools-card .tools-body {
+  min-height: 210px;
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ==================== 3D MONETA, KOŁO FORTUNY & KOŚCI 3D ==================== */
+.coin-3d-scene {
+  width: 144px;
+  height: 144px;
+  perspective: 900px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.coin-3d-shadow {
+  position: absolute;
+  bottom: -10px;
+  width: 96px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.62), transparent 72%);
+  transition: transform 0.3s ease;
+}
+.coin-3d-scene.is-flipping .coin-3d-shadow {
+  animation: coinShadowBounce 1.35s cubic-bezier(0.22, 0.85, 0.36, 1);
+}
+@keyframes coinShadowBounce {
+  0%, 100% { transform: scale(1); opacity: 0.7; }
+  45% { transform: scale(0.42); opacity: 0.25; }
+}
+
+.coin-3d-body {
+  width: 128px;
+  height: 128px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.3s ease;
+}
+
+.coin-3d-body.flip-orzel {
+  animation: coinFlipOrzel 1.35s cubic-bezier(0.2, 0.82, 0.25, 1) forwards;
+}
+.coin-3d-body.flip-reszka {
+  animation: coinFlipReszka 1.35s cubic-bezier(0.2, 0.82, 0.25, 1) forwards;
+}
+.coin-3d-body.show-reszka {
+  transform: rotateY(180deg);
+}
+
+@keyframes coinFlipOrzel {
+  0%   { transform: translateY(0) rotateY(0deg) rotateX(0deg) scale(1); }
+  42%  { transform: translateY(-68px) rotateY(900deg) rotateX(22deg) scale(1.18); }
+  75%  { transform: translateY(-10px) rotateY(1560deg) rotateX(8deg) scale(1.03); }
+  100% { transform: translateY(0) rotateY(1800deg) rotateX(0deg) scale(1); }
+}
+@keyframes coinFlipReszka {
+  0%   { transform: translateY(0) rotateY(0deg) rotateX(0deg) scale(1); }
+  42%  { transform: translateY(-68px) rotateY(990deg) rotateX(22deg) scale(1.18); }
+  75%  { transform: translateY(-10px) rotateY(1650deg) rotateX(8deg) scale(1.03); }
+  100% { transform: translateY(0) rotateY(1980deg) rotateX(0deg) scale(1); }
+}
+
+.coin-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.38), 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+.coin-face-front {
+  background: radial-gradient(circle at 30% 25%, #fef08a, #f59e0b 58%, #b45309);
+  border: 5px solid #fef9c3;
+  color: #291502;
+}
+
+.coin-face-back {
+  transform: rotateY(180deg);
+  background: radial-gradient(circle at 30% 25%, #e0f2fe, #38bdf8 55%, #0369a1);
+  border: 5px solid #bae6fd;
+  color: #062138;
+}
+
+.coin-face-ico { font-size: 2.5rem; line-height: 1; }
+.coin-face-lbl { font-size: 0.85rem; margin-top: 4px; }
+
+/* Koło Fortuny Canvas */
+.wheel-canvas-wrap {
+  position: relative;
+  width: 192px;
+  height: 192px;
+  display: grid;
+  place-items: center;
+}
+
+.wheel-pointer {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 11px solid transparent;
+  border-right: 11px solid transparent;
+  border-top: 20px solid #fbbf24;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.75));
+  z-index: 4;
+}
+
+#tool-wheel-canvas {
+  width: 186px;
+  height: 186px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.5), 0 12px 28px rgba(0, 0, 0, 0.62);
+}
+
+.spotlight-close {
+  position: absolute;
+  top: 14px;
+  right: 22px;
+  z-index: 15;
+}
+
+.wheel-result-mini {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.22);
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  color: #fde68a;
+  font-weight: 900;
+  font-size: 0.96rem;
+  text-align: center;
+}
+
+/* Kość 3D Tumble */
+.dice-result-box.rolling {
+  animation: diceTumble3D 0.55s cubic-bezier(0.22, 0.85, 0.35, 1.1);
+}
+@keyframes diceTumble3D {
+  0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1); }
+  35%  { transform: rotateX(180deg) rotateY(140deg) rotateZ(-22deg) scale(1.16); }
+  70%  { transform: rotateX(320deg) rotateY(300deg) rotateZ(14deg) scale(0.95); }
+  100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(0deg) scale(1); }
+}
+
+.playing-card-visual.flipping {
+  animation: cardFlip3D 0.55s cubic-bezier(0.2, 0.85, 0.3, 1.1);
+}
+@keyframes cardFlip3D {
+  0%   { transform: rotateY(0deg) scale(0.9); }
+  50%  { transform: rotateY(90deg) scale(1.12); }
+  100% { transform: rotateY(0deg) scale(1); }
+}
+
+/* Badge trybu na kołach ratunkowych */
+.dock-lifelines-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mode-ll-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.22);
+  border: 1px solid rgba(167, 139, 250, 0.42);
+  color: #ddd6fe;
+  font-size: 0.62rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ==================== ZABEZPIECZENIE PRZED KOPIOWANIEM DLA GRACZY ==================== */
+body.role-player,
+body.host-preview-mode {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body.role-player input,
+body.role-player textarea,
+body.role-player select {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  user-select: text;
+}
+
+@media (max-width: 1020px) {
+  .spotlight-broadcast-row.mode-single,
+  .spotlight-broadcast-row.mode-both {
+    grid-template-columns: 1fr;
+  }
+  .spotlight-score-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+
+/* ============================================================================
+   V10: TRUE 100% FULLSCREEN FOCUS & SPOTLIGHT, KEYBOARD-FIRST MICRO-BAR & SILENT AWAY BADGE
+   ============================================================================ */
+
+/* ==================== 100% PEŁNOEKRANOWY TRYB SKUPIENIA (F / ⛶) ==================== */
+body.focus-stage {
+  overflow: hidden;
+}
+
+body.focus-stage .arena-shell {
+  grid-template-columns: minmax(0, 1fr) !important;
+  max-width: 100vw !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  padding: 10px 14px !important;
+}
+
+body.focus-stage .stage {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+body.focus-stage .view.active {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  gap: 10px;
+}
+
+body.focus-stage .view-toolbar {
+  margin-bottom: 0;
+  padding: 8px 14px;
+  flex-shrink: 0;
+}
+
+/* Bingo 7x7 rozciągnięte na 100% szerokości i wysokości ekranu */
+body.focus-stage .bingo-wrapper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+}
+
+body.focus-stage .bingo-board {
+  flex: 1;
+  height: 100%;
+  grid-template-rows: auto repeat(7, minmax(0, 1fr));
+  gap: 7px;
+}
+
+body.focus-stage .bingo-cell {
+  height: 100% !important;
+  min-height: 0 !important;
+  font-size: clamp(1.1rem, 2.2vh, 1.8rem);
+}
+
+/* 4 Materiały rozciągnięte na pełny ekran */
+body.focus-stage .clues-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.focus-stage .clues-grid {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+body.focus-stage .clue-card {
+  height: 100%;
+  min-height: 0;
+}
+
+/* Licytacja rozciągnięta na pełny ekran */
+body.focus-stage #auction-stage-pick,
+body.focus-stage #auction-stage-bidding,
+body.focus-stage #auction-stage-question {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.focus-stage #auction-stage-pick.hidden,
+body.focus-stage #auction-stage-bidding.hidden,
+body.focus-stage #auction-stage-question.hidden {
+  display: none !important;
+}
+
+body.focus-stage .auction-categories-grid {
+  flex: 1;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+body.focus-stage .auction-cat-card {
+  height: 100%;
+  min-height: 0;
+}
+body.focus-stage .auction-question-panel {
+  flex: 1;
+  justify-content: center;
+}
+
+/* Numerki rozciągnięte na pełny ekran */
+body.focus-stage .numbers-grid {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+body.focus-stage .num-tile {
+  height: 100% !important;
+  min-height: 110px;
+}
+body.focus-stage .numbers-trade-table {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+body.focus-stage .trade-team-panel {
+  height: 100%;
+}
+
+/* ==================== 100% PEŁNOEKRANOWY SPOTLIGHT (Q / W / E / PYTANIE BINGO) ==================== */
+.spotlight-backdrop {
+  padding: 0 !important;
+  background: #050914 !important;
+}
+
+.spotlight-card {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  border-radius: 0 !important;
+  border: none !important;
+  padding: 16px 26px !important;
+  background: radial-gradient(ellipse 85% 55% at 50% 0%, rgba(56, 189, 248, 0.14), transparent 62%),
+              radial-gradient(ellipse 65% 50% at 85% 100%, rgba(168, 85, 247, 0.14), transparent 58%),
+              #060a16 !important;
+}
+
+.spotlight-content {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.spotlight-team-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spotlight-question-banner {
+  flex-shrink: 0;
+  padding: 16px 28px;
+}
+
+.spotlight-broadcast-row {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.spotlight-broadcast-row.mode-single {
+  grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.4fr);
+}
+.spotlight-broadcast-row.mode-both {
+  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.85fr) minmax(0, 1.15fr);
+}
+
+.spotlight-host-panel,
+.spotlight-team-col {
+  height: 100%;
+  justify-content: center;
+  padding: 18px;
+  gap: 14px;
+}
+
+/* DUŻE, RÓWNE KAMERY W PEŁNOEKRANOWYM SPOTLIGHT (ZERO ZMARNOWANEJ PRZESTRZENI!) */
+.mode-both .spotlight-equal-cam {
+  width: clamp(190px, 19vw, 310px) !important;
+  height: clamp(160px, 28vh, 250px) !important;
+  border-radius: 20px !important;
+  font-size: 2.5rem !important;
+}
+
+.mode-single .spotlight-equal-cam {
+  width: clamp(230px, 24vw, 360px) !important;
+  height: clamp(195px, 34vh, 295px) !important;
+  border-radius: 22px !important;
+  font-size: 3rem !important;
+}
+
+/* ULTRA-CIENKI PASEK SKRÓTÓW NA DOLE SPOTLIGHT (ZASTĘPUJE WIELKI PANEL 12 PRZYCISKÓW!) */
+.spotlight-micro-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: rgba(5, 9, 20, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  flex-wrap: wrap;
+}
+
+.micro-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tc) 20%, rgba(15, 23, 42, 0.95));
+  border: 1.5px solid var(--tc);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.micro-hk-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.micro-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.045);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.micro-chip-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.micro-chip-btn.is-win {
+  border-color: color-mix(in srgb, var(--tc, #10b981) 70%, transparent);
+  background: color-mix(in srgb, var(--tc, #10b981) 18%, rgba(10, 20, 32, 0.9));
+}
+.micro-chip-btn.is-lose {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.14);
+}
+.micro-chip-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #94a3b8;
+}
+
+/* ==================== PODŚWIETLENIE AKTYWNEJ DRUŻYNY (TAB / Z) ==================== */
+.sb-team.is-active-control-team,
+.spotlight-team-col.is-active-control-team {
+  box-shadow: 0 0 0 2px var(--tc), 0 0 30px color-mix(in srgb, var(--tc) 38%, transparent) !important;
+  border-color: var(--tc) !important;
+}
+
+.active-ctrl-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tc) 26%, rgba(10, 15, 28, 0.9));
+  border: 1px solid var(--tc);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sb-score.clickable-score {
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.sb-score.clickable-score:hover {
+  transform: scale(1.08);
+}
+
+/* ==================== CICHY WSKAŹNIK „POZA OKNEM PODCZAS PYTANIA” (TYLKO HOST!) ==================== */
+.host-away-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.68);
+  color: #fde68a;
+  font-size: 0.68rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  animation: softAppear 0.22s ease;
+}
+.host-away-badge.is-long {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: rgba(248, 113, 113, 0.78);
+  color: #fecaca;
+}
+
+/* Pływa delikatnie wyżej w menu, bardziej kompaktowy drawer */
+.host-menu-drawer {
+  width: 248px;
+  padding: 12px;
+}
+
+/* ==================== POJEDYNCZE PODŚWIETLENIE MÓWIENIA (TYLKO RAMKA KAMERY!) ==================== */
+.cam-avatar-frame.is-speaking,
+.spotlight-cam-wrap.is-speaking {
+  box-shadow: 0 0 0 3px #10b981, 0 0 26px rgba(16, 185, 129, 0.72) !important;
+  border-color: #34d399 !important;
+}
+
+
+/* ============================================================================
+   V11: HUGE AVATARS & QUESTIONS (NO EMPTY BOXES!), ABCD GRID, CENTER ANSWER POP & SINGLE TOAST
+   ============================================================================ */
+
+/* Pojedynczy, dyskretny toast — nigdy nie przeszkadza i nie stackuje się */
+.toast-container {
+  pointer-events: none;
+  bottom: 14px;
+  right: 14px;
+  max-width: 320px;
+}
+.toast {
+  pointer-events: none;
+  padding: 8px 13px;
+  font-size: 0.82rem;
+  border-radius: 10px;
+  opacity: 0.94;
+}
+
+/* Większe Avatary w bocznych panelach drużyn */
+.arena-shell {
+  grid-template-columns: 274px minmax(0, 1fr) 274px;
+}
+.cam-avatar-frame.size-xl {
+  width: 176px !important;
+  height: 144px !important;
+  border-radius: 18px !important;
+  font-size: 2.3rem !important;
+}
+.cam-avatar-frame.size-host {
+  width: 148px !important;
+  height: 100px !important;
+}
+
+/* ==================== SPOTLIGHT: OGROMNE PYTANIE + OGROMNE AVATARY + DUŻE KOŁA (ZERO PUSTYCH BOKSÓW!) ==================== */
+.spotlight-card {
+  padding: 16px 24px 12px !important;
+}
+
+.spotlight-team-stage {
+  gap: 14px;
+  justify-content: space-between;
+}
+
+.spotlight-question-banner {
+  padding: 18px 30px !important;
+  gap: 12px !important;
+}
+
+.spotlight-question-banner .big-question-text,
+.auction-question-panel .big-question-text {
+  font-size: clamp(1.85rem, 2.9vw, 2.75rem) !important;
+  font-weight: 900;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+}
+
+/* Usuwamy puste rozciąganie pudełek — teraz to KAMERY i KOŁA wypełniają przestrzeń! */
+.spotlight-broadcast-row {
+  flex: 1;
+  min-height: 0;
+  align-items: center !important;
+  gap: 18px;
+}
+
+.spotlight-host-panel,
+.spotlight-team-col {
+  height: auto !important;
+  padding: 16px 18px !important;
+  gap: 12px !important;
+  border-radius: 22px;
+}
+
+.spotlight-member-card {
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  gap: 8px !important;
+}
+
+/* OGROMNE, RÓWNE AVATARY / KAMERY (WYPEŁNIAJĄ PRZESTRZEŃ ZAMIAST PUSTEGO TŁA!) */
+.mode-both .spotlight-equal-cam {
+  width: clamp(220px, 23vw, 360px) !important;
+  height: clamp(195px, 34vh, 320px) !important;
+  border-radius: 24px !important;
+  font-size: 3.4rem !important;
+}
+
+.mode-single .spotlight-equal-cam {
+  width: clamp(275px, 30vw, 440px) !important;
+  height: clamp(240px, 43vh, 380px) !important;
+  border-radius: 26px !important;
+  font-size: 4rem !important;
+}
+
+.spotlight-lifelines-row {
+  gap: 10px !important;
+}
+
+.spotlight-lifelines-row .lifeline-pill {
+  padding: 11px 18px !important;
+  font-size: 1rem !important;
+  font-weight: 800;
+  border-radius: 13px !important;
+}
+
+.spotlight-micro-bar {
+  padding: 6px 14px;
+  gap: 8px;
+  opacity: 0.92;
+}
+
+/* ==================== PYTANIA ABCD & ROZWIJANA PODPOWIEDŹ ABCD ==================== */
+.abcd-grid {
+  width: 100%;
+  max-width: 1060px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+  animation: abcdUnfold 0.34s cubic-bezier(0.2, 0.9, 0.25, 1.08);
+}
+
+@keyframes abcdUnfold {
+  from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.abcd-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 18px;
+  border-radius: 14px;
+  border: 2px solid rgba(148, 163, 184, 0.26);
+  background: rgba(15, 23, 42, 0.84);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: clamp(1rem, 1.35vw, 1.24rem);
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.abcd-option:hover:not(.is-eliminated) {
+  border-color: rgba(0, 229, 255, 0.65);
+  background: rgba(24, 38, 68, 0.92);
+  transform: translateY(-1px);
+}
+
+.abcd-letter {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(139, 92, 246, 0.26);
+  border: 1.5px solid rgba(167, 139, 250, 0.55);
+  color: #ede9fe;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.abcd-option.is-selected {
+  border-color: var(--gold) !important;
+  background: rgba(251, 191, 36, 0.2) !important;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.36);
+}
+.abcd-option.is-selected .abcd-letter {
+  background: var(--gold);
+  border-color: #fef3c7;
+  color: #090d16;
+}
+
+.abcd-option.is-eliminated {
+  opacity: 0.24 !important;
+  text-decoration: line-through;
+  filter: grayscale(1);
+  pointer-events: none;
+  transform: scale(0.97);
+}
+
+.abcd-option.is-correct {
+  border-color: #10b981 !important;
+  background: rgba(16, 185, 129, 0.28) !important;
+  box-shadow: 0 0 28px rgba(16, 185, 129, 0.55);
+}
+.abcd-option.is-correct .abcd-letter {
+  background: #10b981;
+  border-color: #a7f3d0;
+  color: #041b12;
+}
+
+.abcd-option.is-wrong {
+  border-color: #ef4444 !important;
+  background: rgba(239, 68, 68, 0.24) !important;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
+}
+.abcd-option.is-wrong .abcd-letter {
+  background: #ef4444;
+  border-color: #fecaca;
+  color: #fff;
+}
+
+/* ==================== CENTRALNY REVEAL ODPOWIEDZI NA ŚRODKU EKRANU ==================== */
+.answer-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  padding: 20px;
+}
+
+.answer-splash-card {
+  min-width: min(560px, 92vw);
+  max-width: min(860px, 94vw);
+  padding: 28px 40px;
+  border-radius: 26px;
+  text-align: center;
+  background: linear-gradient(155deg, rgba(10, 17, 34, 0.96), rgba(5, 10, 22, 0.98));
+  border: 3px solid var(--ans-col, #fbbf24);
+  box-shadow: 0 26px 90px rgba(0, 0, 0, 0.82), 0 0 65px color-mix(in srgb, var(--ans-col, #fbbf24) 48%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  animation: answerSplashPop 2.45s cubic-bezier(0.18, 0.92, 0.24, 1.05) forwards;
+}
+
+@keyframes answerSplashPop {
+  0%   { opacity: 0; transform: scale(0.72) translateY(24px); }
+  12%  { opacity: 1; transform: scale(1.04) translateY(0); }
+  20%  { transform: scale(1) translateY(0); }
+  82%  { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(0.95) translateY(-16px); }
+}
+
+.answer-splash-tag {
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ans-col, #fbbf24) 24%, rgba(0, 0, 0, 0.5));
+  border: 1.5px solid var(--ans-col, #fbbf24);
+  color: var(--ans-col, #fde68a);
+  font-size: 0.9rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.answer-splash-text {
+  font-size: clamp(1.9rem, 3.6vw, 3.1rem);
+  font-weight: 900;
+  line-height: 1.2;
+  color: #ffffff;
+  text-shadow: 0 4px 24px color-mix(in srgb, var(--ans-col, #fbbf24) 45%, transparent);
+}
+
+.answer-splash-sub {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ans-col, #fde68a);
+}
+
+/* ==================== AUTOMATYCZNE KOŁA: TARCZA & ZABLOKOWANA KARTA ==================== */
+.active-shield-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+  color: #051626;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.6);
+}
+
+.num-tile.is-card-locked .num-front {
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 22px rgba(251, 191, 36, 0.55) !important;
+}
+
+.num-lock-pill {
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.22);
+  border: 1px solid #fbbf24;
+  color: #fde68a;
+  font-size: 0.66rem;
+  font-weight: 900;
+}
+
+/* Kompaktowa legenda skrótów zamiast wielkich przycisków punktacji */
+.hotkey-inline-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.hotkey-inline-hint kbd {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border);
+  color: #e2e8f0;
+  font-size: 0.74rem;
+}
+
+@media (max-width: 780px) {
+  .abcd-grid { grid-template-columns: 1fr; }
+}
+
+
+/* ============================================================================
+   V12: 100% VIEWPORT FIT (ZERO ZOOM-OUT!), REVEAL ANIMATIONS, SCORE SHOWER & ACTION BANNERS
+   ============================================================================ */
+
+/* Kompaktowa, idealnie dopasowana skala — mieści się 100% bez oddalania strony! */
+.topbar {
+  padding: 6px 18px !important;
+}
+.brand-badge { width: 34px; height: 34px; font-size: 1.15rem; }
+.brand h1 { font-size: 1.05rem; }
+.brand-sub { font-size: 0.7rem; }
+
+.scoreboard-bar {
+  margin-top: 6px !important;
+  padding: 0 14px !important;
+  gap: 10px !important;
+}
+.sb-team {
+  padding: 7px 14px !important;
+}
+.sb-score {
+  font-size: clamp(1.75rem, 2.8vw, 2.45rem) !important;
+  position: relative;
+}
+.host-studio-card {
+  padding: 5px 12px !important;
+  gap: 10px !important;
+}
+.cam-avatar-frame.size-host {
+  width: 112px !important;
+  height: 74px !important;
+  border-radius: 12px !important;
+}
+
+.arena-shell {
+  grid-template-columns: 242px minmax(0, 1fr) 242px !important;
+  margin: 8px auto 12px !important;
+  padding: 0 14px !important;
+  gap: 12px !important;
+}
+
+.players-dock {
+  padding: 10px !important;
+  gap: 8px !important;
+}
+.dock-player-card {
+  padding: 8px !important;
+  gap: 4px !important;
+}
+.cam-avatar-frame.size-xl {
+  width: clamp(124px, 10.5vw, 154px) !important;
+  height: clamp(86px, 11.8vh, 116px) !important;
+  border-radius: 14px !important;
+  font-size: 1.85rem !important;
+}
+.dock-lifelines { gap: 5px !important; padding-top: 6px !important; }
+.lifeline-pill { padding: 6px 9px !important; font-size: 0.78rem !important; }
+.dock-buzzer-zone { padding-top: 4px !important; }
+.round-buzzer-btn {
+  width: 78px !important;
+  height: 78px !important;
+}
+.rb-ico { font-size: 1.35rem !important; }
+.rb-txt { font-size: 0.62rem !important; }
+
+.view-toolbar {
+  padding: 8px 14px !important;
+  margin-bottom: 8px !important;
+}
+.view-heading { font-size: 1.08rem !important; }
+
+.bingo-wrapper { padding: 10px !important; }
+.bingo-board { gap: 6px !important; }
+.bingo-cell {
+  min-height: clamp(42px, 6.9vh, 64px) !important;
+  font-size: clamp(0.95rem, 1.6vh, 1.25rem) !important;
+}
+
+.clues-grid { gap: 10px !important; }
+.clue-card { min-height: clamp(148px, 24vh, 215px) !important; }
+.clues-title-strip { padding: 8px 14px !important; margin-bottom: 8px !important; }
+.clues-answer-panel { padding: 8px 14px !important; margin-top: 8px !important; }
+
+/* Spotlight — 100% mieści się w 100vh BEZ scrolla nawet z rozwiniętym ABCD! */
+.spotlight-card {
+  padding: 10px 22px !important;
+}
+.spotlight-team-stage {
+  gap: 10px !important;
+  height: 100%;
+  justify-content: space-between;
+}
+.spotlight-question-banner {
+  padding: 12px 24px !important;
+  gap: 8px !important;
+}
+.spotlight-question-banner .big-question-text {
+  font-size: clamp(1.45rem, 2.4vw, 2.3rem) !important;
+  line-height: 1.22 !important;
+}
+
+.mode-both .spotlight-equal-cam {
+  width: clamp(185px, 20vw, 310px) !important;
+  height: clamp(150px, 28vh, 255px) !important;
+  border-radius: 20px !important;
+  font-size: 2.8rem !important;
+}
+.mode-single .spotlight-equal-cam {
+  width: clamp(235px, 26vw, 390px) !important;
+  height: clamp(190px, 34vh, 310px) !important;
+  border-radius: 22px !important;
+  font-size: 3.3rem !important;
+}
+
+/* Gdy lista ABCD jest rozwinięta — lekko zmniejszamy kamery, żeby WSZYSTKO mieściło się w 100vh bez przewijania! */
+.spotlight-team-stage.has-abcd .spotlight-question-banner {
+  padding: 10px 20px !important;
+  gap: 6px !important;
+}
+.spotlight-team-stage.has-abcd .big-question-text {
+  font-size: clamp(1.25rem, 2vw, 1.9rem) !important;
+}
+.spotlight-team-stage.has-abcd .abcd-option {
+  padding: 9px 14px !important;
+  font-size: clamp(0.92rem, 1.2vw, 1.12rem) !important;
+}
+.spotlight-team-stage.has-abcd .mode-both .spotlight-equal-cam {
+  width: clamp(150px, 16vw, 235px) !important;
+  height: clamp(118px, 20vh, 185px) !important;
+  font-size: 2.1rem !important;
+}
+.spotlight-team-stage.has-abcd .mode-single .spotlight-equal-cam {
+  width: clamp(185px, 20vw, 280px) !important;
+  height: clamp(145px, 24vh, 225px) !important;
+  font-size: 2.5rem !important;
+}
+.spotlight-team-stage.has-abcd .spotlight-host-panel,
+.spotlight-team-stage.has-abcd .spotlight-team-col {
+  padding: 10px 14px !important;
+  gap: 7px !important;
+}
+.spotlight-lifelines-row .lifeline-pill {
+  padding: 8px 14px !important;
+  font-size: 0.9rem !important;
+}
+
+/* ==================== ANIMACJE ODSŁANIANIA: BINGO, 4 MATERIAŁY & NUMERKI ==================== */
+.bingo-cell.just-claimed {
+  animation: bingoClaimPop 0.72s cubic-bezier(0.2, 1.1, 0.3, 1);
+  z-index: 5;
+}
+@keyframes bingoClaimPop {
+  0%   { transform: scale(0.75) rotateY(90deg); filter: brightness(2); }
+  45%  { transform: scale(1.16) rotateY(0deg); box-shadow: 0 0 38px var(--gold), 0 0 65px currentColor; filter: brightness(1.45); }
+  100% { transform: scale(1) rotateY(0deg); filter: brightness(1); }
+}
+
+.clue-card.just-unblurred {
+  animation: clueUnblurBurst 0.65s cubic-bezier(0.18, 0.95, 0.28, 1.08);
+}
+.clue-card.just-unblurred .clue-card-body {
+  animation: clueClearFilter 0.6s ease-out;
+}
+@keyframes clueUnblurBurst {
+  0%   { transform: scale(0.93); box-shadow: 0 0 0 rgba(0, 229, 255, 0); }
+  40%  { transform: scale(1.035); box-shadow: 0 0 38px rgba(0, 229, 255, 0.75), inset 0 0 24px rgba(0, 229, 255, 0.25); }
+  100% { transform: scale(1); }
+}
+@keyframes clueClearFilter {
+  from { filter: blur(26px) brightness(1.6); transform: scale(1.08); }
+  to   { filter: blur(0px) brightness(1); transform: scale(1); }
+}
+
+.num-tile.just-revealed {
+  animation: numRevealHalo 0.8s cubic-bezier(0.2, 0.95, 0.3, 1.05);
+}
+.num-tile.just-revealed .num-back {
+  box-shadow: 0 0 36px rgba(251, 191, 36, 0.8), inset 0 0 24px rgba(255, 255, 255, 0.25);
+}
+@keyframes numRevealHalo {
+  0%   { transform: rotateY(0deg) scale(1); }
+  45%  { transform: rotateY(195deg) scale(1.12); }
+  100% { transform: rotateY(180deg) scale(1); }
+}
+
+/* Tajny Ekstra Materiał w 4 Materiałach (TYLKO DLA JEDNEJ DRUŻYNY!) */
+.clue-card.is-secret-clue {
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.35);
+}
+.clue-secret-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.24);
+  border: 1px solid #fbbf24;
+  color: #fde68a;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+/* ==================== ANIMACJE SYPANIA SIĘ PUNKTÓW (ZYSK / STRATA / WYDAWANIE) ==================== */
+.score-shower-particle {
+  position: fixed;
+  z-index: 9600;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-weight: 900;
+  font-size: 1.05rem;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+  will-change: transform, opacity;
+}
+
+.score-shower-particle.is-gain {
+  animation: scoreRiseUp var(--dur, 1.15s) cubic-bezier(0.18, 0.85, 0.32, 1) forwards;
+}
+.score-shower-particle.is-loss {
+  animation: scoreRainDown var(--dur, 1.25s) cubic-bezier(0.45, 0.05, 0.75, 0.9) forwards;
+}
+
+@keyframes scoreRiseUp {
+  0%   { opacity: 0; transform: translate(0, 0) scale(0.6) rotate(0deg); }
+  15%  { opacity: 1; transform: translate(calc(var(--dx) * 0.25), -24px) scale(1.18) rotate(calc(var(--rot) * 0.3)); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.85) rotate(var(--rot)); }
+}
+
+@keyframes scoreRainDown {
+  0%   { opacity: 0; transform: translate(0, -6px) scale(1.15) rotate(0deg); }
+  14%  { opacity: 1; transform: translate(calc(var(--dx) * 0.2), 14px) scale(1.05) rotate(calc(var(--rot) * 0.25)); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.72) rotate(var(--rot)); }
+}
+
+.sb-score.shake-loss {
+  animation: scoreShakeRed 0.48s ease;
+  color: #fca5a5 !important;
+}
+@keyframes scoreShakeRed {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px) scale(1.08); }
+  45% { transform: translateX(7px) scale(0.95); }
+  70% { transform: translateX(-4px); }
+}
+
+/* ==================== INTERAKTYWNY BANER WYBORU KARTY W NUMERKACH ==================== */
+.numbers-action-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  border: 2px solid #fbbf24;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(15, 23, 42, 0.96));
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.34);
+  font-weight: 800;
+  color: #fef3c7;
+  animation: softAppear 0.2s ease;
+}
+
+.num-tile.pick-target-pulse .num-front {
+  border-style: dashed !important;
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.38) !important;
+}
+
+.steal-toggle-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.steal-toggle-chip.active {
+  background: linear-gradient(135deg, #dc2626, #f97316);
+  border-color: #fde68a;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.6);
 }
