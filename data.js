@@ -16,9 +16,10 @@ window.DEFAULT_TOURNAMENT_DATA = {
       avatar: ""
     },
     rules: [
-      "Za udzielenie niepoprawnej odpowiedzi przyznawane są ujemne pkt o wartości możliwej do uzyskania liczby pkt.",
-      "Każdy tryb gry ma własne Koła Ratunkowe (Umiejętności) — dopasowane do rozgrywki!",
-      "Możliwość odebrania pola przeciwnika na planszy Bingo pytaniem OD PROWADZĄCEGO (HIGH RISK => HIGH REWARD)."
+      "Błędna odpowiedź kosztuje punkty: w Bingo pełną stawkę pola, a w 4 Materiałach łagodniejsze -50% (opłaca się strzelać wcześnie!).",
+      "Seria poprawnych odpowiedzi daje mnożnik aż do ×1.5 (2=×1.1, 3=×1.25, 4+=×1.5), a w Bingo każda drużyna ma po 3 Kradzieże!",
+      "Każdy tryb gry ma własne Koła Ratunkowe (Umiejętności) — gracze mogą je aktywować sami (bez cofania)!",
+      "Licytacja ma osobny Portfel Żetonów (start 200 🪙) z Pożyczką Bankową, a Numerki to Wielki Finał o odwrócenie losów meczu!"
     ]
   },
 
@@ -97,77 +98,181 @@ window.DEFAULT_TOURNAMENT_DATA = {
   // GRA 1 & 2: BINGO (7 kategorii x 7 progów punktowych, środek = FREE)
   // ==========================================================================
   bingo: {
+    schemaVersion: 5,
     bingoLineBonus: 50,
     bonusEveryCells: 5,
     bingoCellBonus: 25,
-    maxStealsPerTeam: 2,
-    categories: ["Gry", "Szczęście", "Anime", "Seriale", "Filmy", "Ciekawostki", "Matematyka"],
+    maxStealsPerTeam: 3,
+    hiddenModifiersCount: 3,
+    categories: ["Gry", "Szczęście", "Anime", "Filmy i Seriale", "Fizyka", "Ciekawostki", "Matematyka"],
     pointTiers: [5, 10, 15, 20, 25, 30, 35],
     // Komórki indeksowane jako "row-col" (0..6, 0..6)
-    // Pole "3-3" (20 pkt, Seriale) to domyślnie FREE
+    // Zbalansowany rozkład typów pytań:
+    // - Proste (5-15 pkt): 14 otwartych (BEZ ABCD) + 4 Prawda/Fałsz (tfAnswer)
+    // - Trudne (20-35 pkt): 13 ABCD (4-5 opcji) + 4 Kolejnościowe (orderItems) + 3 Połącz w pary (matchPairs) + 3 Strzał w cel (estimate)
+    // Pole "3-3" (20 pkt, Filmy i Seriale) to domyślnie FREE
     cells: {
       // --- GRY (col 0) ---
-      "0-0": { question: "Jak nazywa się główny bohater serii gier Wiedźmin?", answer: "Geralt z Rivii", options: ["Geralt z Rivii", "Vesemir z Kaer Morhen", "Lambert", "Eskel"], correctOption: "A", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "1-0": { question: "W którym roku miała premierę pierwsza pełna wersja Minecrafta (1.0)?", answer: "2011 (18 listopada 2011)", options: ["2009", "2010", "2011", "2013"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "2-0": { question: "Jak nazywa się fikcyjne miasto z GTA: San Andreas wzorowane na Los Angeles?", answer: "Los Santos", options: ["Vice City", "Liberty City", "Los Santos", "San Fierro", "Las Venturas", "Carcer City"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "3-0": { question: "Które studio stworzyło serię Dark Souls oraz Elden Ring?", answer: "FromSoftware", options: ["Capcom", "FromSoftware", "Square Enix", "Bandai Namco"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "4-0": { question: "Jak nazywa się waluta używana w świecie gier Fallout?", answer: "Kapsle (Bottle Caps)", options: ["Złote Monety", "Kapsle (Bottle Caps)", "Baterie Fuzyjne", "Żetony Krypty"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "5-0": { question: "Kto skomponował słynny motyw muzyczny 'Megalovania' z gry Undertale?", answer: "Toby Fox", options: ["Koji Kondo", "Mick Gordon", "Toby Fox", "C418"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "6-0": { question: "Podaj pełną nazwę silnika graficznego Valve użytego w Half-Life 2.", answer: "Source Engine", options: ["CryEngine", "Unreal Engine 2", "Source Engine", "id Tech 4"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      "0-0": { question: "Jak nazywa się główny bohater serii gier Wiedźmin?", answer: "Geralt z Rivii", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "1-0": { question: "PRAWDA czy FAŁSZ: Pierwsza publiczna wersja gry Minecraft pojawiła się przed rokiem 2010.", answer: "PRAWDA — Minecraft Classic zadebiutował w maju 2009 roku!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "2-0": { question: "Jak nazywa się waluta używana w świecie gier Fallout?", answer: "Kapsle (Bottle Caps)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "3-0": { question: "Jak nazywa się fikcyjne miasto z GTA: San Andreas wzorowane na Los Angeles?", answer: "Los Santos", options: ["Vice City", "Liberty City", "Los Santos", "San Fierro", "Las Venturas"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      "4-0": {
+        question: "Ułóż te kultowe gry chronologicznie — od NAJSTARSZEJ do NAJNOWSZEJ premiery!",
+        answer: "1. Tetris (1984)\n2. Half-Life (1998)\n3. Minecraft (2009)\n4. Elden Ring (2022)",
+        orderHint: "Od najstarszej do najnowszej premiery",
+        orderItems: ["Tetris", "Half-Life", "Minecraft", "Elden Ring"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "5-0": {
+        question: "Połącz kultową grę ze studiem, które ją stworzyło!",
+        answer: "Elden Ring ⇄ FromSoftware\nWiedźmin 3 ⇄ CD Projekt Red\nHalf-Life 2 ⇄ Valve\nBaldur's Gate 3 ⇄ Larian Studios",
+        matchPairs: [
+          { left: "Elden Ring", right: "FromSoftware" },
+          { left: "Wiedźmin 3", right: "CD Projekt Red" },
+          { left: "Half-Life 2", right: "Valve" },
+          { left: "Baldur's Gate 3", right: "Larian Studios" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "6-0": { question: "Podaj dokładną nazwę silnika graficznego Valve stworzonego na potrzeby Half-Life 2 (2004).", answer: "Source Engine", options: ["CryEngine", "Unreal Engine 2", "Source Engine", "id Tech 4", "GoldSrc"], correctOption: "C", mediaType: "none", mediaUrl: "" },
 
-      // --- SZCZĘŚCIE (col 1) ---
-      "0-1": { question: "Orzeł czy reszka? Wybierz stronę przed rzutem prowadzącego!", answer: "Zdecyduje rzut monetą!", mediaType: "none", mediaUrl: "" },
-      "1-1": { question: "Wybierz liczbę od 1 do 3. Jeśli trafisz w liczbę wybraną przez Hosta — zgarniasz punkty!", answer: "Liczba wybrana przez Prowadzącego", mediaType: "none", mediaUrl: "" },
-      "2-1": { question: "Kamień, Papier, Nożyce z Prowadzącym (do 1 wygranej)!", answer: "Zwycięstwo w KPN = punkty", mediaType: "none", mediaUrl: "" },
-      "3-1": { question: "Darmowy rzut kością K6: 4, 5 lub 6 daje punkty, 1-3 zabiera!", answer: "Wynik rzutu K6 (4+ wygrywa)", mediaType: "none", mediaUrl: "" },
-      "4-1": { question: "Zgadnij kolor następnej karty (Czerwona / Czarna) w talii Hosta.", answer: "Kolor wylosowanej karty", mediaType: "none", mediaUrl: "" },
-      "5-1": { question: "Ryzyko: Możesz wziąć +10 pkt za darmo ALBO rzucić monetą o pełne 30 pkt!", answer: "Decyzja drużyny + rzut", mediaType: "none", mediaUrl: "" },
-      "6-1": { question: "JACKPOT SZCZĘŚCIA: Wylosuj numer 1-4. Jedna opcja daje +35 pkt, jedna 0 pkt, dwie -35 pkt!", answer: "Zgodnie z tajnym wyborem Hosta", mediaType: "none", mediaUrl: "" },
+      // --- SZCZĘŚCIE (col 1 — 100% interaktywne mini-gry z automatycznym rozliczaniem!) ---
+      "0-1": { question: "🪙 RZUT MONETĄ: Wybierz Orła lub Reszkę — trafienie daje +5 PKT!", answer: "Automatyczny rzut monetą", luckGame: { kind: "coin" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "1-1": { question: "🎁 3 TAJEMNICZE SKRZYNIE: Dwie kryją nagrodę (+10 PKT), a jedna pułapkę (-10 PKT). Wybierz mądrze!", answer: "Automatyczne otwarcie skrzyni", luckGame: { kind: "chests3" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "2-1": { question: "🎲 RZUT KOŚCIĄ K6: Obstaw Parzyste/Nieparzyste lub Wysokie/Niskie i zakręć kością o 15 PKT!", answer: "Automatyczny rzut kością K6", luckGame: { kind: "dice6" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "3-1": { question: "🃏 WYŻEJ CZY NIŻEJ?: Odgadnij, czy kolejna karta z talii będzie wyższa, czy niższa o 20 PKT!", answer: "Automatyczne losowanie karty", luckGame: { kind: "hilow" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "4-1": { question: "♥️♠️ KOLOR KARTY: Czerwona czy Czarna? Trafienie daje +25 PKT!", answer: "Automatyczne losowanie koloru", luckGame: { kind: "card_color" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "5-1": { question: "⚖️ PEWNIAK CZY RYZYKO?: Zgarnij bezpieczne +15 PKT od razu ALBO zagraj 50/50 o pełne +30 PKT!", answer: "Automatyczne rozliczenie decyzji", luckGame: { kind: "safe_or_risk", safePts: 15 }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "6-1": { question: "💎 4 ZŁOTE SEJFY (JACKPOT): Wybierz sejf! W środku: +35 PKT, +20 PKT, 0 PKT albo bomba -35 PKT!", answer: "Automatyczne otwarcie sejfu", luckGame: { kind: "vaults4" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
 
       // --- ANIME (col 2) ---
-      "0-2": { question: "Jak nazywa się główny bohater anime One Piece, marzący o zostaniu Królem Piratów?", answer: "Monkey D. Luffy", options: ["Roronoa Zoro", "Monkey D. Luffy", "Portgas D. Ace", "Shanks"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "1-2": { question: "Jak nazywa się notes zabijający ludzi po wpisaniu ich imienia i nazwiska?", answer: "Death Note", options: ["Dark Book", "Soul Ledger", "Death Note", "Shinigami Diary"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "2-2": { question: "Jak brzmi nazwa techniki Naruto tworzącej jego klony cienia?", answer: "Kage Bunshin no Jutsu", options: ["Rasengan", "Chidori", "Kage Bunshin no Jutsu", "Amaterasu"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "3-2": { question: "Jak nazywa się Stand Jotaro Kujo z JoJo's Bizarre Adventure?", answer: "Star Platinum", options: ["The World", "Crazy Diamond", "Gold Experience", "Star Platinum"], correctOption: "D", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "4-2": { question: "Kto jest autorem mangi Berserk?", answer: "Kentaro Miura", options: ["Eiichiro Oda", "Kentaro Miura", "Akira Toriyama", "Hajime Isayama"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "5-2": { question: "Jak nazywa się elitarna jednostka zwiadowcza w Attack on Titan?", answer: "Korpus Zwiadowczy (Survey Corps / Chōsa Heidan)", options: ["Żandarmeria", "Garnizon", "Korpus Zwiadowczy (Survey Corps)", "Batalion Tytanów"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "6-2": { question: "W jakim mieście toczy się akcja anime Steins;Gate?", answer: "Akihabara (Tokio)", options: ["Kioto", "Osaka", "Akihabara (Tokio)", "Sapporo"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      "0-2": { question: "Jak nazywa się główny bohater anime One Piece, marzący o zostaniu Królem Piratów?", answer: "Monkey D. Luffy", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "1-2": { question: "PRAWDA czy FAŁSZ: W anime „Death Note” bóg śmierci Ryuk ma obsesję na punkcie bananów.", answer: "FAŁSZ — Ryuk uwielbia jabłka!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "2-2": { question: "Jak brzmi nazwa techniki Naruto tworzącej jego klony cienia?", answer: "Kage Bunshin no Jutsu", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "3-2": { question: "Jak nazywa się Stand Jotaro Kujo z JoJo's Bizarre Adventure?", answer: "Star Platinum", options: ["The World", "Crazy Diamond", "Gold Experience", "Star Platinum"], correctOption: "D", mediaType: "none", mediaUrl: "" },
+      "4-2": {
+        question: "Połącz bohatera z serią anime, z której pochodzi!",
+        answer: "Monkey D. Luffy ⇄ One Piece\nLight Yagami ⇄ Death Note\nJotaro Kujo ⇄ JoJo's Bizarre Adventure\nEren Yeager ⇄ Attack on Titan",
+        matchPairs: [
+          { left: "Monkey D. Luffy", right: "One Piece" },
+          { left: "Light Yagami", right: "Death Note" },
+          { left: "Jotaro Kujo", right: "JoJo's Bizarre Adventure" },
+          { left: "Eren Yeager", right: "Attack on Titan" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "5-2": { question: "Kto jest autorem legendarnej mangi dark fantasy 'Berserk'?", answer: "Kentaro Miura", options: ["Eiichiro Oda", "Kentaro Miura", "Akira Toriyama", "Hajime Isayama", "Takehiko Inoue"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      "6-2": { question: "W jakiej dzielnicy Tokio rozgrywa się główna akcja anime Steins;Gate?", answer: "Akihabara", options: ["Shibuya", "Shinjuku", "Akihabara", "Ikebukuro", "Asakusa"], correctOption: "C", mediaType: "none", mediaUrl: "" },
 
-      // --- SERIALE (col 3) ---
-      "0-3": { question: "Jak nazywa się nauczyciel chemii z serialu Breaking Bad?", answer: "Walter White (Heisenberg)", options: ["Jesse Pinkman", "Walter White (Heisenberg)", "Hank Schrader", "Gus Fring"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "1-3": { question: "Jak nazywa się równoległy, mroczny wymiar w serialu Stranger Things?", answer: "Upside Down (Druga Strona)", options: ["Shadow Realm", "Upside Down (Druga Strona)", "Dark Zone", "The Void"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "2-3": { question: "Jak brzmi motto rodu Starków z Gry o Tron?", answer: "Nadchodzi zima (Winter is Coming)", options: ["Ogień i Krew", "Słysz mój ryk", "Nadchodzi zima (Winter is Coming)", "My nie siejemy"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "3-3": { isFree: true, question: "POLE FREE — Darmowe pole dla drużyny lub szybkie wyzwanie od Hosta!", answer: "FREE!", mediaType: "none", mediaUrl: "" },
-      "4-3": { question: "Jak nazywa się firma papiernicza, w której pracują bohaterowie The Office (US)?", answer: "Dunder Mifflin", options: ["Dunder Mifflin", "Vance Refrigeration", "Sabre Corp", "Wernham Hogg"], correctOption: "A", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "5-3": { question: "Jakie imię nosi prawnik Jimmy McGill po zmianie tożsamości?", answer: "Saul Goodman", options: ["Mike Ehrmantraut", "Howard Hamlin", "Saul Goodman", "Chuck McGill"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "6-3": { question: "W którym mieście toczy się główna akcja serialu Arcane?", answer: "Piltover i Zaun", options: ["Demacia i Noxus", "Piltover i Zaun", "Ionia", "Bilgewater"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      // --- FILMY I SERIALE (col 3) ---
+      "0-3": { question: "Jak nazywa się nauczyciel chemii z serialu Breaking Bad?", answer: "Walter White (Heisenberg)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "1-3": { question: "Jakiego koloru pigułkę wybiera Neo w filmie Matrix?", answer: "Czerwoną", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "2-3": { question: "Jak nazywa się równoległy, mroczny wymiar w serialu Stranger Things?", answer: "Upside Down (Druga Strona)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "3-3": { isFree: true, question: "POLE NEUTRALNE FREE — Liczy się OBU drużynom do linii Bingo oraz bonusu za pola!", answer: "FREE!", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "4-3": {
+        question: "Ułóż te filmy i seriale chronologicznie — od NAJSTARSZEJ premiery!",
+        answer: "1. Matrix (1999)\n2. Breaking Bad (2008)\n3. Gra o Tron (2011)\n4. Stranger Things (2016)",
+        orderHint: "Od najstarszej do najnowszej premiery",
+        orderItems: ["Matrix", "Breaking Bad", "Gra o Tron", "Stranger Things"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "5-3": {
+        question: "STRZAŁ W CEL: Ile minut trwa kinowa wersja filmu „Avengers: Koniec gry” (Endgame)?",
+        answer: "181 minut (3 godz. 1 min) • margines ±15 min",
+        estimate: { target: 181, tolerance: 15, unit: "min", min: 90, max: 260 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "6-3": { question: "Który reżyser posiada absolutny rekord liczby nominacji do Oscara za najlepszą reżyserię (12 nominacji)?", answer: "William Wyler", options: ["Steven Spielberg", "Martin Scorsese", "William Wyler", "Alfred Hitchcock", "Billy Wilder"], correctOption: "C", mediaType: "none", mediaUrl: "" },
 
-      // --- FILMY (col 4) ---
-      "0-4": { question: "Którego ze zmysłów całkowicie pozbawione są potwory polujące na ludzi w filmie 'Ciche miejsce'?", answer: "Wzroku", options: ["Słuchu", "Węchu", "Wzroku", "Dotyku"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "1-4": { question: "Jak nazywa się reżyser filmów Incepcja, Interstellar oraz Oppenheimer?", answer: "Christopher Nolan", options: ["Denis Villeneuve", "Christopher Nolan", "Quentin Tarantino", "Ridley Scott"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "2-4": { question: "Jakiego koloru pigułkę wybiera Neo w filmie Matrix?", answer: "Czerwoną", options: ["Niebieską", "Zieloną", "Czerwoną", "Żółtą"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "3-4": { question: "Ile Kamieni Nieskończoności musiał zebrać Thanos w MCU?", answer: "6", options: ["4", "5", "6", "7"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "4-4": { question: "Jak nazywa się statek kosmiczny Hana Solo w Gwiezdnych Wojnach?", answer: "Sokół Millennium (Millennium Falcon)", options: ["X-Wing", "Sokół Millennium", "Slave I", "Enterprise"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "5-4": { question: "Który film jako pierwszy w historii zdobył Oscara za Najlepszy Film będąc produkcją nieanglojęzyczną?", answer: "Parasite (2019)", options: ["Roma", "Oldboy", "Parasite (2019)", "Spirited Away"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "6-4": { question: "Jak nazywa się fikcyjny materiał, z którego wykonana jest tarcza Kapitana Ameryki?", answer: "Vibranium", options: ["Adamantium", "Vibranium", "Mithril", "Beskar"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      // --- FIZYKA (col 4) ---
+      "0-4": { question: "W jakiej jednostce układu SI mierzymy siłę?", answer: "Niuton (N)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "1-4": { question: "W jakiej temperaturze (w °C) wrze czysta woda przy normalnym ciśnieniu atmosferycznym?", answer: "100°C", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "2-4": { question: "PRAWDA czy FAŁSZ: Dźwięk rozchodzi się znacznie szybciej w wodzie niż w powietrzu.", answer: "PRAWDA — ok. 1480 m/s w wodzie wobec ok. 343 m/s w powietrzu!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "3-4": { question: "Które prawo fizyki wyjaśnia siłę wyporu sprawiającą, że stalowy statek unosi się na wodzie?", answer: "Prawo Archimedesa", options: ["Prawo Pascala", "Prawo Archimedesa", "Prawo Ohma", "Prawo Bernoulliego"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      "4-4": { question: "Ile dokładnie wynosi temperatura zera absolutnego (0 K) w skali Celsjusza?", answer: "-273,15°C", options: ["-196,5°C", "-235,0°C", "-273,15°C", "-312,8°C", "-459,67°C"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      "5-4": {
+        question: "Ułóż fale elektromagnetyczne od NAJDŁUŻSZEJ do NAJKRÓTSZEJ długości fali (rosnąca energia)!",
+        answer: "1. Fale radiowe\n2. Podczerwień\n3. Światło widzialne\n4. Promieniowanie gamma",
+        orderHint: "Od najdłuższej fali do najkrótszej (rosnąca energia)",
+        orderItems: ["Fale radiowe", "Podczerwień", "Światło widzialne", "Promieniowanie gamma"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "6-4": {
+        question: "STRZAŁ W CEL: Ile przybliżonych sekund potrzebuje światło, aby dotrzeć ze Słońca na Ziemię?",
+        answer: "ok. 499 sekund (8 min 19 s) • margines ±60 s",
+        estimate: { target: 499, tolerance: 60, unit: "s", min: 100, max: 900 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
 
-      // --- CIEKAWOSTKI (col 5 - pytania użytkownika z prezentacji!) ---
-      "0-5": { question: "Jakie zwierzę widnieje w oficjalnym logo przeglądarki internetowej Firefox?", answer: "Panda mała / czerwona – choć powszechnie mówi się na nie ognisty lis", options: ["Lis rudy", "Panda mała (czerwona)", "Wilk polarny", "Szop pracz"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "1-5": { question: "Dlaczego po zjedzeniu ostro przyprawionego jedzenia (np. papryczki chili) picie zimnej wody nie pomaga?", answer: "Kapsaicyna nie rozpuszcza się w wodzie (tylko rozprowadza ją po ustach), za to rozpuszcza się w tłuszczach i kazeinie w mleku", options: ["Woda podnosi temperaturę chili", "Kapsaicyna nie rozpuszcza się w wodzie, tylko w tłuszczach", "Chili reaguje chemicznie z tlenem", "Zimna woda zamyka kubki smakowe"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "2-5": { question: "Jaki naturalny, słodki produkt spożywczy nigdy się nie psuje, a jego jadalne zapasy sprzed 3000 lat archeolodzy odnaleźli w grobowcach egipskich faraonów?", answer: "Miód", options: ["Syrop klonowy", "Cukier trzcinowy", "Miód", "Daktyle"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "3-5": { question: "Ile serc ma ośmiornica?", answer: "3 serca", options: ["1 serce", "2 serca", "3 serca", "4 serca"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "4-5": { question: "Jaki gaz powstający podczas wyładowań atmosferycznych odpowiada za charakterystyczny zapach powietrza po burzy z piorunami?", answer: "Ozon", options: ["Azot", "Metan", "Ozon", "Argon"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "5-5": { question: "Która planeta w Układzie Słonecznym jako jedyna obraca się wokół własnej osi w przeciwną stronę niż Ziemia, przez co Słońce wschodzi tam na zachodzie?", answer: "Wenus", options: ["Mars", "Wenus", "Merkury", "Saturn"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "6-5": { question: "Jakiego koloru jest krew ośmiornicy?", answer: "Niebieskiego", options: ["Czerwonego", "Zielonego", "Niebieskiego", "Przezroczystego"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
+      // --- CIEKAWOSTKI (col 5) ---
+      "0-5": { question: "Jaki naturalny, słodki produkt spożywczy praktycznie nigdy się nie psuje (znajdowano go w grobowcach faraonów)?", answer: "Miód", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "1-5": { question: "PRAWDA czy FAŁSZ: Ośmiornica ma trzy serca.", answer: "PRAWDA — dwa pompują krew do skrzeli, a jedno do reszty ciała!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "2-5": { question: "Jakie zwierzę widnieje w oficjalnym logo przeglądarki Firefox?", answer: "Panda mała / czerwona (nie lis rudy!)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "3-5": { question: "Dlaczego po zjedzeniu ostrej papryczki chili picie zimnej wody nie łagodzi pieczenia?", answer: "Kapsaicyna nie rozpuszcza się w wodzie, tylko w tłuszczach i kazeinie w mleku", options: ["Woda podnosi temperaturę chili", "Kapsaicyna nie rozpuszcza się w wodzie, tylko w tłuszczach", "Chili reaguje chemicznie z tlenem", "Zimna woda zamyka kubki smakowe"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      "4-5": {
+        question: "Ułóż te przełomowe wynalazki chronologicznie — od NAJSTARSZEGO do NAJNOWSZEGO!",
+        answer: "1. Prasa drukarska Gutenberga (~1450)\n2. Żarówka Edisona (1879)\n3. Samolot braci Wright (1903)\n4. Pierwszy iPhone (2007)",
+        orderHint: "Od najstarszego do najnowszego wynalazku",
+        orderItems: ["Prasa drukarska Gutenberga", "Żarówka Edisona", "Samolot braci Wright", "Pierwszy iPhone"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "5-5": {
+        question: "STRZAŁ W CEL: Ile kości ma przeciętny dorosły człowiek?",
+        answer: "206 kości • margines ±20",
+        estimate: { target: 206, tolerance: 20, unit: "kości", min: 100, max: 320 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "6-5": { question: "Jaki związek chemiczny w krwi ośmiornicy (zamiast żelaza w hemoglobinie) nadaje jej niebieski kolor?", answer: "Hemocyjanina (zawierająca miedź)", options: ["Hemoglobina", "Hemocyjanina (miedź)", "Chlorofil", "Mioglobina", "Bilirubina"], correctOption: "B", mediaType: "none", mediaUrl: "" },
 
       // --- MATEMATYKA (col 6) ---
-      "0-6": { question: "Ile wynosi 12 × 12?", answer: "144", options: ["124", "132", "144", "156"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "1-6": { question: "Ile stopni wynosi suma kątów wewnętrznych w każdym trójkącie?", answer: "180°", options: ["90°", "180°", "270°", "360°"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "2-6": { question: "Jaka jest jedyna parzysta liczba pierwsza?", answer: "2", options: ["0", "2", "4", "6"], correctOption: "B", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "3-6": { question: "Ile wynosi pierwiastek kwadratowy z 625?", answer: "25", options: ["15", "20", "25", "35"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "4-6": { question: "Ile wynosi 2 do potęgi 10 (2^10)?", answer: "1024", options: ["512", "1000", "1024", "2048"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "5-6": { question: "Ile wynosi 5! (silnia z pięciu)?", answer: "120 (5×4×3×2×1)", options: ["60", "100", "120", "240"], correctOption: "C", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" },
-      "6-6": { question: "Podaj 5 pierwszych cyfr po przecinku liczby Pi (3,...).", answer: "14159 (3,14159)", options: ["14159", "14195", "14519", "14152"], correctOption: "A", hideOptionsUntilHint: false, mediaType: "none", mediaUrl: "" }
+      "0-6": { question: "Ile wynosi 12 × 12?", answer: "144", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "1-6": { question: "Ile stopni wynosi suma kątów wewnętrznych w każdym trójkącie na płaszczyźnie?", answer: "180°", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "2-6": { question: "Jaka jest jedyna parzysta liczba pierwsza?", answer: "2", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      "3-6": { question: "Ile wynosi 2 do potęgi 10 (2^10)?", answer: "1024", options: ["512", "1000", "1024", "2048"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      "4-6": {
+        question: "Połącz działanie matematyczne z jego dokładnym wynikiem!",
+        answer: "√169 ⇄ 13\n2⁵ ⇄ 32\n4! ⇄ 24\n7² ⇄ 49",
+        matchPairs: [
+          { left: "√169", right: "13" },
+          { left: "2⁵", right: "32" },
+          { left: "4!", right: "24" },
+          { left: "7²", right: "49" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "5-6": { question: "Podaj 5 pierwszych cyfr po przecinku liczby Pi (3,...).", answer: "14159 (3,14159)", options: ["14159", "14195", "14519", "14152", "14259"], correctOption: "A", mediaType: "none", mediaUrl: "" },
+      "6-6": { question: "Ile wynosi wartość liczby Eulera (e) w przybliżeniu do trzech miejsc po przecinku?", answer: "2,718", options: ["2,414", "2,618", "2,718", "2,817", "3,142"], correctOption: "C", mediaType: "none", mediaUrl: "" }
     }
   },
 
@@ -176,109 +281,557 @@ window.DEFAULT_TOURNAMENT_DATA = {
   // Obsługuje: text, image, video, audio, youtube
   // ==========================================================================
   fourClues: {
+    schemaVersion: 5,
     // Punkty w zależności od tego, ile podpowiedzi odkryto (1, 2, 3 lub 4)
     pointsByRevealed: [40, 30, 20, 10],
+    // Kara za błędny strzał = 50% aktualnej stawki (-20/-15/-10/-5) — zachęca do odważnego strzelania wcześnie!
+    wrongPenaltyRatio: 0.5,
     rounds: [
       {
         id: "fc1",
-        title: "Runda 1 — Zgadnij Grę",
-        answer: "Counter-Strike (CS:GO / CS2)",
+        title: "Runda 1 — 🎮 Gry",
+        answer: "Minecraft",
         clues: [
-          { label: "Podpowiedź #1", type: "text", content: "Ta gra zaczynała w 1999 roku jako modyfikacja do Half-Life.", mediaUrl: "" },
-          { label: "Podpowiedź #2", type: "text", content: "Jedna z najbardziej ikonicznych map ma skrót 'de_dust2'.", mediaUrl: "" },
-          { label: "Podpowiedź #3", type: "text", content: "Kultowa komenda radiowa: 'Bomb has been planted!'", mediaUrl: "" },
-          { label: "Podpowiedź #4", type: "text", content: "Terroryści vs Antyterroryści, AWP, AK-47 i skrzynki ze skinami.", mediaUrl: "" }
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r01_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "W 2009 roku pewien Szwed udowodnił, że do zbudowania całego świata wystarczą zwykłe sześciany.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r01_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r01_c4.jpg"
+          }
         ]
       },
       {
         id: "fc2",
-        title: "Runda 2 — Zgadnij Serię (Własne Materiały)",
-        answer: "League of Legends",
+        title: "Runda 2 — 🎬 Film",
+        answer: "Titanic",
         clues: [
-          { label: "Podpowiedź #1", type: "text", content: "W Edytorze możesz tutaj wrzucić plik audio (.mp3), wideo (.mp4), obrazek lub link z YouTube!", mediaUrl: "" },
-          { label: "Podpowiedź #2", type: "text", content: "Wydana w 2009 roku przez Riot Games.", mediaType: "text", mediaUrl: "" },
-          { label: "Podpowiedź #3", type: "text", content: "Główna mapa to Summoner's Rift z trzema alejami i dżunglą.", mediaUrl: "" },
-          { label: "Podpowiedź #4", type: "text", content: "Faker jest absolutną legendą tej gry e-sportowej.", mediaUrl: "" }
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r02_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Miał być niezatapialny, a w 1997 roku jego filmowa historia zgarnęła aż 11 statuetek Oscara.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r02_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r02_c4.jpg"
+          }
         ]
       },
       {
         id: "fc3",
-        title: "Runda 3 — Zgadnij Anime",
-        answer: "JoJo's Bizarre Adventure",
+        title: "Runda 3 — 📺 Serial",
+        answer: "Breaking Bad",
         clues: [
-          { label: "Podpowiedź #1", type: "text", content: "Każda część ma innego protagonistę z tej samej linii krwi.", mediaUrl: "" },
-          { label: "Podpowiedź #2", type: "text", content: "Muzyczne nawiązania w nazwach niemal wszystkich mocy i postaci.", mediaUrl: "" },
-          { label: "Podpowiedź #3", type: "text", content: "Słynny mem: 'To Be Continued...' przy piosence Roundabout.", mediaUrl: "" },
-          { label: "Podpowiedź #4", type: "text", content: "'ZA WARUDO!', 'ORA ORA ORA!' oraz 'MUDA MUDA MUDA!'", mediaUrl: "" }
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r03_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            type: "image",
+            content: "Wszystko zaczyna się w słonecznym Nowym Meksyku od bardzo nietypowej spółki nauczyciela z byłym uczniem.",
+            mediaUrl: "assets/clues/r03_c2.jpg"
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r03_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r03_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc4",
+        title: "Runda 4 — ⚔️ Anime",
+        answer: "Dragon Ball",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r04_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            type: "image",
+            content: "Legendarna japońska seria z lat 80., w której poszukiwanie siedmiu artefaktów pozwala spełnić każde życzenie.",
+            mediaUrl: "assets/clues/r04_c2.jpg"
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r04_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r04_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc5",
+        title: "Runda 5 — 🗼 Geografia / Zabytek",
+        answer: "Wieża Eiffla (Paryż)",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r05_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            type: "image",
+            content: "Powstała w 1889 roku na Wystawę Światową i według pierwotnych planów miała zostać rozebrana po 20 latach.",
+            mediaUrl: "assets/clues/r05_c2.jpg"
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r05_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r05_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc6",
+        title: "Runda 6 — 🏛️ Historia",
+        answer: "Apollo 11 (Lądowanie na Księżycu)",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r06_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            type: "image",
+            content: "20 lipca 1969 roku ponad pół miliarda ludzi na całym świecie wstrzymało oddech przed telewizorami.",
+            mediaUrl: "assets/clues/r06_c2.jpg"
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r06_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r06_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc7",
+        title: "Runda 7 — 🎵 Muzyka",
+        answer: "Ludwig van Beethoven",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r07_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            type: "image",
+            content: "Skomponował swoją najsłynniejszą IX Symfonię, mimo że niemal całkowicie stracił już słuch.",
+            mediaUrl: "assets/clues/r07_c2.jpg"
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r07_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r07_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc8",
+        title: "Runda 8 — 🏎️ Sport",
+        answer: "Formuła 1",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r08_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            type: "image",
+            content: "Pięć czerwonych świateł gaśnie naraz, a wymiana wszystkich czterech kół trwa tu krócej niż 2 sekundy.",
+            mediaUrl: "assets/clues/r08_c2.jpg"
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r08_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r08_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc9",
+        title: "Runda 9 — 🐾 Przyroda / Zwierzęta",
+        answer: "Wieloryb",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r09_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            type: "image",
+            content: "Największe zwierzęta, jakie kiedykolwiek żyły na Ziemi — ich podwodne pieśni niosą się na setki kilometrów.",
+            mediaUrl: "assets/clues/r09_c2.jpg"
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r09_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r09_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc10",
+        title: "Runda 10 — ⚡ Mitologia",
+        answer: "Zeus",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r10_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Władca najwyższego szczytu antycznej Grecji, którego atrybutami są orzeł, egida oraz wykute przez cyklopów gromy.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — 🎧 Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/r10_c3.mp3"
+          },
+          {
+            label: "Podpowiedź #4 — 🖼️ Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/r10_c4.jpg"
+          }
         ]
       }
     ]
   },
 
   // ==========================================================================
-  // GRA 5: LICYTACJA (Kategorie bezpośrednio z prezentacji użytkownika!)
+  // GRA 5: LICYTACJA — POZIOM EKSPERT (18 trudnych pytań + mechaniki z Bingo + 30s młotek!)
+  // Rozkład mechanik: 6× ABCD (5 opcji) • 4× Kolejnościowe (5 bloczków) • 4× Połącz w pary • 2× Strzał w cel • 2× Otwarte
   // ==========================================================================
   auction: {
+    schemaVersion: 3,
     minBid: 5,
-    timerSeconds: 10,
-    allowNegativeCredit: true,
-    baseCreditIfZero: 50,
+    timerSeconds: 30,
+    startingChips: 200,
+    chipsToPtsRate: 1,
+    loanAmount: 100,
+    loanFeePct: 15,
+    maxLoansPerTeam: 2,
     categories: [
-      { id: "a1", name: "CS:GO", icon: "🔫", question: "Ile dokładnie sekund trwa odliczanie od podłożenia bomby C4 do wybuchu w trybie turniejowym?", answer: "40 sekund" },
-      { id: "a2", name: "League OF Legends", icon: "⚔️", question: "Jak nazywa się największy potwór epicki pojawiający się w górnej części rzeki (od 20 minuty)?", answer: "Baron Nashor" },
-      { id: "a3", name: "Sprzęt Komputerowy", icon: "🖥️", question: "Co oznacza skrót GPU w kontekście podzespołów komputera?", answer: "Graphics Processing Unit (Jednostka przetwarzania grafiki)" },
-      { id: "a4", name: "???", icon: "❓", question: "KATEGORIA TAJEMNICZA: Ile sekund ma jedna doba (24 godziny)?", answer: "86 400 sekund" },
-      { id: "a5", name: "Historia", icon: "🏛️", question: "W którym roku odbyła się bitwa pod Grunwaldem?", answer: "1410" },
-      { id: "a6", name: "E-SPORT", icon: "🏆", question: "W jakim polskim mieście od lat odbywa się kultowy turniej IEM?", answer: "Katowice" },
-      { id: "a7", name: "Muzyka", icon: "🎵", question: "Ile strun ma klasyczna gitara akustyczna?", answer: "6 strun" },
-      { id: "a8", name: "Fizyka", icon: "⚛️", question: "Jaka jest przybliżona prędkość światła w próżni (w km/s)?", answer: "ok. 300 000 km/s (299 792 km/s)" },
-      { id: "a9", name: "Zagadki", icon: "🧩", question: "Co staje się coraz bardziej mokre, im bardziej suszy?", answer: "Ręcznik" },
-      { id: "a10", name: "Gmod", icon: "🔧", question: "Jak nazywa się kultowy niebieski pistolet służący do podnoszenia i zamrażania obiektów w Garry's Mod?", answer: "Physics Gun (Physgun)" },
-      { id: "a11", name: "JOJO", icon: "⭐", question: "Jak nazywa się główny antagonista z części 1 (Phantom Blood) oraz 3 (Stardust Crusaders)?", answer: "Dio Brando (DIO)" },
-      { id: "a12", name: "IMPOSTOR", icon: "ඞ", question: "Jak nazywa się pierwsza, najbardziej znana mapa w grze Among Us?", answer: "The Skeld" },
-      { id: "a13", name: "ONE PIECE", icon: "🏴‍☠️", question: "Jak nazywa się pierwszy statek załogi Słomkowego Kapelusza?", answer: "Going Merry" },
-      { id: "a14", name: "JEDZENIE", icon: "🍕", question: "Z jakiego kraju pochodzi oryginalnie sushi?", answer: "Z Japonii (historyczne korzenie w Azji Płd.-Wsch., ale współczesne sushi z Japonii)" },
-      { id: "a15", name: "Mruczek", icon: "🐱", question: "Pytanie specjalne od Prowadzącego z kategorii Mruczek! (Edytuj w ⚙️ Edytorze)", answer: "Odpowiedź ustalona przez Hosta" },
-      { id: "a16", name: "Zwierzęta", icon: "🦁", question: "Jakie jest najszybsze zwierzę lądowe na świecie?", answer: "Gepard" },
-      { id: "a17", name: "Strategie", icon: "♟️", question: "Która figura szachowa jako jedyna może przeskakiwać inne figury?", answer: "Skoczek (Koń)" },
-      { id: "a18", name: "Życie", icon: "🌍", question: "Ile kości ma przeciętny dorosły człowiek?", answer: "206 kości" }
+      {
+        id: "a1",
+        name: "Gry — Nagrody",
+        icon: "🎮",
+        question: "Która gra jako PIERWSZA w historii zdobyła główną nagrodę Game of the Year na gali The Game Awards (2014)?",
+        answer: "Dragon Age: Inquisition (BioWare, 2014)",
+        options: ["Dark Souls II", "Dragon Age: Inquisition", "Hearthstone", "Bayonetta 2", "Middle-earth: Shadow of Mordor"],
+        correctOption: "B"
+      },
+      {
+        id: "a2",
+        name: "Anime",
+        icon: "⚔️",
+        question: "W anime „Hunter × Hunter” do której z sześciu kategorii Nen należy kultowa technika „Bungee Gum” Hisoki?",
+        answer: "Transmutacja (Transmutation)",
+        options: ["Wzmocnienie (Enhancement)", "Transmutacja (Transmutation)", "Emisja (Emission)", "Konjuracja (Conjuration)", "Specjalizacja (Specialization)"],
+        correctOption: "B"
+      },
+      {
+        id: "a3",
+        name: "Fizyka",
+        icon: "⚛️",
+        question: "Jaką nazwę nosi zjawisko emisji światła (niebieska poświata w reaktorach), gdy cząstka naładowana porusza się w ośrodku szybciej niż światło w tym ośrodku?",
+        answer: "Promieniowanie Czerenkowa",
+        options: ["Efekt Comptona", "Promieniowanie Czerenkowa", "Zjawisko Zeemana", "Efekt Meissnera", "Promieniowanie Hawkinga"],
+        correctOption: "B"
+      },
+      {
+        id: "a4",
+        name: "Historia Świata",
+        icon: "🏛️",
+        question: "Który traktat z 1648 roku zakończył wojnę trzydziestoletnią w Europie i ukształtował nowożytną zasadę suwerenności państw?",
+        answer: "Pokój westfalski (1648)",
+        options: ["Pokój w Utrechcie", "Pokój westfalski", "Traktat w Tordesillas", "Pokój augsburski", "Kongres wiedeński"],
+        correctOption: "B"
+      },
+      {
+        id: "a5",
+        name: "Chemia",
+        icon: "🧪",
+        question: "Który czysty metal posiada najwyższą temperaturę topnienia spośród wszystkich pierwiastków metalicznych (aż 3422°C)?",
+        answer: "Wolfram (W)",
+        options: ["Tytan (Ti)", "Platyna (Pt)", "Wolfram (W)", "Osm (Os)", "Ren (Re)"],
+        correctOption: "C"
+      },
+      {
+        id: "a6",
+        name: "Filmy i Seriale",
+        icon: "🎬",
+        question: "Który film był PIERWSZYM nieanglojęzycznym dziełem w historii, które zdobyło Oscara w głównej kategorii Najlepszy Film?",
+        answer: "Parasite (reż. Bong Joon-ho, 2019)",
+        options: ["Roma", "Życie jest piękne", "Parasite", "Przyczajony tygrys, ukryty smok", "Amour"],
+        correctOption: "C"
+      },
+      {
+        id: "a7",
+        name: "Geografia Świata",
+        icon: "🌍",
+        question: "Ułóż te pięć państw od NAJWIĘKSZEGO do NAJMNIEJSZEGO pod względem całkowitej powierzchni!",
+        answer: "1. Kanada (9,98 mln km²)\n2. Brazylia (8,51 mln km²)\n3. Australia (7,69 mln km²)\n4. Indie (3,29 mln km²)\n5. Argentyna (2,78 mln km²)",
+        orderHint: "Od największego do najmniejszego państwa",
+        orderItems: ["Kanada", "Brazylia", "Australia", "Indie", "Argentyna"]
+      },
+      {
+        id: "a8",
+        name: "Kosmos",
+        icon: "🚀",
+        question: "Ułóż te przełomowe misje i teleskopy kosmiczne chronologicznie — od NAJSTARSZEGO startu!",
+        answer: "1. Sputnik 1 (1957)\n2. Sonda Voyager 1 (1977)\n3. Teleskop Hubble'a (1990)\n4. Łazik Curiosity (2011)\n5. Teleskop Jamesa Webba (2021)",
+        orderHint: "Od najstarszego do najnowszego startu",
+        orderItems: ["Sputnik 1", "Sonda Voyager 1", "Teleskop Hubble'a", "Łazik Curiosity", "Teleskop Jamesa Webba"]
+      },
+      {
+        id: "a9",
+        name: "Technologia i IT",
+        icon: "💻",
+        question: "Ułóż te języki programowania chronologicznie — od NAJSTARSZEJ pierwszej publikacji!",
+        answer: "1. Język C (1972)\n2. C++ (1985)\n3. Python (1991)\n4. Java (1995)\n5. Rust (2010)",
+        orderHint: "Od najstarszego do najnowszego języka",
+        orderItems: ["Język C", "C++", "Python", "Java", "Rust"]
+      },
+      {
+        id: "a10",
+        name: "Historia Polski",
+        icon: "📜",
+        question: "Ułóż tych władców Polski chronologicznie — od NAJWCZEŚNIEJ panującego!",
+        answer: "1. Bolesław Chrobry (992–1025)\n2. Kazimierz Wielki (1333–1370)\n3. Władysław Jagiełło (1386–1434)\n4. Zygmunt Stary (1506–1548)\n5. Jan III Sobieski (1674–1696)",
+        orderHint: "Od najwcześniej do najpóźniej panującego władcy",
+        orderItems: ["Bolesław Chrobry", "Kazimierz Wielki", "Władysław Jagiełło", "Zygmunt Stary", "Jan III Sobieski"]
+      },
+      {
+        id: "a11",
+        name: "Mitologia",
+        icon: "⚡",
+        question: "Połącz bóstwo z różnych mitologii (greckiej, egipskiej, nordyckiej) z jego domeną!",
+        answer: "Anubis ⇄ Balsamowanie i zaświaty\nHefajstos ⇄ Ogień i kowalstwo\nFreja ⇄ Miłość, wojna i magia Seidr\nChronos ⇄ Uosobienie czasu",
+        matchPairs: [
+          { left: "Anubis", right: "Balsamowanie i zaświaty" },
+          { left: "Hefajstos", right: "Ogień i kowalstwo" },
+          { left: "Freja", right: "Miłość, wojna i magia Seidr" },
+          { left: "Chronos", right: "Uosobienie czasu" }
+        ]
+      },
+      {
+        id: "a12",
+        name: "Muzyka",
+        icon: "🎵",
+        question: "Połącz wybitnego kompozytora z jednym z jego najsłynniejszych dzieł!",
+        answer: "Antonio Vivaldi ⇄ Cztery pory roku\nFryderyk Chopin ⇄ Etiuda Rewolucyjna\nPiotr Czajkowski ⇄ Jezioro łabędzie\nWolfgang A. Mozart ⇄ Czarodziejski flet",
+        matchPairs: [
+          { left: "Antonio Vivaldi", right: "Cztery pory roku" },
+          { left: "Fryderyk Chopin", right: "Etiuda Rewolucyjna" },
+          { left: "Piotr Czajkowski", right: "Jezioro łabędzie" },
+          { left: "Wolfgang A. Mozart", right: "Czarodziejski flet" }
+        ]
+      },
+      {
+        id: "a13",
+        name: "Biologia",
+        icon: "🧬",
+        question: "Połącz strukturę biologiczną człowieka z jej kluczową funkcją!",
+        answer: "Hipokamp ⇄ Konsolidacja pamięci\nMitochondrium ⇄ Produkcja energii (ATP)\nTrzustka ⇄ Wydzielanie insuliny\nMóżdżek ⇄ Koordynacja ruchowa i równowaga",
+        matchPairs: [
+          { left: "Hipokamp", right: "Konsolidacja pamięci" },
+          { left: "Mitochondrium", right: "Produkcja energii (ATP)" },
+          { left: "Trzustka", right: "Wydzielanie insuliny" },
+          { left: "Móżdżek", right: "Koordynacja ruchowa i równowaga" }
+        ]
+      },
+      {
+        id: "a14",
+        name: "Gry — Światy",
+        icon: "🗺️",
+        question: "Połącz słynną fikcyjną lokację z grą, w której się pojawia!",
+        answer: "Anor Londo ⇄ Dark Souls\nRapture ⇄ BioShock\nCity 17 ⇄ Half-Life 2\nNight City ⇄ Cyberpunk 2077",
+        matchPairs: [
+          { left: "Anor Londo", right: "Dark Souls" },
+          { left: "Rapture", right: "BioShock" },
+          { left: "City 17", right: "Half-Life 2" },
+          { left: "Night City", right: "Cyberpunk 2077" }
+        ]
+      },
+      {
+        id: "a15",
+        name: "Oceany i Ekstrema",
+        icon: "🌊",
+        question: "STRZAŁ W CEL: Ile metrów głębokości liczy najgłębszy punkt oceanów — Głębia Challengera w Rowie Mariańskim?",
+        answer: "ok. 10 928 m • margines ±450 m",
+        estimate: { target: 10928, tolerance: 450, unit: "m", min: 5000, max: 15000 }
+      },
+      {
+        id: "a16",
+        name: "Sport",
+        icon: "🏅",
+        question: "STRZAŁ W CEL: Ile dokładnie metrów wynosi oficjalny dystans olimpijskiego biegu maratońskiego?",
+        answer: "42 195 m (42,195 km) • margines ±500 m",
+        estimate: { target: 42195, tolerance: 500, unit: "m", min: 30000, max: 55000 }
+      },
+      {
+        id: "a17",
+        name: "Matematyka",
+        icon: "🧮",
+        question: "Ile dokładnie wynosi suma wszystkich kolejnych liczb naturalnych od 1 do 100 (1 + 2 + 3 + ... + 100)?",
+        answer: "5050 (wzór Gaussa: 100 × 101 / 2)"
+      },
+      {
+        id: "a18",
+        name: "???",
+        icon: "❓",
+        question: "KATEGORIA TAJEMNICZA: Ile ŁĄCZNIE wszystkich możliwych kwadratów dowolnego rozmiaru (od 1×1 aż po 8×8) można wyznaczyć na standardowej szachownicy 8×8?",
+        answer: "204 kwadraty (1² + 2² + 3² + 4² + 5² + 6² + 7² + 8² = 204)"
+      }
     ]
   },
 
   // ==========================================================================
-  // GRA 6: NUMERKI (Inspiracja Skyen — tajne pola z punktami i efektami!)
+  // GRA 6: NUMERKI — WIELKI FINAŁ (25 zbalansowanych kart wysokich stawek!)
+  // Rozkład: 8× Dobre (+50..+350) • 8× Minusowe (-50..-200 / Prezenty / Cięcie -50%)
+  //          6× Extra/Swing (Zamiana, x2, Kradzieże 100/175, Extra Ruch +75/+120) • 3× Puste (0)
   // ==========================================================================
   numbersGame: {
+    schemaVersion: 3,
     title: "NUMERKI — WIELKI FINAŁ",
-    subtitle: "Wybierz numer na planszy i sprawdź co kryje się pod spodem!",
+    subtitle: "Ostatnia gra o wysoką stawkę — wybierz numer i sprawdź, czy odwróci losy finału!",
     picksPerTeam: 4,
-    autoApplyScore: true,
     tiles: [
-      { id: 1, type: "points", value: 10, label: "+10 PKT", desc: "Bezpieczne punkty!", icon: "⭐" },
-      { id: 2, type: "points", value: 25, label: "+25 PKT", desc: "Solidny zastrzyk punktów!", icon: "💰" },
-      { id: 3, type: "trap", value: -15, label: "-15 PKT", desc: "Pułapka! Tracisz punkty.", icon: "💣" },
-      { id: 4, type: "points", value: 50, label: "+50 PKT", desc: "Złota skrzynka!", icon: "💎" },
-      { id: 5, type: "steal", value: 20, label: "KRADZIEŻ 20", desc: "Zabierasz 20 pkt rywalom i dodajesz sobie!", icon: "🦝" },
-      { id: 6, type: "points", value: 15, label: "+15 PKT", desc: "Drobny bonus.", icon: "⭐" },
-      { id: 7, type: "trap", value: -25, label: "-25 PKT", desc: "Auć! Bolesna mina.", icon: "💥" },
-      { id: 8, type: "points", value: 30, label: "+30 PKT", desc: "Ładny strzał!", icon: "💰" },
-      { id: 9, type: "empty", value: 0, label: "PUSTO (0)", desc: "Nic tu nie ma... przynajmniej nic nie tracisz!", icon: "💨" },
-      { id: 10, type: "points", value: 20, label: "+20 PKT", desc: "Zawsze coś!", icon: "⭐" },
-      { id: 11, type: "double", value: 2, label: "x2 DO WYNIKU (+50 max)", desc: "Podwaja Twoje punkty (lub +40 pkt, jeśli wynik <= 0)!", icon: "⚡" },
-      { id: 12, type: "trap", value: -10, label: "-10 PKT", desc: "Lekkie potknięcie.", icon: "🍌" },
-      { id: 13, type: "impostor", value: -35, label: "IMPOSTOR!", desc: "Zostałeś wyrzucony w kosmos! -35 PKT!", icon: "ඞ" },
-      { id: 14, type: "points", value: 40, label: "+40 PKT", desc: "Świetny wybór!", icon: "💎" },
-      { id: 15, type: "points", value: 10, label: "+10 PKT", desc: "Mały plusik.", icon: "⭐" },
-      { id: 16, type: "swap", value: 0, label: "ZAMIANA PUNKTÓW!", desc: "Drużyny zamieniają się swoimi wynikami!", icon: "🔄" },
-      { id: 17, type: "points", value: 20, label: "+20 PKT", desc: "Dobre trafienie.", icon: "💰" },
-      { id: 18, type: "trap", value: -20, label: "-20 PKT", desc: "Czarny kot przebiegł drogę.", icon: "🐈‍⬛" },
-      { id: 19, type: "steal", value: 30, label: "KRADZIEŻ 30", desc: "Wielki skok! Zabierasz rywalom 30 pkt!", icon: "🥷" },
-      { id: 20, type: "points", value: 100, label: "JACKPOT +100!", desc: "GŁÓWNA NAGRODA NA PLANSZY!", icon: "👑" },
-      { id: 21, type: "empty", value: 0, label: "PUSTO (0)", desc: "Tylko pajęczyny...", icon: "🕸️" },
-      { id: 22, type: "points", value: 15, label: "+15 PKT", desc: "Przyjemny bonus.", icon: "⭐" },
-      { id: 23, type: "gift", value: 20, label: "PREZENT +20 RYWALOM", desc: "Ups! Dajesz +20 pkt drużynie przeciwnej!", icon: "🎁" },
-      { id: 24, type: "points", value: 35, label: "+35 PKT", desc: "Bardzo dobry numer!", icon: "💎" },
-      { id: 25, type: "extra", value: 15, label: "+15 & EXTRA RUCH", desc: "Zgarniasz 15 pkt i wybierasz kolejny numer!", icon: "🎲" }
+      // --- 8× DOBRE / PLUSOWE ---
+      { id: 1,  type: "points",   value: 50,   label: "+50 PKT",             desc: "Bezpieczny zastrzyk punktów.", icon: "⭐" },
+      { id: 2,  type: "points",   value: 75,   label: "+75 PKT",             desc: "Solidna paczka punktów!", icon: "💰" },
+      { id: 3,  type: "points",   value: 100,  label: "+100 PKT",            desc: "Równa setka na konto!", icon: "💰" },
+      { id: 4,  type: "points",   value: 125,  label: "+125 PKT",            desc: "Srebrna skrzynia finałowa!", icon: "💎" },
+      { id: 5,  type: "points",   value: 150,  label: "+150 PKT",            desc: "Złota skrzynia finałowa!", icon: "💎" },
+      { id: 6,  type: "points",   value: 200,  label: "+200 PKT",            desc: "Ogromny zastrzyk punktów!", icon: "🏆" },
+      { id: 7,  type: "points",   value: 250,  label: "+250 PKT",            desc: "MEGA SKARB!", icon: "🔥" },
+      { id: 8,  type: "points",   value: 350,  label: "JACKPOT +350!",       desc: "GŁÓWNA NAGRODA FINAŁU!", icon: "👑" },
+
+      // --- 8× MINUSOWE / RYZYKOWNE (wyrównane 8:8 z dobrymi!) ---
+      { id: 9,  type: "trap",     value: -50,  label: "-50 PKT",             desc: "Bolesne potknięcie!", icon: "🍌" },
+      { id: 10, type: "trap",     value: -75,  label: "-75 PKT",             desc: "Pułapka finałowa!", icon: "💣" },
+      { id: 11, type: "trap",     value: -100, label: "-100 PKT",            desc: "Potężna mina — tracisz setkę!", icon: "💥" },
+      { id: 12, type: "trap",     value: -150, label: "-150 PKT",            desc: "Ciężki cios w tabeli!", icon: "☄️" },
+      { id: 13, type: "impostor", value: -200, label: "IMPOSTOR -200!",      desc: "Wyrzucony w kosmos! -200 PKT!", icon: "ඞ" },
+      { id: 14, type: "gift",     value: 100,  label: "PREZENT +100",        desc: "Ups! Oddajesz +100 pkt drużynie przeciwnej!", icon: "🎁" },
+      { id: 15, type: "gift",     value: 150,  label: "WIELKI PREZENT +150", desc: "Katastrofa! Dajesz rywalom aż +150 PKT!", icon: "🎁" },
+      { id: 16, type: "halve",    value: 50,   label: "CIĘCIE -50% WYNIKU!", desc: "Odcina POŁOWĘ Twoich punktów (min. -100, maks. -350 PKT)!", icon: "✂️" },
+
+      // --- 6× EXTRA / SWINGOWE (odwracają losy meczu!) ---
+      { id: 17, type: "swap",     value: 0,    label: "ZAMIANA PUNKTÓW!",    desc: "Drużyny zamieniają się CAŁYMI wynikami!", icon: "🔄" },
+      { id: 18, type: "double",   value: 2,    label: "x2 DO WYNIKU!",       desc: "PODWAJA Twoje punkty (min. +150, maks. +400 PKT)!", icon: "⚡" },
+      { id: 19, type: "steal",    value: 100,  label: "KRADZIEŻ 100",        desc: "Zabierasz 100 pkt rywalom i dodajesz sobie!", icon: "🦝" },
+      { id: 20, type: "steal",    value: 175,  label: "WIELKI SKOK 175",     desc: "Kradniesz aż 175 pkt rywalom (swing 350 pkt)!", icon: "🥷" },
+      { id: 21, type: "extra",    value: 75,   label: "+75 & EXTRA RUCH",    desc: "Zgarniasz +75 pkt i dobierasz dodatkowy numer z planszy!", icon: "🎲" },
+      { id: 22, type: "extra",    value: 120,  label: "+120 & EXTRA RUCH",   desc: "Zgarniasz +120 pkt i dobierasz dodatkowy numer z planszy!", icon: "🃏" },
+
+      // --- 3× PUSTE ---
+      { id: 23, type: "empty",    value: 0,    label: "PUSTO (0)",           desc: "Nic tu nie ma... przynajmniej nie ma miny!", icon: "💨" },
+      { id: 24, type: "empty",    value: 0,    label: "PUSTO (0)",           desc: "Tylko pajęczyny — 0 punktów.", icon: "🕸️" },
+      { id: 25, type: "empty",    value: 0,    label: "PUSTO (0)",           desc: "Cisza przed burzą — 0 punktów.", icon: "🧊" }
     ]
   }
 };

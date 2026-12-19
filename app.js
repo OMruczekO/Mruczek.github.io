@@ -294,6 +294,20 @@
     }, 2200);
   }
 
+  function announceAll(msg, color = null, sound = "") {
+    toast(msg, color);
+    if (window.TurniejNet?.isHost() && typeof window.TurniejNet.broadcastToast === "function") {
+      window.TurniejNet.broadcastToast(msg, color, sound);
+    }
+  }
+
+  function announceTeam(teamIdx, msg, color = null, sound = "") {
+    toast(msg, color);
+    if (window.TurniejNet?.isHost() && typeof window.TurniejNet.sendToastToTeam === "function") {
+      window.TurniejNet.sendToastToTeam(teamIdx, msg, color, sound);
+    }
+  }
+
   function blurActiveFocus(forceAll = false) {
     const ae = document.activeElement;
     if (!ae || ae === document.body) return;
@@ -355,19 +369,57 @@
   }
 
   let answerSplashTimeout = null;
+  function formatAnswerDisplayHtml(rawText) {
+    const str = String(rawText || "").trim();
+    if (!str) return "";
+    let lines = str
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    // Jeśli odpowiedź jest w jednej linii z „→” lub „⇄” (np. starszy zapis kolejności/par), rozbij ją czytelnie na wiersze
+    if (lines.length === 1 && str.includes("→") && /1\./.test(str)) {
+      lines = str
+        .split(/\s*→\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    if (lines.length >= 2) {
+      return `<div class="answer-lines-list">${lines.map((ln) => `<div class="answer-line-row">${esc(ln)}</div>`).join("")}</div>`;
+    }
+    return esc(str);
+  }
+
+  function computeAnswerSplashDurationMs(answerText = "") {
+    const str = String(answerText || "").trim();
+    const lines = str.split(/\r?\n/).filter((x) => x.trim()).length;
+    const isArrowList = lines === 1 && str.includes("→") && /1\./.test(str);
+    const effLines = isArrowList ? str.split("→").length : lines;
+    if (effLines >= 3) return Math.min(8200, Math.max(5800, 3400 + effLines * 950));
+    if (effLines === 2 || str.length > 65) return 5400;
+    if (str.length > 32) return 4200;
+    return 3300;
+  }
+
   function showAnswerRevealSplash({ tag = "📢 POPRAWNA ODPOWIEDŹ", answerText = "", subText = "", color = "#fbbf24", sound = "", broadcast = true }) {
     const wrap = $("#answer-reveal-splash");
     const card = $("#answer-splash-card");
     if (!wrap || !card || !answerText) return;
 
+    const formattedHtml = formatAnswerDisplayHtml(answerText);
+    const isMulti = formattedHtml.includes("answer-lines-list") || String(answerText).length > 52;
+    const durMs = computeAnswerSplashDurationMs(answerText);
+
     $("#answer-splash-tag").textContent = tag;
-    $("#answer-splash-text").textContent = answerText;
+    const textEl = $("#answer-splash-text");
+    textEl.innerHTML = formattedHtml;
+    textEl.classList.toggle("is-multiline", isMulti);
     const subEl = $("#answer-splash-sub");
     if (subEl) {
       subEl.textContent = subText || "";
       subEl.classList.toggle("hidden", !subText);
     }
     card.style.setProperty("--ans-col", color || "#fbbf24");
+    card.style.setProperty("--splash-dur", `${durMs}ms`);
 
     wrap.classList.remove("hidden");
     card.style.animation = "none";
@@ -375,7 +427,7 @@
     card.style.animation = "";
 
     if (answerSplashTimeout) clearTimeout(answerSplashTimeout);
-    answerSplashTimeout = setTimeout(() => wrap.classList.add("hidden"), 2450);
+    answerSplashTimeout = setTimeout(() => wrap.classList.add("hidden"), durMs);
 
     if (!broadcast && sound && window.SoundFX) {
       if (sound === "correct") SoundFX.correct();
@@ -629,6 +681,8 @@
         }
       }
 
+      if (particles.length > 450) particles = particles.slice(-450);
+      if (rings.length > 24) rings = rings.slice(-24);
       if (!raf) loop();
     }
 
@@ -801,7 +855,7 @@
   // -------------------- STAN APLIKACJI --------------------
   function buildFreshRuntime(config) {
     const defTimer = Number(config?.meta?.answerTimerSeconds || 30);
-    const maxSteals = Math.max(0, Number(config?.bingo?.maxStealsPerTeam ?? 2));
+    const maxSteals = Math.max(0, Number(config?.bingo?.maxStealsPerTeam ?? 3));
     return {
       view: "lobby",
       docksVisible: true,
@@ -837,39 +891,291 @@
       },
       bingoOwners: {},
       bingoAwardedLines: [],
+      bingoAwardedRuns: [],
       bingoCellBonusCount: { team1: 0, team2: 0 },
       bingoBonusHighlight: null,
+      bingoHiddenModifiers: generateBingoHiddenModifiers(config),
+      bingoActiveModifier: null,
       teamStreaks: [0, 0],
       teamStealsLeft: [maxSteals, maxSteals],
-      activeDoubleTeamIdx: null,
-      activeShieldTeamIdx: null,
+      activeDoubleTeams: [false, false],
+      activeShieldTeams: [false, false],
       activeHintUsed: null,
-      abcdExpanded: false,
       abcdSelected: null,
       abcdEliminated: [],
+      orderBlocks: [],
+      orderCheckResult: null,
+      tfSelected: null,
+      pairRightOrder: [],
+      pairLinks: {},
+      pairLockedLefts: [],
+      pairCheckResult: null,
+      estimateGuess: null,
+      estimateChecked: false,
+      estimateHintUsed: false,
+      estimateHintRange: null,
+      estimateReveal: null,
+      luckState: null,
       bingoActiveKey: null,
       bingoAnswerShown: false,
       bingoStealMode: false,
       bingoStealOffer: null,
       cluesRoundIndex: 0,
       cluesRevealed: [false, false, false, false],
-      cluesFreeRevealBonus: 0,
       cluesAnswerShown: false,
       auctionDone: {},
       auctionStage: "pick",
       auctionBid: 0,
       auctionLeaderIdx: null,
+      auctionPassed: [false, false],
+      auctionTimer: {
+        duration: Math.max(5, Number(config.auction?.timerSeconds ?? 30)),
+        remaining: Math.max(5, Number(config.auction?.timerSeconds ?? 30)),
+        running: false,
+        endAt: 0
+      },
       auctionEscrow: { teamIdx: null, amount: 0 },
+      auctionWallets: [
+        Math.max(0, Number(config.auction?.startingChips ?? 200)),
+        Math.max(0, Number(config.auction?.startingChips ?? 200))
+      ],
+      auctionLoansTaken: [0, 0],
+      auctionLoanDebt: [0, 0],
+      auctionSettled: false,
+      auctionSettlementInfo: null,
       auctionActiveCatId: null,
       auctionAnswerShown: false,
+      auctionBidPulseId: 0,
+      lastLifelinePulse: null,
       numbersPhase: "draft",
       numbersTurnIdx: 0,
       numbersClaims: {},
       numbersRevealed: {},
       numbersLockedTileIds: [],
+      numbersExtraPickQueue: [],
+      numbersExtraPickReturnToTrade: false,
       numbersPeek: false,
-      numbersOrder: config.numbersGame.tiles.map((t) => t.id)
+      numbersOrder: config.numbersGame.tiles.map((t) => t.id),
+      matchStats: buildFreshMatchStats()
     };
+  }
+
+  function buildFreshMatchStats() {
+    return {
+      byMode: {
+        bingo: [0, 0],
+        clues: [0, 0],
+        auction: [0, 0],
+        numbers: [0, 0],
+        other: [0, 0]
+      },
+      maxStreak: [0, 0],
+      correctCount: [0, 0],
+      wrongCount: [0, 0],
+      bestAuction: null,
+      bestNumbers: null,
+      buzzerFirstByTeam: [0, 0],
+      buzzerWinsByPlayer: {}
+    };
+  }
+
+  function ensureMatchStats(rt = state?.runtime) {
+    if (!rt) return buildFreshMatchStats();
+    const fresh = buildFreshMatchStats();
+    if (!rt.matchStats || typeof rt.matchStats !== "object") {
+      rt.matchStats = fresh;
+      return rt.matchStats;
+    }
+    const ms = rt.matchStats;
+    if (!ms.byMode || typeof ms.byMode !== "object") ms.byMode = fresh.byMode;
+    for (const k of ["bingo", "clues", "auction", "numbers", "other"]) {
+      if (!Array.isArray(ms.byMode[k]) || ms.byMode[k].length < 2) ms.byMode[k] = [0, 0];
+    }
+    if (!Array.isArray(ms.maxStreak) || ms.maxStreak.length < 2) ms.maxStreak = [0, 0];
+    if (!Array.isArray(ms.correctCount) || ms.correctCount.length < 2) ms.correctCount = [0, 0];
+    if (!Array.isArray(ms.wrongCount) || ms.wrongCount.length < 2) ms.wrongCount = [0, 0];
+    if (!Array.isArray(ms.buzzerFirstByTeam) || ms.buzzerFirstByTeam.length < 2) ms.buzzerFirstByTeam = [0, 0];
+    if (!ms.buzzerWinsByPlayer || typeof ms.buzzerWinsByPlayer !== "object") ms.buzzerWinsByPlayer = {};
+    return ms;
+  }
+
+  function inferScoreMode(reason = "", view = state?.runtime?.view) {
+    const r = String(reason || "").toUpperCase();
+    if (r.includes("BINGO")) return "bingo";
+    if (r.includes("MATERIAŁ")) return "clues";
+    if (r.includes("LICYTAC")) return "auction";
+    if (
+      r.includes("NUMERKI") ||
+      r.includes("DOPŁATA") ||
+      r.includes("KRADZIEŻ OD") ||
+      r.includes("PREZENT OD") ||
+      r.includes("IMPOSTOR") ||
+      r.includes("PUŁAPKA") ||
+      r.includes("MNOŻNIK") ||
+      r.includes("EXTRA BONUS")
+    ) {
+      return "numbers";
+    }
+    if (view === "bingo" || view === "clues" || view === "auction" || view === "numbers") return view;
+    return "other";
+  }
+
+  function recordModePoints(mode, teamIdx, delta) {
+    const d = Number(delta || 0);
+    if (!d || (teamIdx !== 0 && teamIdx !== 1)) return;
+    const ms = ensureMatchStats();
+    const key = ["bingo", "clues", "auction", "numbers", "other"].includes(mode) ? mode : "other";
+    ms.byMode[key][teamIdx] = Number(ms.byMode[key][teamIdx] || 0) + d;
+  }
+
+  function normalizeConfig(rawCfg, migrateBingoV3 = true) {
+    const defConfig = deepClone(PRIVATE_DEFAULT_DATA);
+    const cfg = rawCfg && typeof rawCfg === "object" ? deepClone(rawCfg) : {};
+    cfg.meta = {
+      ...defConfig.meta,
+      ...(cfg.meta || {}),
+      host: { ...defConfig.meta.host, ...(cfg.meta?.host || {}) }
+    };
+    if (cfg.meta.title === "TURNIEJ O GRACH") {
+      cfg.meta.title = "TURNIEJ WIEDZY";
+    }
+    const rawTeams = Array.isArray(cfg.teams) && cfg.teams.length >= 2 ? cfg.teams.slice(0, 2) : defConfig.teams;
+    cfg.teams = rawTeams.map((t, i) => {
+      const merged = {
+        icon: i === 0 ? "⚡" : "🔥",
+        ...defConfig.teams[i],
+        ...t,
+        players: (t.players || defConfig.teams[i].players).slice(0, 2)
+      };
+      ensureTeamLifelinesByMode(merged, i);
+      return merged;
+    });
+    cfg.bingo = { ...defConfig.bingo, ...(cfg.bingo || {}) };
+    let migratedBingo = false;
+    let upgradedBingoV5 = false;
+    const prevVer = Number(cfg.bingo.schemaVersion || 0);
+    if (migrateBingoV3 && prevVer < 3) {
+      cfg.bingo.categories = deepClone(defConfig.bingo.categories);
+      cfg.bingo.cells = deepClone(defConfig.bingo.cells);
+      if (cfg.bingo.hiddenModifiersCount === undefined) {
+        cfg.bingo.hiddenModifiersCount = defConfig.bingo.hiddenModifiersCount ?? 3;
+      }
+      cfg.bingo.maxStealsPerTeam = Number(defConfig.bingo.maxStealsPerTeam ?? 3);
+      cfg.bingo.schemaVersion = 5;
+      migratedBingo = true;
+      upgradedBingoV5 = true;
+    } else if (migrateBingoV3 && prevVer < 4) {
+      for (let r = 0; r < 7; r++) {
+        const lk = `${r}-1`;
+        if (defConfig.bingo.cells[lk]) cfg.bingo.cells[lk] = deepClone(defConfig.bingo.cells[lk]);
+      }
+      if (defConfig.bingo.cells["3-3"]) {
+        cfg.bingo.cells["3-3"] = deepClone(defConfig.bingo.cells["3-3"]);
+      }
+      if (Number(cfg.bingo.maxStealsPerTeam) === 2) {
+        cfg.bingo.maxStealsPerTeam = Number(defConfig.bingo.maxStealsPerTeam ?? 3);
+      }
+      cfg.bingo.schemaVersion = 5;
+      upgradedBingoV5 = true;
+    } else if (migrateBingoV3 && prevVer < 5) {
+      if (Number(cfg.bingo.maxStealsPerTeam) === 2) {
+        cfg.bingo.maxStealsPerTeam = Number(defConfig.bingo.maxStealsPerTeam ?? 3);
+      }
+      if (Array.isArray(cfg.meta.rules) && /^Za udzielenie niepoprawnej odpowiedzi/i.test(String(cfg.meta.rules[0] || ""))) {
+        cfg.meta.rules = deepClone(defConfig.meta.rules);
+      }
+      cfg.bingo.schemaVersion = 5;
+      upgradedBingoV5 = true;
+    }
+    const prevCluesVer = Number(cfg.fourClues?.schemaVersion || 0);
+    cfg.fourClues = { ...defConfig.fourClues, ...(cfg.fourClues || {}) };
+    let migratedFourClues = false;
+    if (migrateBingoV3 && prevCluesVer < 3) {
+      cfg.fourClues.rounds = deepClone(defConfig.fourClues.rounds);
+      cfg.fourClues.pointsByRevealed = deepClone(defConfig.fourClues.pointsByRevealed || [40, 30, 20, 10]);
+      cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
+      cfg.fourClues.schemaVersion = 5;
+      migratedFourClues = true;
+    } else if (migrateBingoV3 && prevCluesVer < 5) {
+      if (prevCluesVer < 4) {
+        cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
+      }
+      if (Array.isArray(cfg.fourClues.rounds)) {
+        cfg.fourClues.rounds.forEach((r) => {
+          (r?.clues || []).forEach((cl) => {
+            if (typeof cl?.mediaUrl === "string") {
+              if (/^assets\/clues\/r\d+_c\d+\.png$/i.test(cl.mediaUrl)) {
+                cl.mediaUrl = cl.mediaUrl.replace(/\.png$/i, ".jpg");
+              } else if (cl.mediaUrl === "assets/clues/r07_c3.ogg") {
+                cl.mediaUrl = "assets/clues/r07_c3.mp3";
+              }
+            }
+          });
+        });
+      }
+      cfg.fourClues.schemaVersion = 5;
+    }
+    if (!Number.isFinite(Number(cfg.fourClues.wrongPenaltyRatio))) {
+      cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
+    }
+    const prevAuctionVer = Number(cfg.auction?.schemaVersion || 0);
+    cfg.auction = { ...defConfig.auction, ...(cfg.auction || {}) };
+    let migratedAuction = false;
+    if (migrateBingoV3 && prevAuctionVer < 2) {
+      cfg.auction.categories = deepClone(defConfig.auction.categories);
+      cfg.auction.timerSeconds = Number(defConfig.auction.timerSeconds || 30);
+      cfg.auction.loanFeePct = Number(defConfig.auction.loanFeePct ?? 15);
+      cfg.auction.schemaVersion = 3;
+      migratedAuction = true;
+    } else if (migrateBingoV3 && prevAuctionVer < 3) {
+      if (Number(cfg.auction.loanFeePct) === 20) {
+        cfg.auction.loanFeePct = Number(defConfig.auction.loanFeePct ?? 15);
+      }
+      cfg.auction.schemaVersion = 3;
+    }
+    delete cfg.auction.allowNegativeCredit;
+    delete cfg.auction.baseCreditIfZero;
+    const prevNumVer = Number(cfg.numbersGame?.schemaVersion || 0);
+    cfg.numbersGame = { ...defConfig.numbersGame, ...(cfg.numbersGame || {}) };
+    let migratedNumbers = false;
+    if (migrateBingoV3 && prevNumVer < 2) {
+      cfg.numbersGame.tiles = deepClone(defConfig.numbersGame.tiles);
+      cfg.numbersGame.subtitle = defConfig.numbersGame.subtitle;
+      cfg.numbersGame.schemaVersion = 3;
+      migratedNumbers = true;
+    } else if (migrateBingoV3 && prevNumVer < 3) {
+      const defTilesById = new Map((defConfig.numbersGame.tiles || []).map((t) => [t.id, t]));
+      if (Array.isArray(cfg.numbersGame.tiles)) {
+        cfg.numbersGame.tiles = cfg.numbersGame.tiles.map((t) => {
+          const dt = defTilesById.get(t.id);
+          if (dt && dt.type === t.type && ["halve", "double", "extra"].includes(t.type)) {
+            return { ...t, desc: dt.desc };
+          }
+          return t;
+        });
+      }
+      cfg.numbersGame.schemaVersion = 3;
+    }
+    delete cfg.numbersGame.autoApplyScore;
+    return { config: cfg, migratedBingo, upgradedBingoV5, migratedFourClues, migratedAuction, migratedNumbers };
+  }
+
+  function ensureActiveBoostArrays(rt = state?.runtime) {
+    if (!rt) return;
+    if (!Array.isArray(rt.activeDoubleTeams) || rt.activeDoubleTeams.length < 2) {
+      const oldIdx = rt.activeDoubleTeamIdx;
+      rt.activeDoubleTeams = [oldIdx === 0, oldIdx === 1];
+    } else {
+      rt.activeDoubleTeams = [Boolean(rt.activeDoubleTeams[0]), Boolean(rt.activeDoubleTeams[1])];
+    }
+    if (!Array.isArray(rt.activeShieldTeams) || rt.activeShieldTeams.length < 2) {
+      const oldIdx = rt.activeShieldTeamIdx;
+      rt.activeShieldTeams = [oldIdx === 0, oldIdx === 1];
+    } else {
+      rt.activeShieldTeams = [Boolean(rt.activeShieldTeams[0]), Boolean(rt.activeShieldTeams[1])];
+    }
+    delete rt.activeDoubleTeamIdx;
+    delete rt.activeShieldTeamIdx;
   }
 
   function loadState() {
@@ -880,52 +1186,80 @@
       const parsed = JSON.parse(raw);
       if (!parsed.config || !parsed.runtime) return { config: defConfig, runtime: buildFreshRuntime(defConfig) };
 
-      parsed.config.meta = {
-        ...defConfig.meta,
-        ...parsed.config.meta,
-        host: { ...defConfig.meta.host, ...(parsed.config.meta?.host || {}) }
-      };
-      if (parsed.config.meta.title === "TURNIEJ O GRACH") {
-        parsed.config.meta.title = "TURNIEJ WIEDZY";
-      }
-      parsed.config.teams = (parsed.config.teams || defConfig.teams).map((t, i) => {
-        const merged = {
-          icon: i === 0 ? "⚡" : "🔥",
-          ...defConfig.teams[i],
-          ...t,
-          players: (t.players || defConfig.teams[i].players).slice(0, 2)
-        };
-        ensureTeamLifelinesByMode(merged, i);
-        return merged;
-      });
-      parsed.config.bingo = { ...defConfig.bingo, ...parsed.config.bingo };
-      // Automatyczne uzupełnienie presetów ABCD w istniejących pytaniach Bingo (nawet ze starego localStorage!)
-      if (parsed.config.bingo.cells && defConfig.bingo?.cells) {
-        Object.keys(defConfig.bingo.cells).forEach((k) => {
-          const defCell = defConfig.bingo.cells[k];
-          const curCell = parsed.config.bingo.cells[k];
-          if (curCell && defCell?.options?.length && (!Array.isArray(curCell.options) || !curCell.options.filter(Boolean).length)) {
-            curCell.options = deepClone(defCell.options);
-            curCell.correctOption = defCell.correctOption || "";
-            if (curCell.hideOptionsUntilHint === undefined) curCell.hideOptionsUntilHint = Boolean(defCell.hideOptionsUntilHint);
-          }
-        });
-      }
-      parsed.config.fourClues = { ...defConfig.fourClues, ...parsed.config.fourClues };
-      parsed.config.auction = { ...defConfig.auction, ...parsed.config.auction };
-      parsed.config.numbersGame = { ...defConfig.numbersGame, ...parsed.config.numbersGame };
+      const { config: normCfg, migratedBingo, upgradedBingoV5, migratedFourClues, migratedAuction, migratedNumbers } = normalizeConfig(parsed.config, true);
+      parsed.config = normCfg;
 
       const freshRt = buildFreshRuntime(parsed.config);
       parsed.runtime = { ...freshRt, ...parsed.runtime };
+      if (migratedBingo) {
+        parsed.runtime.bingoOwners = {};
+        parsed.runtime.bingoAwardedLines = [];
+        parsed.runtime.bingoCellBonusCount = { team1: 0, team2: 0 };
+        parsed.runtime.bingoBonusHighlight = null;
+        parsed.runtime.bingoActiveKey = null;
+        parsed.runtime.bingoAnswerShown = false;
+        parsed.runtime.bingoStealMode = false;
+        parsed.runtime.bingoStealOffer = null;
+        parsed.runtime.bingoActiveModifier = null;
+        parsed.runtime.bingoHiddenModifiers = generateBingoHiddenModifiers(parsed.config);
+      }
+      if (migratedFourClues) {
+        parsed.runtime.cluesRoundIndex = 0;
+        parsed.runtime.cluesRevealed = [false, false, false, false];
+        parsed.runtime.cluesAnswerShown = false;
+      }
+      if (migratedAuction) {
+        parsed.runtime.auctionDone = {};
+        parsed.runtime.auctionStage = "pick";
+        parsed.runtime.auctionActiveCatId = null;
+        parsed.runtime.auctionBid = 0;
+        parsed.runtime.auctionLeaderIdx = null;
+        parsed.runtime.auctionPassed = [false, false];
+        parsed.runtime.auctionEscrow = { teamIdx: null, amount: 0 };
+        parsed.runtime.auctionAnswerShown = false;
+        const tSec = Math.max(5, Number(parsed.config.auction?.timerSeconds || 30));
+        parsed.runtime.auctionTimer = { duration: tSec, remaining: tSec, running: false, endAt: 0 };
+      }
+      if (migratedNumbers) {
+        parsed.runtime.numbersPhase = "draft";
+        parsed.runtime.numbersClaims = {};
+        parsed.runtime.numbersRevealed = {};
+        parsed.runtime.numbersLockedTileIds = [];
+        parsed.runtime.numbersOrder = parsed.config.numbersGame.tiles.map((t) => t.id);
+      }
       parsed.runtime.toolsState = { ...freshRt.toolsState, ...(parsed.runtime.toolsState || {}) };
       parsed.runtime.qTimer = { ...freshRt.qTimer, ...(parsed.runtime.qTimer || {}) };
       if (!parsed.runtime.bingoCellBonusCount) parsed.runtime.bingoCellBonusCount = { team1: 0, team2: 0 };
+      if (!Array.isArray(parsed.runtime.bingoAwardedRuns)) parsed.runtime.bingoAwardedRuns = [];
+      if (parsed.runtime.bingoOwners && parsed.config?.bingo?.cells) {
+        Object.keys(parsed.config.bingo.cells).forEach((k) => {
+          if (parsed.config.bingo.cells[k]?.isFree) delete parsed.runtime.bingoOwners[k];
+        });
+      }
+      if (!parsed.runtime.bingoHiddenModifiers || typeof parsed.runtime.bingoHiddenModifiers !== "object") {
+        parsed.runtime.bingoHiddenModifiers = generateBingoHiddenModifiers(parsed.config);
+      }
       if (!Array.isArray(parsed.runtime.teamStreaks) || parsed.runtime.teamStreaks.length < 2) {
         parsed.runtime.teamStreaks = [0, 0];
       }
-      const defMaxSteals = Math.max(0, Number(parsed.config.bingo?.maxStealsPerTeam ?? 2));
+      const defMaxSteals = Math.max(0, Number(parsed.config.bingo?.maxStealsPerTeam ?? 3));
       if (!Array.isArray(parsed.runtime.teamStealsLeft) || parsed.runtime.teamStealsLeft.length < 2) {
         parsed.runtime.teamStealsLeft = [defMaxSteals, defMaxSteals];
+      } else if (
+        upgradedBingoV5 &&
+        Object.keys(parsed.runtime.bingoOwners || {}).length === 0 &&
+        Number(parsed.runtime.teamStealsLeft[0]) === 2 &&
+        Number(parsed.runtime.teamStealsLeft[1]) === 2 &&
+        defMaxSteals === 3
+      ) {
+        parsed.runtime.teamStealsLeft = [3, 3];
+      }
+      if (!Array.isArray(parsed.runtime.numbersExtraPickQueue)) {
+        parsed.runtime.numbersExtraPickQueue = [];
+      }
+      parsed.runtime.numbersExtraPickReturnToTrade = Boolean(parsed.runtime.numbersExtraPickReturnToTrade);
+      if (!Number.isFinite(Number(parsed.runtime.auctionBidPulseId))) {
+        parsed.runtime.auctionBidPulseId = 0;
       }
       if (parsed.runtime.activeControlTeamIdx !== 0 && parsed.runtime.activeControlTeamIdx !== 1) {
         parsed.runtime.activeControlTeamIdx = 0;
@@ -937,6 +1271,11 @@
       if (parsed.runtime.auctionStage === "bidding" && !parsed.runtime.auctionActiveCatId) {
         parsed.runtime.auctionStage = "pick";
       }
+      delete parsed.runtime.abcdExpanded;
+      delete parsed.runtime.cluesFreeRevealBonus;
+      ensureActiveBoostArrays(parsed.runtime);
+      ensureAuctionWalletRuntime(parsed.runtime, parsed.config);
+      ensureMatchStats(parsed.runtime);
       return parsed;
     } catch {
       return { config: defConfig, runtime: buildFreshRuntime(defConfig) };
@@ -946,14 +1285,29 @@
   let state = loadState();
   let activeBingoCellKey = null;
   let auctionTimerHandle = null;
-  let auctionTimeLeft = state.config.auction.timerSeconds || 10;
+  let auctionRouletteInterval = null;
+  let auctionRouletteTimeout = null;
+  let toolCoinTimeout = null;
+  let toolDiceInterval = null;
+  let toolNumInterval = null;
+  let scoreboardRenderSeq = 0;
+  let docksRenderSeq = 0;
+  let lobbyRenderSeq = 0;
+  let spotlightRenderSeq = 0;
+  let auctionTimeLeft = state.config.auction.timerSeconds || 30;
+  let lastAuctionTimerWholeSec = -1;
+  let auctionTimerExpiredNotified = false;
   let numbersTradeFirstId = null;
+  let numbersTradeTopup = { fromIdx: 0, amount: 0 };
+  let orderSelectedIdx = null;
+  let orderDragIdx = null;
+  let pairSelectedLeft = null;
+  let luckResolveTimer = null;
   let numbersActionMode = null; // { kind: "lock"|"force-swap"|"secret-peek", teamIdx, firstTileId: null }
   let numbersIsShuffling = false;
   let lastClaimedBingoKey = null;
   let lastUnblurredClueIdx = -1;
   let lastRevealedNumTileId = null;
-  let justUnfoldedAbcd = false;
   let editorTab = "general";
   let editorLifelineMode = "bingo";
   let editorSelectedBingoKey = "0-0";
@@ -977,11 +1331,28 @@
   let pendingDirectCropRequest = null;
   let scoreEditTeamIdx = 0;
   let bingoBonusHighlightTimer = null;
+  let displayedTeamScores = [
+    Number(state?.config?.teams?.[0]?.score || 0),
+    Number(state?.config?.teams?.[1]?.score || 0)
+  ];
+  const scoreRollRafs = [null, null];
+  let lastAnimatedBidPulseId = Number(state?.runtime?.auctionBidPulseId || 0);
+  let lastActiveViewName = String(state?.runtime?.view || "lobby");
+  let lastAuctionStageName = String(state?.runtime?.auctionStage || "pick");
   // Prywatny podgląd odpowiedzi — NIGDY nie jest wysyłany do graczy!
   const hostLocalPeek = { bingo: false, clues: false, auction: false };
 
   function getMaxStealsPerTeam() {
-    return Math.max(0, Number(state.config.bingo?.maxStealsPerTeam ?? 2));
+    return Math.max(0, Number(state.config.bingo?.maxStealsPerTeam ?? 3));
+  }
+
+  function getFourCluesWrongPenaltyRatio() {
+    const r = Number(state.config.fourClues?.wrongPenaltyRatio ?? 0.5);
+    return Number.isFinite(r) ? Math.max(0, Math.min(1, r)) : 0.5;
+  }
+
+  function getFourCluesWrongPenalty(basePts, mult = 1) {
+    return Math.round(Number(basePts || 0) * getFourCluesWrongPenaltyRatio() * Number(mult || 1));
   }
 
   function getTeamStealsLeft(teamIdx) {
@@ -1023,12 +1394,58 @@
     if (t) toast(`🎯 Aktywna drużyna: ${t.icon} ${t.name} (Enter = +, Bksp = -)`, t.color);
   }
 
+  function hasTeamDouble(teamIdx) {
+    ensureActiveBoostArrays();
+    return Boolean(state.runtime.activeDoubleTeams[teamIdx]);
+  }
+
+  function setTeamDouble(teamIdx, val) {
+    ensureActiveBoostArrays();
+    if (teamIdx === 0 || teamIdx === 1) state.runtime.activeDoubleTeams[teamIdx] = Boolean(val);
+  }
+
+  function hasTeamShield(teamIdx) {
+    ensureActiveBoostArrays();
+    return Boolean(state.runtime.activeShieldTeams[teamIdx]);
+  }
+
+  function setTeamShield(teamIdx, val) {
+    ensureActiveBoostArrays();
+    if (teamIdx === 0 || teamIdx === 1) state.runtime.activeShieldTeams[teamIdx] = Boolean(val);
+  }
+
   function consumeTeamShield(teamIdx) {
-    if (state.runtime.activeShieldTeamIdx === teamIdx) {
-      state.runtime.activeShieldTeamIdx = null;
+    if (hasTeamShield(teamIdx)) {
+      setTeamShield(teamIdx, false);
       return true;
     }
     return false;
+  }
+
+  function cancelAuctionRoulette() {
+    if (auctionRouletteInterval) {
+      clearInterval(auctionRouletteInterval);
+      auctionRouletteInterval = null;
+    }
+    if (auctionRouletteTimeout) {
+      clearTimeout(auctionRouletteTimeout);
+      auctionRouletteTimeout = null;
+    }
+  }
+
+  function cancelToolsTimers() {
+    if (toolCoinTimeout) {
+      clearTimeout(toolCoinTimeout);
+      toolCoinTimeout = null;
+    }
+    if (toolDiceInterval) {
+      clearInterval(toolDiceInterval);
+      toolDiceInterval = null;
+    }
+    if (toolNumInterval) {
+      clearInterval(toolNumInterval);
+      toolNumInterval = null;
+    }
   }
 
   function getOptionLetter(idx) {
@@ -1052,11 +1469,10 @@
     const sel = state.runtime.abcdSelected;
     const elim = Array.isArray(state.runtime.abcdEliminated) ? state.runtime.abcdEliminated : [];
     const correct = String(item.correctOption || "").toUpperCase();
-    const unfoldCls = justUnfoldedAbcd ? "just-unfolded" : "";
-    justUnfoldedAbcd = false;
 
+    const isOdd = opts.length >= 3 && opts.length % 2 === 1;
     return `
-      <div class="abcd-grid ${opts.length > 4 ? "many-opts" : ""} ${unfoldCls}">
+      <div class="abcd-grid ${opts.length > 4 ? "many-opts" : ""} ${isOdd ? "odd-count" : ""}">
         ${opts
           .map(({ letter: lt, text }) => {
             const isElim = elim.includes(lt);
@@ -1064,11 +1480,14 @@
             const isCor = showAns && correct === lt;
             const isWrg = showAns && isSel && correct && correct !== lt;
             const sug = getSuggestionMeta("abcd", lt);
+            const isHost = window.TurniejNet?.isHost();
+            const showConfirmTag = isHost && isSel && !showAns && Boolean(correct);
             return `
               <button class="abcd-option ${isSel ? "is-selected" : ""} ${isElim ? "is-eliminated" : ""} ${isCor ? "is-correct" : ""} ${isWrg ? "is-wrong" : ""} ${sug.cls}" data-abcd-pick="${lt}">
                 ${sug.badges}
                 <span class="abcd-letter">${lt}</span>
-                <span>${esc(text)}</span>
+                <span style="flex:1">${esc(text)}</span>
+                ${showConfirmTag ? `<span class="opt-confirm-tag">✓ Kliknij = SPRAWDŹ</span>` : ""}
               </button>
             `;
           })
@@ -1077,15 +1496,1084 @@
     `;
   }
 
+  // -------------------- PYTANIA KOLEJNOŚCIOWE (BLOCZKI DO UŁOŻENIA) --------------------
+  function getItemOrderList(item) {
+    if (!item || !Array.isArray(item.orderItems)) return [];
+    return item.orderItems.map((x) => String(x || "").trim()).filter(Boolean);
+  }
+
+  function hasOrderBlocks(item) {
+    return getItemOrderList(item).length >= 2;
+  }
+
+  function initOrderBlocksForItem(item) {
+    orderSelectedIdx = null;
+    orderDragIdx = null;
+    state.runtime.orderCheckResult = null;
+    const list = getItemOrderList(item);
+    if (list.length < 2) {
+      state.runtime.orderBlocks = [];
+      return;
+    }
+    const shuffled = list.map((text) => ({ text, locked: false }));
+    for (let attempt = 0; attempt < 8; attempt++) {
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      const sameAsSolution = shuffled.every((b, i) => b.text === list[i]);
+      if (!sameAsSolution) break;
+    }
+    if (shuffled.every((b, i) => b.text === list[i]) && shuffled.length >= 2) {
+      [shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]];
+    }
+    state.runtime.orderBlocks = shuffled;
+  }
+
+  function evaluateOrderBlocks(item, silent = false) {
+    const solution = getItemOrderList(item);
+    const blocks = Array.isArray(state.runtime.orderBlocks) ? state.runtime.orderBlocks : [];
+    if (solution.length < 2 || blocks.length !== solution.length) return null;
+    let score = 0;
+    const marks = blocks.map((b, idx) => {
+      const ok = b.text === solution[idx];
+      if (ok) score++;
+      const correctPos = solution.indexOf(b.text) + 1;
+      return { ok, correctPos };
+    });
+    const res = { score, total: solution.length, marks };
+    state.runtime.orderCheckResult = res;
+    if (!silent) {
+      if (score === solution.length) {
+        SoundFX.correct();
+        toast(`✅ IDEALNA KOLEJNOŚĆ! (${score}/${solution.length}) — kliknij Enter, aby zaliczyć!`, "#10b981");
+      } else {
+        SoundFX.wrong();
+        toast(`❌ Trafiono ${score}/${solution.length} pozycji!`, "#ef4444");
+      }
+    }
+    return res;
+  }
+
+  function getActiveInteractiveQuestionItem() {
+    if (state.runtime.bingoActiveKey) {
+      return state.config.bingo.cells[state.runtime.bingoActiveKey] || null;
+    }
+    if (state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId) {
+      return state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId) || null;
+    }
+    return null;
+  }
+
+  function rerenderActiveQuestionViews() {
+    if (state.runtime.spotlight?.kind === "team") renderSpotlight();
+    if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") renderAuction();
+  }
+
+  function swapOrderBlocks(idxA, idxB) {
+    if (!window.TurniejNet?.isHost()) return;
+    const blocks = state.runtime.orderBlocks;
+    if (!Array.isArray(blocks) || idxA < 0 || idxB < 0 || idxA >= blocks.length || idxB >= blocks.length || idxA === idxB) return;
+    if (blocks[idxA]?.locked || blocks[idxB]?.locked) {
+      SoundFX.wrong();
+      return toast("🔒 Ten bloczek jest zablokowany na właściwym miejscu przez podpowiedź!", "#fbbf24");
+    }
+    [blocks[idxA], blocks[idxB]] = [blocks[idxB], blocks[idxA]];
+    state.runtime.orderCheckResult = null;
+    orderSelectedIdx = null;
+    SoundFX.swap();
+    saveState();
+    rerenderActiveQuestionViews();
+  }
+
+  function moveOrderBlock(idx, dir) {
+    const blocks = state.runtime.orderBlocks;
+    if (!Array.isArray(blocks) || !blocks[idx] || blocks[idx].locked) return;
+    let target = idx + dir;
+    while (target >= 0 && target < blocks.length && blocks[target]?.locked) {
+      target += dir;
+    }
+    if (target >= 0 && target < blocks.length) {
+      swapOrderBlocks(idx, target);
+    }
+  }
+
+  function buildOrderBlocksHtml(item, showAns = false, omitIds = false) {
+    const blocks = Array.isArray(state.runtime.orderBlocks) ? state.runtime.orderBlocks : [];
+    if (blocks.length < 2) return "";
+    const isHost = window.TurniejNet?.isHost();
+    const isStealOffer = state.runtime.bingoStealOffer?.phase === "offer";
+    const check = state.runtime.orderCheckResult;
+    const hintText = String(item?.orderHint || "Ułóż bloczki w odpowiedniej kolejności (od #1 do końca)");
+
+    const itemsHtml = blocks
+      .map((blk, idx) => {
+        const mark = check?.marks?.[idx] || null;
+        const isLocked = Boolean(blk.locked);
+        const isSel = isHost && orderSelectedIdx === idx;
+        const statusCls = mark ? (mark.ok ? "is-correct" : "is-wrong") : isLocked ? "is-locked" : "";
+        return `
+          <div class="order-block-row ${statusCls} ${isSel ? "is-selected" : ""} ${isHost && !isLocked ? "is-draggable" : ""}"
+               ${isHost && !isLocked ? `draggable="true" data-order-drag="${idx}"` : ""}
+               data-order-slot="${idx}">
+            <div class="order-block-num">${idx + 1}</div>
+            ${isHost && !isLocked ? `<span class="order-drag-handle" title="Przeciągnij lub kliknij dwa bloczki, aby zamienić">⠿</span>` : ""}
+            <div class="order-block-text">${esc(blk.text)}</div>
+            <div class="order-block-right">
+              ${isLocked ? `<span class="order-lock-badge" title="Ustawione podpowiedzią 50/50">🔒 PEWNIAK</span>` : ""}
+              ${
+                mark
+                  ? mark.ok
+                    ? `<span class="order-mark-badge ok">✅ #${idx + 1}</span>`
+                    : `<span class="order-mark-badge wrong">❌ powinno być #${mark.correctPos}</span>`
+                  : ""
+              }
+              ${
+                isHost && !isLocked
+                  ? `<div class="order-move-btns">
+                      <button type="button" class="btn btn-xs btn-secondary" data-order-move="${idx}:-1" ${idx === 0 ? "disabled" : ""} title="Przesuń w górę">▲</button>
+                      <button type="button" class="btn btn-xs btn-secondary" data-order-move="${idx}:1" ${idx === blocks.length - 1 ? "disabled" : ""} title="Przesuń w dół">▼</button>
+                    </div>`
+                  : ""
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const resultPill = check
+      ? `<span class="order-result-pill ${check.score === check.total ? "is-perfect" : "is-partial"}">${
+          check.score === check.total ? `🎉 ${check.score}/${check.total} IDEALNIE!` : `📊 Trafiono ${check.score}/${check.total}`
+        }</span>`
+      : "";
+
+    return `
+      <div class="order-puzzle-box">
+        <div class="order-puzzle-head">
+          <span class="order-puzzle-hint">🔢 ${esc(hintText)}</span>
+          ${resultPill}
+          ${
+            isHost && !isStealOffer
+              ? `<div class="order-puzzle-actions host-only">
+                  <button type="button" class="btn btn-xs btn-gold" ${omitIds ? "" : 'id="btn-order-check" '}data-order-check="1">✅ Sprawdź kolejność</button>
+                  <button type="button" class="btn btn-xs btn-ghost" ${omitIds ? "" : 'id="btn-order-reshuffle" '}data-order-reshuffle="1" title="Wymieszaj ponownie">🔀</button>
+                </div>`
+              : ""
+          }
+        </div>
+        <div class="order-blocks-list">${itemsHtml}</div>
+        ${
+          isHost && check && !isStealOffer
+            ? `<div class="puzzle-finish-row host-only">
+                <button type="button" class="btn btn-sm ${check.score === check.total ? "btn-primary" : "btn-danger"}" data-auto-finish-bingo="${check.score === check.total ? "win" : "loss"}">
+                  ${check.score === check.total ? "✅ Zatwierdź wygraną (Enter)" : "❌ Zamknij — nieudane (Bksp)"}
+                </button>
+              </div>`
+            : isHost && !isStealOffer
+            ? `<div class="muted" style="font-size:0.74rem;text-align:center;margin-top:4px">💡 Przeciągnij bloczek, kliknij 2 bloczki żeby zamienić miejscami, albo użyj ▲ / ▼</div>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  // -------------------- UKRYTE MODYFIKATORY PÓL BINGO + ŁADUNKI KÓŁ RATUNKOWYCH --------------------
+  function getLifelineCharges(ll) {
+    if (!ll) return 0;
+    if (ll.used) return 0;
+    return Math.max(1, Number(ll.charges || 1));
+  }
+
+  function grantTeamExtraLifeline(teamIdx, mode = "bingo") {
+    const team = state.config.teams[teamIdx];
+    if (!team) return null;
+    const list = getTeamLifelines(team, mode);
+    if (!list.length) return null;
+    // Najpierw spróbuj odnowić zużyte koło; jeśli wszystkie są aktywne, DOPISZ +1 ładunek (np. ×2)!
+    const usedPool = list.filter((l) => l.used);
+    const chosen = usedPool.length
+      ? usedPool[Math.floor(Math.random() * usedPool.length)]
+      : list[Math.floor(Math.random() * list.length)];
+    if (chosen.used) {
+      chosen.used = false;
+      chosen.charges = 1;
+      return { ll: chosen, mode: "restored", charges: 1 };
+    }
+    chosen.charges = getLifelineCharges(chosen) + 1;
+    return { ll: chosen, mode: "stacked", charges: chosen.charges };
+  }
+
+  function generateBingoHiddenModifiers(cfg) {
+    const count = Math.max(0, Math.min(5, Number(cfg?.bingo?.hiddenModifiersCount ?? 3)));
+    if (count <= 0) return {};
+    const cells = cfg?.bingo?.cells || {};
+    const candidates = [];
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 7; c++) {
+        const k = `${r}-${c}`;
+        if (k === "3-3" || cells[k]?.isFree) continue;
+        // Pomijamy kolumnę Szczęście (col 1), żeby modyfikatory wpadały na pola wiedzy
+        if (c === 1) continue;
+        candidates.push(k);
+      }
+    }
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    const types = ["double", "extra_steal", "extra_lifeline", "extra_steal", "double"];
+    const result = {};
+    for (let i = 0; i < Math.min(count, candidates.length); i++) {
+      result[candidates[i]] = { type: types[i % types.length], triggered: false };
+    }
+    return result;
+  }
+
+  function getHiddenModifierMeta(type) {
+    if (type === "double") {
+      return {
+        icon: "⚡",
+        short: "×2 PKT",
+        title: "UKRYTE POLE MODYFIKATORA — PODWÓJNA STAWKA!",
+        reward: "To pole ma ukryty mnożnik ×2 — za poprawną odpowiedź zgarniasz PODWÓJNE PUNKTY!"
+      };
+    }
+    if (type === "extra_steal") {
+      return {
+        icon: "🦊",
+        short: "+1 KRADZIEŻ",
+        title: "UKRYTE POLE MODYFIKATORA — BONUS KRADZIEŻY!",
+        reward: "Za poprawną odpowiedź dostajesz +1 DODATKOWĄ KRADZIEŻ (automatycznie dopisze się do Twojej puli)!"
+      };
+    }
+    return {
+      icon: "🎁",
+      short: "+1 KOŁO",
+      title: "UKRYTE POLE MODYFIKATORA — BONUSOWE KOŁO!",
+      reward: "Za poprawną odpowiedź dostajesz BONUSOWE KOŁO RATUNKOWE (odnowienie lub dodatkowy ładunek ×2)!"
+    };
+  }
+
+  function canRivalStealActiveBingo() {
+    const key = state.runtime.bingoActiveKey;
+    if (!key) return false;
+    if (state.runtime.bingoStealOffer) return false;
+    const cell = state.config.bingo?.cells?.[key];
+    if (hasLuckGame(cell)) return false;
+    const rivalIdx = 1 - activeControlTeamIdx;
+    const rivalTeamId = rivalIdx === 0 ? "team1" : "team2";
+    if (state.runtime.bingoOwners?.[key] === rivalTeamId) return false;
+    return getTeamStealsLeft(rivalIdx) > 0;
+  }
+
+  function markHiddenModifierTriggered(key) {
+    const mod = state.runtime.bingoHiddenModifiers?.[key];
+    if (mod && !mod.triggered) {
+      mod.triggered = true;
+      mod.revealed = true;
+    }
+  }
+
+  function applyHiddenModifierWinReward(key, teamIdx) {
+    const mods = state.runtime.bingoHiddenModifiers;
+    if (!mods || !mods[key] || mods[key].triggered) return "";
+    const mod = mods[key];
+    const team = state.config.teams[teamIdx];
+    mod.triggered = true;
+    if (mod.type === "double") {
+      return "⚡ UKRYTY MODYFIKATOR ×2";
+    }
+    if (mod.type === "extra_steal") {
+      const prev = getTeamStealsLeft(teamIdx);
+      state.runtime.teamStealsLeft[teamIdx] = prev + 1;
+      announceAll(`🦊 UKRYTY BONUS POLA! ${team.icon} ${team.name} dostaje +1 Kradzież (teraz ${prev + 1})!`, "#f97316", "lifeline");
+      return `🦊 BONUS POLA: +1 Kradzież (masz ${prev + 1})`;
+    }
+    if (mod.type === "extra_lifeline") {
+      const granted = grantTeamExtraLifeline(teamIdx, "bingo");
+      if (granted) {
+        const txt =
+          granted.mode === "stacked"
+            ? `${granted.ll.icon} ${granted.ll.name} (teraz ×${granted.charges}!)`
+            : `odnowiono ${granted.ll.icon} ${granted.ll.name}!`;
+        announceAll(`🎁 UKRYTY BONUS POLA! ${team.icon} ${team.name}: ${txt}`, "#a855f7", "lifeline");
+        return `🎁 BONUS POLA: ${txt}`;
+      }
+    }
+    return "";
+  }
+
+  // -------------------- PRAWDA / FAŁSZ (TYLKO PYTANIA PROSTE 5–15 PKT) --------------------
+  function hasTrueFalse(item) {
+    if (item?.isTrueFalse) return true;
+    const v = String(item?.tfAnswer || "").toLowerCase();
+    return v === "true" || v === "false";
+  }
+
+  function buildTrueFalseHtml(item, showAns = false) {
+    if (!hasTrueFalse(item)) return "";
+    const sel = state.runtime.tfSelected;
+    const correct = String(item.tfAnswer || "").toLowerCase();
+    const isHost = window.TurniejNet?.isHost();
+    const mkBtn = (val, icon, label) => {
+      const isSel = sel === val;
+      const isCor = showAns && correct === val;
+      const isWrg = showAns && isSel && correct && correct !== val;
+      const showConfirmTag = isHost && isSel && !showAns;
+      return `
+        <button type="button" class="tf-option tf-${val} ${isSel ? "is-selected" : ""} ${isCor ? "is-correct" : ""} ${isWrg ? "is-wrong" : ""}" data-tf-pick="${val}">
+          <span class="tf-ico">${icon}</span>
+          <span>${label}</span>
+          ${showConfirmTag ? `<span class="opt-confirm-tag">✓ Kliknij = SPRAWDŹ</span>` : ""}
+        </button>
+      `;
+    };
+    return `<div class="tf-grid">${mkBtn("true", "✅", "PRAWDA")}${mkBtn("false", "❌", "FAŁSZ")}</div>`;
+  }
+
+  // -------------------- POŁĄCZ W PARY (BINGO) --------------------
+  const PAIR_COLORS = ["#00e5ff", "#f472b6", "#fbbf24", "#a78bfa", "#34d399", "#fb923c"];
+
+  function getItemMatchPairs(item) {
+    if (!item || !Array.isArray(item.matchPairs)) return [];
+    return item.matchPairs
+      .map((p) => ({ left: String(p?.left || "").trim(), right: String(p?.right || "").trim() }))
+      .filter((p) => p.left && p.right);
+  }
+
+  function hasMatchPairs(item) {
+    return getItemMatchPairs(item).length >= 2;
+  }
+
+  function initMatchPairsForItem(item) {
+    pairSelectedLeft = null;
+    state.runtime.pairLinks = {};
+    state.runtime.pairLockedLefts = [];
+    state.runtime.pairCheckResult = null;
+    const pairs = getItemMatchPairs(item);
+    if (pairs.length < 2) {
+      state.runtime.pairRightOrder = [];
+      return;
+    }
+    const rights = pairs.map((p) => p.right);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      for (let i = rights.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [rights[i], rights[j]] = [rights[j], rights[i]];
+      }
+      if (!rights.every((r, i) => r === pairs[i].right)) break;
+    }
+    if (rights.every((r, i) => r === pairs[i].right) && rights.length >= 2) {
+      [rights[0], rights[1]] = [rights[1], rights[0]];
+    }
+    state.runtime.pairRightOrder = rights;
+  }
+
+  function evaluateMatchPairs(item, silent = false) {
+    const pairs = getItemMatchPairs(item);
+    const rightOrder = Array.isArray(state.runtime.pairRightOrder) ? state.runtime.pairRightOrder : [];
+    const links = state.runtime.pairLinks || {};
+    if (pairs.length < 2 || rightOrder.length !== pairs.length) return null;
+    let score = 0;
+    const marks = pairs.map((p, lIdx) => {
+      const rIdx = links[lIdx];
+      const chosenRight = rIdx !== undefined && rIdx !== null ? rightOrder[rIdx] : "";
+      const ok = chosenRight === p.right;
+      if (ok) score++;
+      return { ok, expectedRight: p.right };
+    });
+    const res = { score, total: pairs.length, marks };
+    state.runtime.pairCheckResult = res;
+    if (!silent) {
+      if (score === pairs.length) {
+        SoundFX.correct();
+        toast(`✅ WSZYSTKIE PARY POPRAWNE! (${score}/${pairs.length}) — kliknij Enter, aby zaliczyć!`, "#10b981");
+      } else {
+        SoundFX.wrong();
+        toast(`❌ Poprawnie połączono ${score}/${pairs.length} par!`, "#ef4444");
+      }
+    }
+    return res;
+  }
+
+  function buildMatchPairsHtml(item, showAns = false, omitIds = false) {
+    const rightOrder = Array.isArray(state.runtime.pairRightOrder) ? state.runtime.pairRightOrder : [];
+    const rawPairs = Array.isArray(item?.matchPairs) ? item.matchPairs.filter((p) => String(p?.left || "").trim()) : [];
+    if (rawPairs.length < 2 || rightOrder.length < 2) return "";
+    const isHost = window.TurniejNet?.isHost();
+    const isStealOffer = state.runtime.bingoStealOffer?.phase === "offer";
+    const links = state.runtime.pairLinks || {};
+    const lockedSet = new Set(Array.isArray(state.runtime.pairLockedLefts) ? state.runtime.pairLockedLefts : []);
+    const check = state.runtime.pairCheckResult;
+
+    // Odwrotna mapa: rightIdx -> leftIdx
+    const rightToLeft = {};
+    Object.entries(links).forEach(([lKey, rVal]) => {
+      if (rVal !== null && rVal !== undefined) rightToLeft[Number(rVal)] = Number(lKey);
+    });
+
+    const leftColHtml = rawPairs
+      .map((p, lIdx) => {
+        const col = PAIR_COLORS[lIdx % PAIR_COLORS.length];
+        const linkedR = links[lIdx];
+        const isLinked = linkedR !== undefined && linkedR !== null;
+        const isSel = isHost && pairSelectedLeft === lIdx;
+        const isLocked = lockedSet.has(lIdx);
+        const mark = check?.marks?.[lIdx] || null;
+        const stCls = mark ? (mark.ok ? "is-correct" : "is-wrong") : isLocked ? "is-locked" : isLinked ? "is-linked" : "";
+        return `
+          <button type="button" class="pair-chip ${stCls} ${isSel ? "is-selected" : ""}" style="--pc:${col}" data-pair-left="${lIdx}">
+            <span class="pair-num-badge">${lIdx + 1}</span>
+            <span class="pair-chip-txt">${esc(p.left)}</span>
+            ${isLocked ? `<span class="pair-lock-tag">🔒</span>` : ""}
+            ${mark ? (mark.ok ? `<span class="pair-mark ok">✅</span>` : `<span class="pair-mark wrong">→ ${esc(mark.expectedRight)}</span>`) : ""}
+          </button>
+        `;
+      })
+      .join("");
+
+    const rightColHtml = rightOrder
+      .map((rText, rIdx) => {
+        const lIdx = rightToLeft[rIdx];
+        const isLinked = lIdx !== undefined;
+        const col = isLinked ? PAIR_COLORS[lIdx % PAIR_COLORS.length] : "#64748b";
+        const isLocked = isLinked && lockedSet.has(lIdx);
+        const mark = isLinked ? check?.marks?.[lIdx] || null : null;
+        const stCls = mark ? (mark.ok ? "is-correct" : "is-wrong") : isLocked ? "is-locked" : isLinked ? "is-linked" : "";
+        return `
+          <button type="button" class="pair-chip pair-right ${stCls}" style="--pc:${col}" data-pair-right="${rIdx}">
+            <span class="pair-num-badge">${isLinked ? lIdx + 1 : "?"}</span>
+            <span class="pair-chip-txt">${esc(rText)}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    const resultPill = check
+      ? `<span class="order-result-pill ${check.score === check.total ? "is-perfect" : "is-partial"}">${
+          check.score === check.total ? `🎉 ${check.score}/${check.total} IDEALNIE!` : `📊 Trafiono ${check.score}/${check.total}`
+        }</span>`
+      : "";
+
+    return `
+      <div class="pairs-puzzle-box">
+        <div class="order-puzzle-head">
+          <span class="order-puzzle-hint">🔗 Połącz elementy z lewej kolumny z pasującymi z prawej</span>
+          ${resultPill}
+          ${
+            isHost && !isStealOffer
+              ? `<div class="order-puzzle-actions host-only">
+                  <button type="button" class="btn btn-xs btn-gold" ${omitIds ? "" : 'id="btn-pairs-check" '}data-pairs-check="1">✅ Sprawdź pary</button>
+                  <button type="button" class="btn btn-xs btn-ghost" ${omitIds ? "" : 'id="btn-pairs-clear" '}data-pairs-clear="1" title="Wyczyść niezablokowane połączenia">↺</button>
+                </div>`
+              : ""
+          }
+        </div>
+        <div class="pairs-columns">
+          <div class="pairs-col">${leftColHtml}</div>
+          <div class="pairs-col">${rightColHtml}</div>
+        </div>
+        ${
+          isHost && check && !isStealOffer
+            ? `<div class="puzzle-finish-row host-only">
+                <button type="button" class="btn btn-sm ${check.score === check.total ? "btn-primary" : "btn-danger"}" data-auto-finish-bingo="${check.score === check.total ? "win" : "loss"}">
+                  ${check.score === check.total ? "✅ Zatwierdź wygraną (Enter)" : "❌ Zamknij — nieudane (Bksp)"}
+                </button>
+              </div>`
+            : isHost && !isStealOffer
+            ? `<div class="muted" style="font-size:0.74rem;text-align:center;margin-top:4px">💡 Kliknij element po LEWEJ, a potem jego parę po PRAWEJ (kliknięcie połączonej odłącza).</div>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  // -------------------- STRZAŁ NAJBLIŻEJ PRAWDY (1 DRUŻYNA W BINGO — OŚ LICZBOWA + TOLERANCJA) --------------------
+  function hasEstimateQuestion(item) {
+    return Boolean(item?.estimate && Number.isFinite(Number(item.estimate.tolerance)) && Number(item.estimate.tolerance) > 0);
+  }
+
+  function initEstimateForItem(item) {
+    state.runtime.estimateGuess = null;
+    state.runtime.estimateChecked = false;
+    state.runtime.estimateHintUsed = false;
+    state.runtime.estimateHintRange = null;
+    state.runtime.estimateReveal = null;
+  }
+
+  function evaluateEstimate(item, silent = false) {
+    if (!hasEstimateQuestion(item)) return null;
+    const est = item.estimate;
+    const target = Number(est.target);
+    const baseTol = Math.abs(Number(est.tolerance || 10));
+    const effTol = state.runtime.estimateHintUsed ? Math.round(baseTol * 2) : baseTol;
+    const rawGuess = state.runtime.estimateGuess;
+    const hasGuess = rawGuess !== null && rawGuess !== "" && Number.isFinite(Number(rawGuess));
+    const guessNum = hasGuess ? Number(rawGuess) : null;
+    const diff = hasGuess ? Math.abs(guessNum - target) : null;
+    const hit = hasGuess ? diff <= effTol : false;
+    const reveal = {
+      target,
+      effTol,
+      unit: est.unit || "",
+      guess: guessNum,
+      diff,
+      hit,
+      min: Number.isFinite(Number(est.min)) ? Number(est.min) : Math.min(target - effTol * 3, guessNum ?? target),
+      max: Number.isFinite(Number(est.max)) ? Number(est.max) : Math.max(target + effTol * 3, guessNum ?? target)
+    };
+    state.runtime.estimateChecked = true;
+    state.runtime.estimateReveal = reveal;
+    if (!silent) {
+      if (hasGuess && hit) {
+        SoundFX.correct();
+        toast(`🎯 TRAFIONY STRZAŁ! Cel: ${target} ${reveal.unit} (różnica tylko ${diff}) — kliknij Enter!`, "#10b981");
+      } else if (hasGuess) {
+        SoundFX.wrong();
+        toast(`❌ ZA DALEKO! Cel: ${target} ${reveal.unit} (różnica ${diff}, margines ±${effTol})`, "#ef4444");
+      } else {
+        SoundFX.flip();
+      }
+    }
+    return reveal;
+  }
+
+  function buildEstimateHtml(item, showAns = false, omitIds = false) {
+    if (!hasEstimateQuestion(item)) return "";
+    const isHost = window.TurniejNet?.isHost();
+    const isStealOffer = state.runtime.bingoStealOffer?.phase === "offer";
+    const est = item.estimate;
+    const unit = est.unit || "";
+    const baseTol = Math.abs(Number(est.tolerance || 10));
+    const hintUsed = Boolean(state.runtime.estimateHintUsed);
+    const effTol = hintUsed ? Math.round(baseTol * 2) : baseTol;
+    const hintRange = state.runtime.estimateHintRange;
+    const guessVal = state.runtime.estimateGuess ?? "";
+    const rev = !isStealOffer && (state.runtime.estimateChecked || showAns) ? state.runtime.estimateReveal : null;
+
+    let axisHtml = "";
+    if (rev) {
+      const lo = Math.min(rev.min, rev.target - rev.effTol * 1.4, rev.guess !== null ? rev.guess : rev.target);
+      const hi = Math.max(rev.max, rev.target + rev.effTol * 1.4, rev.guess !== null ? rev.guess : rev.target);
+      const span = Math.max(1, hi - lo);
+      const pct = (v) => Math.max(2, Math.min(98, ((v - lo) / span) * 100));
+      const zoneLeft = pct(rev.target - rev.effTol);
+      const zoneRight = pct(rev.target + rev.effTol);
+      const targetPct = pct(rev.target);
+      const guessPct = rev.guess !== null ? pct(rev.guess) : null;
+
+      axisHtml = `
+        <div class="est-axis-wrap">
+          <div class="est-axis-track">
+            <div class="est-axis-zone" style="left:${zoneLeft}%;width:${Math.max(4, zoneRight - zoneLeft)}%" title="Strefa trafienia: ${rev.target - rev.effTol} – ${rev.target + rev.effTol}"></div>
+            <div class="est-pin est-pin-target" style="left:${targetPct}%">
+              <span>🎯 ${rev.target}${unit ? ` ${esc(unit)}` : ""}</span>
+            </div>
+            ${
+              guessPct !== null
+                ? `<div class="est-pin est-pin-guess ${rev.hit ? "is-hit" : "is-miss"}" style="left:${guessPct}%">
+                    <span>📍 ${rev.guess}${unit ? ` ${esc(unit)}` : ""}</span>
+                  </div>`
+                : ""
+            }
+          </div>
+          <div class="est-verdict ${rev.guess === null ? "" : rev.hit ? "is-hit" : "is-miss"}">
+            ${
+              rev.guess === null
+                ? `🎯 Dokładna odpowiedź: <strong>${rev.target} ${esc(unit)}</strong> (strefa: ${rev.target - rev.effTol} – ${rev.target + rev.effTol})`
+                : rev.hit
+                ? `✅ TRAFIONY W STREFĘ! Różnica tylko <strong>${rev.diff} ${esc(unit)}</strong> (limit ±${rev.effTol})`
+                : `❌ POZA STREFĄ! Różnica: <strong>${rev.diff} ${esc(unit)}</strong> (limit ±${rev.effTol})`
+            }
+          </div>
+          ${
+            isHost
+              ? `<div class="puzzle-finish-row host-only">
+                  <button type="button" class="btn btn-sm ${rev.hit ? "btn-primary" : "btn-danger"}" data-auto-finish-bingo="${rev.hit ? "win" : "loss"}">
+                    ${rev.hit ? "✅ Zatwierdź trafienie (Enter)" : "❌ Zamknij — poza strefą (Bksp)"}
+                  </button>
+                </div>`
+              : ""
+          }
+        </div>
+      `;
+    }
+
+    return `
+      <div class="est-puzzle-box">
+        <div class="order-puzzle-head">
+          <span class="order-puzzle-hint">🎯 Strzał w cel — margines błędu: <strong>±${effTol}${unit ? ` ${esc(unit)}` : ""}</strong>${hintUsed ? " (⚡ 50/50 ×2!)" : ""}</span>
+          ${hintRange ? `<span class="order-result-pill is-perfect">💡 Zakres 50/50: ${hintRange[0]} – ${hintRange[1]} ${esc(unit)}</span>` : ""}
+        </div>
+        ${
+          isStealOffer
+            ? `<div class="muted" style="font-size:0.86rem;text-align:center;padding:6px 0">🦊 Wynik ukryty — najpierw decyzja o Kradzieży!</div>`
+            : isHost && !rev
+            ? `<div class="est-input-row host-only">
+                <input class="input est-guess-input" type="number" ${omitIds ? "" : 'id="input-estimate-guess" '}data-estimate-input="1" value="${esc(String(guessVal))}" placeholder="Wpisz strzał drużyny..." />
+                ${unit ? `<span class="muted" style="font-weight:800">${esc(unit)}</span>` : ""}
+                <button type="button" class="btn btn-sm btn-gold" ${omitIds ? "" : 'id="btn-estimate-check" '}data-estimate-check="1">🎯 Sprawdź strzał</button>
+              </div>`
+            : !rev && guessVal !== ""
+            ? `<div class="est-player-guess">📍 Strzał drużyny: <strong>${esc(String(guessVal))} ${esc(unit)}</strong></div>`
+            : !rev
+            ? `<div class="muted" style="font-size:0.82rem;text-align:center">⏳ Drużyna podaje swój szacunek...</div>`
+            : ""
+        }
+        ${axisHtml}
+      </div>
+    `;
+  }
+
+  // -------------------- INTERAKTYWNE MINI-GRY „SZCZĘŚCIE” (100% AUTOMATYCZNE ROZLICZANIE!) --------------------
+  function hasLuckGame(item) {
+    return Boolean(item?.luckGame && item.luckGame.kind);
+  }
+
+  const LUCK_CARD_RANKS = [
+    { val: 2, label: "2" },
+    { val: 3, label: "3" },
+    { val: 4, label: "4" },
+    { val: 5, label: "5" },
+    { val: 6, label: "6" },
+    { val: 7, label: "7" },
+    { val: 8, label: "8" },
+    { val: 9, label: "9" },
+    { val: 10, label: "10" },
+    { val: 11, label: "J" },
+    { val: 12, label: "Q" },
+    { val: 13, label: "K" },
+    { val: 14, label: "A" }
+  ];
+  const LUCK_SUITS = [
+    { sym: "♥️", red: true },
+    { sym: "♦️", red: true },
+    { sym: "♠️", red: false },
+    { sym: "♣️", red: false }
+  ];
+
+  function cancelLuckResolveTimer() {
+    if (luckResolveTimer) {
+      clearTimeout(luckResolveTimer);
+      luckResolveTimer = null;
+    }
+  }
+
+  function initLuckGameForItem(item) {
+    cancelLuckResolveTimer();
+    if (!hasLuckGame(item)) {
+      state.runtime.luckState = null;
+      return;
+    }
+    const kind = item.luckGame.kind;
+    if (kind === "chests3") {
+      const items = [
+        { win: true, icon: "💎", label: "SKARB!" },
+        { win: true, icon: "💰", label: "ZŁOTO!" },
+        { win: false, icon: "💣", label: "PUŁAPKA!" }
+      ];
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      state.runtime.luckState = { kind, items, pickedIdx: null, resolved: false, summary: "" };
+    } else if (kind === "vaults4") {
+      const items = [
+        { pts: 35, claim: true, icon: "💎", label: "+35 PKT" },
+        { pts: 20, claim: true, icon: "⭐", label: "+20 PKT" },
+        { pts: 0, claim: false, icon: "💨", label: "0 PKT" },
+        { pts: -35, claim: false, icon: "💣", label: "-35 PKT" }
+      ];
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      state.runtime.luckState = { kind, items, pickedIdx: null, resolved: false, summary: "" };
+    } else if (kind === "hilow") {
+      // Karta startowa z zakresu 5..10 (żeby Wyżej i Niżej były uczciwe i emocjonujące!)
+      const startPool = LUCK_CARD_RANKS.filter((r) => r.val >= 5 && r.val <= 10);
+      const baseRank = startPool[Math.floor(Math.random() * startPool.length)];
+      const baseSuit = LUCK_SUITS[Math.floor(Math.random() * LUCK_SUITS.length)];
+      const nextPool = LUCK_CARD_RANKS.filter((r) => r.val !== baseRank.val);
+      const nextRank = nextPool[Math.floor(Math.random() * nextPool.length)];
+      const nextSuit = LUCK_SUITS[Math.floor(Math.random() * LUCK_SUITS.length)];
+      state.runtime.luckState = {
+        kind,
+        baseCard: { val: baseRank.val, label: baseRank.label, suit: baseSuit.sym, red: baseSuit.red },
+        secretNextCard: { val: nextRank.val, label: nextRank.label, suit: nextSuit.sym, red: nextSuit.red },
+        revealedNextCard: null,
+        choice: null,
+        resolved: false,
+        summary: ""
+      };
+    } else {
+      state.runtime.luckState = {
+        kind,
+        safePts: Number(item.luckGame.safePts || 15),
+        choice: null,
+        resultIcon: "",
+        resultLabel: "",
+        resolved: false,
+        summary: ""
+      };
+    }
+  }
+
+  function buildLuckGameHtml(item) {
+    const ls = state.runtime.luckState;
+    if (!hasLuckGame(item) || !ls) return "";
+    const isHost = window.TurniejNet?.isHost();
+    const isStealOffer = state.runtime.bingoStealOffer?.phase === "offer";
+    const disabledAttr = !isHost || ls.resolved || isStealOffer ? "disabled" : "";
+    let bodyHtml = "";
+
+    if (ls.kind === "coin") {
+      bodyHtml = `
+        <div class="luck-btn-row">
+          <button type="button" class="luck-choice-btn ${ls.choice === "orzel" ? "is-picked" : ""}" data-luck-act="orzel" ${disabledAttr}>
+            <span class="luck-ico">🦅</span><strong>ORZEŁ</strong>
+          </button>
+          <button type="button" class="luck-choice-btn ${ls.choice === "reszka" ? "is-picked" : ""}" data-luck-act="reszka" ${disabledAttr}>
+            <span class="luck-ico">👑</span><strong>RESZKA</strong>
+          </button>
+        </div>
+        ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
+      `;
+    } else if (ls.kind === "chests3") {
+      const items = Array.isArray(ls.items) ? ls.items : [{ hidden: true }, { hidden: true }, { hidden: true }];
+      bodyHtml = `
+        <div class="luck-boxes-grid cols-3">
+          ${items
+            .map((it, idx) => {
+              const isElim = Boolean(it?.eliminated);
+              const isPicked = ls.pickedIdx === idx;
+              const show = ls.resolved || isElim;
+              const stCls = ls.resolved ? (it.win ? "is-win" : "is-loss") : isElim ? "is-eliminated" : "";
+              return `
+                <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="chest:${idx}" ${disabledAttr || isElim ? "disabled" : ""}>
+                  <span class="luck-box-num">#${idx + 1}</span>
+                  <span class="luck-ico">${show ? esc(it.icon || "🎁") : "🎁"}</span>
+                  <strong>${show ? esc(it.label || "?") : "Otwórz"}</strong>
+                </button>
+              `;
+            })
+            .join("")}
+        </div>
+        ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
+      `;
+    } else if (ls.kind === "dice6") {
+      bodyHtml = `
+        <div class="luck-btn-row cols-2">
+          <button type="button" class="luck-choice-btn ${ls.choice === "high" ? "is-picked" : ""}" data-luck-act="high" ${disabledAttr}>
+            <span class="luck-ico">📈</span><strong>WYSOKIE (4, 5, 6)</strong>
+          </button>
+          <button type="button" class="luck-choice-btn ${ls.choice === "low" ? "is-picked" : ""}" data-luck-act="low" ${disabledAttr}>
+            <span class="luck-ico">📉</span><strong>NISKIE (1, 2, 3)</strong>
+          </button>
+          <button type="button" class="luck-choice-btn ${ls.choice === "even" ? "is-picked" : ""}" data-luck-act="even" ${disabledAttr}>
+            <span class="luck-ico">⚖️</span><strong>PARZYSTE (2, 4, 6)</strong>
+          </button>
+          <button type="button" class="luck-choice-btn ${ls.choice === "odd" ? "is-picked" : ""}" data-luck-act="odd" ${disabledAttr}>
+            <span class="luck-ico">🎲</span><strong>NIEPARZYSTE (1, 3, 5)</strong>
+          </button>
+        </div>
+        ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
+      `;
+    } else if (ls.kind === "hilow") {
+      const bc = ls.baseCard || { label: "7", suit: "♠️", red: false };
+      const nc = ls.revealedNextCard;
+      bodyHtml = `
+        <div class="luck-cards-stage">
+          <div class="luck-playing-card ${bc.red ? "is-red" : ""}">
+            <span class="luck-card-rank">${esc(bc.label)}</span>
+            <span class="luck-card-suit">${esc(bc.suit)}</span>
+          </div>
+          <div class="luck-hilow-actions">
+            <button type="button" class="luck-choice-btn ${ls.choice === "higher" ? "is-picked" : ""}" data-luck-act="higher" ${disabledAttr}>
+              <span>⬆️</span><strong>WYŻEJ</strong>
+            </button>
+            <button type="button" class="luck-choice-btn ${ls.choice === "lower" ? "is-picked" : ""}" data-luck-act="lower" ${disabledAttr}>
+              <span>⬇️</span><strong>NIŻEJ</strong>
+            </button>
+          </div>
+          <div class="luck-playing-card ${nc ? (nc.red ? "is-red" : "") : "is-facedown"}">
+            ${nc ? `<span class="luck-card-rank">${esc(nc.label)}</span><span class="luck-card-suit">${esc(nc.suit)}</span>` : `<span class="luck-card-back">🃏</span>`}
+          </div>
+        </div>
+        ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
+      `;
+    } else if (ls.kind === "card_color") {
+      bodyHtml = `
+        <div class="luck-btn-row">
+          <button type="button" class="luck-choice-btn is-red-btn ${ls.choice === "red" ? "is-picked" : ""}" data-luck-act="red" ${disabledAttr}>
+            <span class="luck-ico">♥️</span><strong>CZERWONA</strong>
+          </button>
+          <button type="button" class="luck-choice-btn ${ls.choice === "black" ? "is-picked" : ""}" data-luck-act="black" ${disabledAttr}>
+            <span class="luck-ico">♠️</span><strong>CZARNA</strong>
+          </button>
+        </div>
+        ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
+      `;
+    } else if (ls.kind === "safe_or_risk") {
+      const safePts = Number(ls.safePts || 15);
+      const rRow = state.runtime.bingoActiveKey ? Number(state.runtime.bingoActiveKey.split("-")[0]) : 5;
+      const riskPts = Number(state.config.bingo?.pointTiers?.[rRow] ?? 30);
+      bodyHtml = `
+        <div class="luck-btn-row">
+          <button type="button" class="luck-choice-btn is-safe-btn ${ls.choice === "safe" ? "is-picked" : ""}" data-luck-act="safe" ${disabledAttr}>
+            <span class="luck-ico">🛡️</span>
+            <strong>PEWNIAK +${safePts} PKT</strong>
+            <small>100% wygrana i pole od razu!</small>
+          </button>
+          <button type="button" class="luck-choice-btn is-risk-btn ${ls.choice === "risk" ? "is-picked" : ""}" data-luck-act="risk" ${disabledAttr}>
+            <span class="luck-ico">🔥</span>
+            <strong>RYZYKUJ 50/50 o +${riskPts} PKT</strong>
+            <small>Trafienie = +${riskPts} • Pudło = -${riskPts}</small>
+          </button>
+        </div>
+        ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
+      `;
+    } else if (ls.kind === "vaults4") {
+      const items = Array.isArray(ls.items) ? ls.items : [{ hidden: true }, { hidden: true }, { hidden: true }, { hidden: true }];
+      bodyHtml = `
+        <div class="luck-boxes-grid cols-4">
+          ${items
+            .map((it, idx) => {
+              const isElim = Boolean(it?.eliminated);
+              const isPicked = ls.pickedIdx === idx;
+              const show = ls.resolved || isElim;
+              const stCls = ls.resolved ? (it.pts > 0 ? "is-win" : it.pts < 0 ? "is-loss" : "is-neutral") : isElim ? "is-eliminated" : "";
+              return `
+                <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="vault:${idx}" ${disabledAttr || isElim ? "disabled" : ""}>
+                  <span class="luck-box-num">#${idx + 1}</span>
+                  <span class="luck-ico">${show ? esc(it.icon || "🔐") : "🔐"}</span>
+                  <strong>${show ? esc(it.label || "?") : "Sejf"}</strong>
+                </button>
+              `;
+            })
+            .join("")}
+        </div>
+        ${ls.resolved ? `<div class="luck-outcome-banner ${ls.outcomePts > 0 ? "is-win" : ls.outcomePts < 0 ? "is-loss" : "is-neutral"}">${esc(ls.summary)}</div>` : ""}
+      `;
+    }
+
+    return `<div class="luck-puzzle-box">${bodyHtml}</div>`;
+  }
+
+  function resolveLuckCustomOutcome({ pts, claimCell, tag, answerText }) {
+    if (!window.TurniejNet?.isHost() || !state.runtime.bingoActiveKey) return;
+    const key = state.runtime.bingoActiveKey;
+    const tIdx = state.runtime.bingoStealOffer?.phase === "answering" ? state.runtime.bingoStealOffer.rivalTeamIdx : activeControlTeamIdx;
+    const team = state.config.teams[tIdx];
+    const teamId = tIdx === 0 ? "team1" : "team2";
+    const curOwner = state.runtime.bingoOwners[key];
+    const isAlreadyOwnCell = curOwner === teamId;
+    const isOpponentOwned = Boolean(curOwner && curOwner !== "missed" && curOwner !== teamId);
+    const canStealCell = !isOpponentOwned || getTeamStealsLeft(tIdx) > 0;
+    const wasBoardSteal = !isAlreadyOwnCell && (Boolean(state.runtime.bingoStealMode) || isOpponentOwned);
+    const mult = getTeamMultiplier(tIdx);
+    consumeTeamMultiplier(tIdx);
+
+    if (pts > 0) {
+      if (claimCell && wasBoardSteal && canStealCell && getTeamStealsLeft(tIdx) > 0) {
+        consumeTeamSteal(tIdx);
+      }
+      const { streak, mult: sMult } = incrementTeamStreak(tIdx);
+      const finalPts = Math.round(pts * mult * sMult);
+      const multNote = formatMultSummary(mult, streak, sMult);
+      if (claimCell && canStealCell) {
+        state.runtime.bingoOwners[key] = teamId;
+        lastClaimedBingoKey = key;
+      }
+      const modBonusNote = applyHiddenModifierWinReward(key, tIdx);
+      SoundFX.jackpot();
+      confetti.burst(110, [team.color, "#fbbf24"]);
+      changeTeamScore(tIdx, finalPts, `SZCZĘŚCIE${multNote}`, false);
+      showAnswerRevealSplash({
+        tag: `${tag} — ${team.icon} ${team.name}`,
+        answerText,
+        subText: `+${finalPts} PKT${multNote}${modBonusNote ? ` • ${modBonusNote}` : ""}`,
+        color: "#10b981",
+        sound: "correct"
+      });
+      checkAndCelebrateNewBingo();
+    } else if (pts === 0) {
+      if (!state.runtime.bingoOwners[key]) {
+        state.runtime.bingoOwners[key] = "missed";
+        lastClaimedBingoKey = key;
+      }
+      markHiddenModifierTriggered(key);
+      SoundFX.click();
+      showAnswerRevealSplash({
+        tag: `${tag} — ${team.icon} ${team.name}`,
+        answerText,
+        subText: `0 PKT (bezpieczne pole)`,
+        color: "#38bdf8"
+      });
+    } else {
+      const shielded = consumeTeamShield(tIdx);
+      const lossAmt = Math.round(Math.abs(pts) * mult);
+      if (!state.runtime.bingoOwners[key]) {
+        state.runtime.bingoOwners[key] = "missed";
+        lastClaimedBingoKey = key;
+      }
+      markHiddenModifierTriggered(key);
+      if (shielded) {
+        SoundFX.lifeline();
+        showAnswerRevealSplash({
+          tag: `🛡️ TARCZA OBRONIŁA ${team.name.toUpperCase()}!`,
+          answerText,
+          subText: `0 PKT (tarcza zużyta)`,
+          color: "#38bdf8",
+          sound: "lifeline"
+        });
+      } else {
+        resetTeamStreak(tIdx);
+        SoundFX.trap();
+        changeTeamScore(tIdx, -lossAmt, "SZCZĘŚCIE — PUŁAPKA", false);
+        showAnswerRevealSplash({
+          tag: `${tag} — ${team.icon} ${team.name}`,
+          answerText,
+          subText: `-${lossAmt} PKT`,
+          color: "#ef4444",
+          sound: "wrong"
+        });
+      }
+    }
+
+    state.runtime.bingoStealOffer = null;
+    state.runtime.bingoStealMode = false;
+    window.TurniejNet?.clearSuggestions();
+    closeBingoModal();
+    renderScoreboardBar();
+    renderBingo();
+  }
+
+  function playLuckGameAction(act) {
+    if (!window.TurniejNet?.isHost() || !state.runtime.bingoActiveKey) return;
+    const ls = state.runtime.luckState;
+    if (!ls || ls.resolved || state.runtime.bingoStealOffer?.phase === "offer") return;
+    pauseQuestionTimer(true);
+    const key = state.runtime.bingoActiveKey;
+    let won = false;
+    let customOutcome = null;
+
+    if (ls.kind === "coin") {
+      const flip = Math.random() < 0.5 ? "orzel" : "reszka";
+      won = act === flip;
+      ls.choice = act;
+      ls.won = won;
+      ls.resolved = true;
+      ls.summary = `${flip === "orzel" ? "🦅 WYPADŁ ORZEŁ!" : "👑 WYPADŁA RESZKA!"} ${won ? "✅ TRAFIONE!" : "❌ PUDŁO!"}`;
+      SoundFX.coin();
+    } else if (ls.kind === "chests3") {
+      const idx = Number(String(act).split(":")[1]);
+      const it = ls.items?.[idx];
+      if (!it || it.eliminated) return;
+      won = Boolean(it.win);
+      ls.pickedIdx = idx;
+      ls.won = won;
+      ls.resolved = true;
+      ls.summary = `Skrzynia #${idx + 1}: ${it.icon} ${it.label} ${won ? "✅ WYGRANA!" : "💥 PUŁAPKA!"}`;
+      if (won) SoundFX.correct();
+      else SoundFX.trap();
+    } else if (ls.kind === "dice6") {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      won =
+        (act === "high" && roll >= 4) ||
+        (act === "low" && roll <= 3) ||
+        (act === "even" && roll % 2 === 0) ||
+        (act === "odd" && roll % 2 === 1);
+      ls.choice = act;
+      ls.won = won;
+      ls.resolved = true;
+      ls.summary = `🎲 WYRZUCONO: ${roll} — ${won ? "✅ ZAKŁAD WYGRANY!" : "❌ NIE TYM RAZEM!"}`;
+      SoundFX.shuffle();
+    } else if (ls.kind === "hilow") {
+      const nc = ls.secretNextCard;
+      const bc = ls.baseCard;
+      won = (act === "higher" && nc.val > bc.val) || (act === "lower" && nc.val < bc.val);
+      ls.choice = act;
+      ls.revealedNextCard = nc;
+      ls.won = won;
+      ls.resolved = true;
+      ls.summary = `🃏 Następna karta: ${nc.label}${nc.suit} — ${won ? "✅ TRAFIONE!" : "❌ PUDŁO!"}`;
+      SoundFX.flip();
+    } else if (ls.kind === "card_color") {
+      const isRed = Math.random() < 0.5;
+      const suit = isRed ? (Math.random() < 0.5 ? "♥️" : "♦️") : Math.random() < 0.5 ? "♠️" : "♣️";
+      const rank = LUCK_CARD_RANKS[Math.floor(Math.random() * LUCK_CARD_RANKS.length)].label;
+      won = (act === "red" && isRed) || (act === "black" && !isRed);
+      ls.choice = act;
+      ls.won = won;
+      ls.resolved = true;
+      ls.summary = `🃏 Wylosowana karta: ${rank}${suit} (${isRed ? "Czerwona" : "Czarna"}) — ${won ? "✅ TRAFIONE!" : "❌ PUDŁO!"}`;
+      SoundFX.flip();
+    } else if (ls.kind === "safe_or_risk") {
+      ls.choice = act;
+      ls.resolved = true;
+      if (act === "safe") {
+        const sp = Number(ls.safePts || 15);
+        ls.won = true;
+        ls.summary = `🛡️ PEWNIAK! Zgarniacie bezpieczne +${sp} PKT i pole!`;
+        customOutcome = { pts: sp, claimCell: true, tag: "🛡️ PEWNIAK SZCZĘŚCIA", answerText: `Bezpieczne +${sp} PKT!` };
+        SoundFX.correct();
+      } else {
+        const rRow = Number(String(key || "5-1").split("-")[0]);
+        const riskPts = Number(state.config.bingo?.pointTiers?.[rRow] ?? 30);
+        won = Math.random() < 0.5;
+        ls.won = won;
+        ls.summary = won ? `🔥 RYZYKO SIĘ OPŁACIŁO! +${riskPts} PKT!` : `💥 RYZYKO NIE WYSZŁO! -${riskPts} PKT!`;
+        if (won) SoundFX.jackpot();
+        else SoundFX.trap();
+      }
+    } else if (ls.kind === "vaults4") {
+      const idx = Number(String(act).split(":")[1]);
+      const it = ls.items?.[idx];
+      if (!it || it.eliminated) return;
+      ls.pickedIdx = idx;
+      ls.outcomePts = Number(it.pts || 0);
+      ls.won = ls.outcomePts > 0;
+      ls.resolved = true;
+      ls.summary = `Sejf #${idx + 1}: ${it.icon} ${it.label}!`;
+      customOutcome = {
+        pts: ls.outcomePts,
+        claimCell: Boolean(it.claim),
+        tag: ls.outcomePts > 0 ? "💎 SEJF OTWARTY!" : ls.outcomePts === 0 ? "💨 PUSTY SEJF" : "💣 BOMBA W SEJFIE!",
+        answerText: `Sejf #${idx + 1}: ${it.icon} ${it.label}`
+      };
+      if (ls.outcomePts >= 35) SoundFX.jackpot();
+      else if (ls.outcomePts > 0) SoundFX.correct();
+      else if (ls.outcomePts < 0) SoundFX.trap();
+      else SoundFX.click();
+    }
+
+    saveState();
+    renderSpotlight();
+
+    cancelLuckResolveTimer();
+    luckResolveTimer = setTimeout(() => {
+      luckResolveTimer = null;
+      if (state.runtime.bingoActiveKey !== key) return;
+      if (customOutcome) {
+        resolveLuckCustomOutcome(customOutcome);
+      } else {
+        const actTeamIdx = state.runtime.bingoStealOffer?.phase === "answering" ? state.runtime.bingoStealOffer.rivalTeamIdx : activeControlTeamIdx;
+        resolveBingoForTeam(actTeamIdx, won, false);
+      }
+    }, 1450);
+  }
+
   // -------------------- SERIA POPRAWNYCH ODPOWIEDZI (STREAK MULTIPLIER) --------------------
   function getTeamStreak(teamIdx) {
     return Number(state.runtime.teamStreaks?.[teamIdx] || 0);
   }
 
   function getStreakMultiplierForCount(streakCount) {
-    if (streakCount >= 4) return 2;
-    if (streakCount === 3) return 1.5;
-    if (streakCount === 2) return 1.25;
+    if (streakCount >= 4) return 1.5;
+    if (streakCount === 3) return 1.25;
+    if (streakCount === 2) return 1.1;
     return 1;
   }
 
@@ -1097,12 +2585,19 @@
     if (!Array.isArray(state.runtime.teamStreaks)) state.runtime.teamStreaks = [0, 0];
     state.runtime.teamStreaks[teamIdx] = Number(state.runtime.teamStreaks[teamIdx] || 0) + 1;
     const streak = state.runtime.teamStreaks[teamIdx];
+    const ms = ensureMatchStats();
+    ms.correctCount[teamIdx] = Number(ms.correctCount[teamIdx] || 0) + 1;
+    if (streak > Number(ms.maxStreak[teamIdx] || 0)) ms.maxStreak[teamIdx] = streak;
     return { streak, mult: getStreakMultiplierForCount(streak) };
   }
 
-  function resetTeamStreak(teamIdx) {
+  function resetTeamStreak(teamIdx, countWrong = true) {
     if (!Array.isArray(state.runtime.teamStreaks)) state.runtime.teamStreaks = [0, 0];
     state.runtime.teamStreaks[teamIdx] = 0;
+    if (countWrong && (teamIdx === 0 || teamIdx === 1)) {
+      const ms = ensureMatchStats();
+      ms.wrongCount[teamIdx] = Number(ms.wrongCount[teamIdx] || 0) + 1;
+    }
   }
 
   function formatMultSummary(doubleMult, streakCount, streakMult) {
@@ -1134,6 +2629,16 @@
     offer.phase = "answering";
     state.runtime.bingoStealMode = true;
     state.runtime.abcdSelected = null;
+    state.runtime.abcdEliminated = [];
+    state.runtime.activeHintUsed = null;
+    state.runtime.tfSelected = null;
+    // Wyczyść odpowiedzi z nowych mechanik, żeby kradnąca drużyna układała na czysto bez spoilerów!
+    const stealKey = activeBingoCellKey || state.runtime.bingoActiveKey;
+    const stealCell = stealKey ? state.config.bingo.cells[stealKey] || {} : {};
+    if (hasOrderBlocks(stealCell)) initOrderBlocksForItem(stealCell);
+    if (hasMatchPairs(stealCell)) initMatchPairsForItem(stealCell);
+    if (hasEstimateQuestion(stealCell)) initEstimateForItem(stealCell);
+    if (hasLuckGame(stealCell)) initLuckGameForItem(stealCell);
     activeControlTeamIdx = rIdx;
     state.runtime.activeControlTeamIdx = rIdx;
     state.runtime.spotlight = { kind: "team", teamIdx: rIdx };
@@ -1151,7 +2656,7 @@
     lastQTimerWholeSec = dur;
 
     SoundFX.lifeline();
-    toast(`🦊 ${rivalTeam.name} KRADNIE POLE! Bez ryzyka minusowych pkt!`, "#f97316");
+    announceAll(`🦊 ${rivalTeam.icon} ${rivalTeam.name} KRADNIE POLE! Bez ryzyka minusowych pkt!`, "#f97316", "lifeline");
     saveState();
     renderScoreboardBar();
     renderSpotlight();
@@ -1171,6 +2676,7 @@
       state.runtime.bingoOwners[key] = "missed";
       lastClaimedBingoKey = key;
     }
+    markHiddenModifierTriggered(key);
 
     if (offer.origShielded) {
       SoundFX.lifeline();
@@ -1242,13 +2748,14 @@
       const multNote = formatMultSummary(rMult, streak, sMult);
       state.runtime.bingoOwners[key] = rIdx === 0 ? "team1" : "team2";
       lastClaimedBingoKey = key;
+      const modBonusNote = applyHiddenModifierWinReward(key, rIdx);
       SoundFX.correct();
       confetti.burst(125, [rivalTeam.color, "#f97316", "#fbbf24"]);
       changeTeamScore(rIdx, rPts, `🦊 KRADZIEŻ BINGO!${multNote}`, false);
       showAnswerRevealSplash({
         tag: `🦊 KRADZIEŻ UDANA! — ${rivalTeam.icon} ${rivalTeam.name}`,
         answerText: ansText || "POPRAWNA ODPOWIEDŹ!",
-        subText: `+${rPts} PKT${multNote} • ${origTeam.name}: ${origLossText}`,
+        subText: `+${rPts} PKT${multNote}${modBonusNote ? ` • ${modBonusNote}` : ""} • ${origTeam.name}: ${origLossText}`,
         color: "#f97316",
         sound: "correct"
       });
@@ -1259,6 +2766,7 @@
         state.runtime.bingoOwners[key] = "missed";
         lastClaimedBingoKey = key;
       }
+      markHiddenModifierTriggered(key);
       SoundFX.wrong();
       showAnswerRevealSplash({
         tag: fromTimeout
@@ -1303,28 +2811,40 @@
     const teamId = tIdx === 0 ? "team1" : "team2";
     const [r] = key.split("-").map(Number);
     const cell = state.config.bingo.cells[key] || {};
-    const basePts = cell.isFree ? 20 : Number(state.config.bingo.pointTiers[r] ?? 5);
+    const hiddenMod = state.runtime.bingoHiddenModifiers?.[key];
+    const hasHiddenDouble = Boolean(hiddenMod && !hiddenMod.triggered && hiddenMod.type === "double");
+    const rawBasePts = cell.isFree ? 20 : Number(state.config.bingo.pointTiers[r] ?? 5);
+    const winBasePts = hasHiddenDouble ? rawBasePts * 2 : rawBasePts;
     const mult = getTeamMultiplier(tIdx);
     const curOwner = state.runtime.bingoOwners[key];
     const ansText = getBingoCellAnswerText(cell);
-    const wasBoardSteal = Boolean(state.runtime.bingoStealMode) || (curOwner && curOwner !== "missed" && curOwner !== teamId);
+    const isAlreadyOwnCell = curOwner === teamId;
+    const isOpponentOwned = Boolean(curOwner && curOwner !== "missed" && curOwner !== teamId);
+    const wasBoardSteal = !isAlreadyOwnCell && (Boolean(state.runtime.bingoStealMode) || isOpponentOwned);
+
+    if (isWin && isOpponentOwned && getTeamStealsLeft(tIdx) <= 0) {
+      SoundFX.wrong();
+      toast(`⚠️ ${team.name} nie ma już Kradzieży (0/${getMaxStealsPerTeam()}) — nie może przejąć pola rywala!`, "#ef4444");
+      return;
+    }
 
     consumeTeamMultiplier(tIdx);
 
     if (isWin) {
       if (wasBoardSteal) consumeTeamSteal(tIdx);
       const { streak, mult: sMult } = incrementTeamStreak(tIdx);
-      const pts = Math.round(basePts * mult * sMult);
+      const pts = Math.round(winBasePts * mult * sMult);
       const multNote = formatMultSummary(mult, streak, sMult);
       state.runtime.bingoOwners[key] = teamId;
       lastClaimedBingoKey = key;
+      const modBonusNote = applyHiddenModifierWinReward(key, tIdx);
       SoundFX.correct();
-      confetti.burst(wasBoardSteal ? 110 : sMult > 1 ? 95 : 65, [team.color, "#fbbf24"]);
+      confetti.burst(wasBoardSteal || modBonusNote ? 115 : sMult > 1 ? 95 : 65, [team.color, "#fbbf24"]);
       changeTeamScore(tIdx, pts, wasBoardSteal ? `🔥 PRZEJĘCIE BINGO!${multNote}` : `BINGO${multNote}`, false);
       showAnswerRevealSplash({
         tag: wasBoardSteal ? `🔥 PRZEJĘCIE POLA! — ${team.icon} ${team.name}` : `✅ ${team.icon} ${team.name} — ZALICZONE!`,
         answerText: ansText || "POPRAWNA ODPOWIEDŹ!",
-        subText: `+${pts} PKT${multNote}`,
+        subText: `+${pts} PKT${multNote}${modBonusNote ? ` • ${modBonusNote}` : ""}`,
         color: wasBoardSteal ? "#f97316" : "#10b981",
         sound: "correct"
       });
@@ -1337,20 +2857,26 @@
     }
 
     // PORAŻKA PIERWSZEJ DRUŻYNY (błędna odpowiedź lub koniec czasu):
-    // Jeśli przeciwna drużyna ma dostępne Kradzieże (Steal > 0) -> NIE pokazuj jeszcze odpowiedzi, daj wybór KRADZIEŻY!
-    const origPts = Math.round(basePts * mult);
+    // Ukryty modyfikator ×2 podwaja WYŁĄCZNIE nagrodę za poprawną odpowiedź — nie podwaja kary!
+    const origPts = Math.round(rawBasePts * mult);
     const origShielded = consumeTeamShield(tIdx);
     const rivalIdx = 1 - tIdx;
+    const rivalTeamId = rivalIdx === 0 ? "team1" : "team2";
     const rivalSteals = getTeamStealsLeft(rivalIdx);
+    const canOfferReboundSteal = rivalSteals > 0 && curOwner !== rivalTeamId && !hasLuckGame(cell);
 
-    if (rivalSteals > 0) {
+    if (canOfferReboundSteal) {
       pauseQuestionTimer(true);
       state.runtime.bingoAnswerShown = false;
+      state.runtime.estimateReveal = null;
+      state.runtime.estimateChecked = false;
+      state.runtime.orderCheckResult = null;
+      state.runtime.pairCheckResult = null;
       state.runtime.bingoStealOffer = {
         phase: "offer",
         origTeamIdx: tIdx,
         rivalTeamIdx: rivalIdx,
-        basePts,
+        basePts: winBasePts,
         origPts,
         origMult: mult,
         origShielded,
@@ -1359,18 +2885,19 @@
       // Pokaż obie drużyny podczas decyzji o kradzieży (albo po akceptacji przejdzie w zoom kradnącej!)
       state.runtime.spotlight = { kind: "team", teamIdx: "both" };
       SoundFX.wrong();
-      toast(`🦊 ${team.name} nie trafiło! Czy ${state.config.teams[rivalIdx].name} KRADNIE pole?`, "#f97316");
+      announceAll(`🦊 ${team.name} nie trafiło! Czy ${state.config.teams[rivalIdx].name} KRADNIE pole?`, "#f97316", "wrong");
       saveState();
       renderScoreboardBar();
       renderSpotlight();
       return;
     }
 
-    // Przeciwnik nie ma już kradzieży — standardowe rozstrzygnięcie od razu!
+    // Przeciwnik nie ma już kradzieży (lub pole już należy do rywala) — standardowe rozstrzygnięcie od razu!
     if (curOwner !== "team1" && curOwner !== "team2") {
       state.runtime.bingoOwners[key] = "missed";
       lastClaimedBingoKey = key;
     }
+    markHiddenModifierTriggered(key);
     if (origShielded) {
       SoundFX.lifeline();
       showAnswerRevealSplash({
@@ -1411,19 +2938,25 @@
     }
 
     if (state.runtime.view === "clues") {
+      if (state.runtime.cluesAnswerShown) {
+        toast("ℹ️ Ta runda 4 Materiałów została już zakończona — przejdź do następnej (NEXT ▶)!", "#fbbf24");
+        return;
+      }
       const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex] || {};
       const rawCount = (state.runtime.cluesRevealed || []).filter(Boolean).length;
-      const effectiveCount = Math.max(1, rawCount - Number(state.runtime.cluesFreeRevealBonus || 0));
+      const effectiveCount = Math.max(1, rawCount);
       const ptsTable = state.config.fourClues.pointsByRevealed || [40, 30, 20, 10];
       const basePts = ptsTable[Math.max(0, Math.min(3, effectiveCount - 1))] ?? 10;
       const mult = getTeamMultiplier(tIdx);
       consumeTeamMultiplier(tIdx);
 
       if (isWin) {
+        stopAllActiveMedia($("#view-clues"));
         const { streak, mult: sMult } = incrementTeamStreak(tIdx);
         const pts = Math.round(basePts * mult * sMult);
         const multNote = formatMultSummary(mult, streak, sMult);
         state.runtime.cluesAnswerShown = true;
+        window.TurniejNet?.resetBuzzer();
         SoundFX.correct();
         confetti.burst(sMult > 1 ? 95 : 65, [team.color, "#fbbf24"]);
         changeTeamScore(tIdx, pts, `4 MATERIAŁY${multNote}`, false);
@@ -1435,7 +2968,7 @@
           sound: "correct"
         });
       } else {
-        const pts = Math.round(basePts * mult);
+        const penaltyPts = getFourCluesWrongPenalty(basePts, mult);
         const shielded = consumeTeamShield(tIdx);
         if (shielded) {
           saveState();
@@ -1450,13 +2983,15 @@
         } else {
           resetTeamStreak(tIdx);
           SoundFX.wrong();
-          changeTeamScore(tIdx, -pts, fromTimeout ? "⏱️ CZAS MINĄŁ" : mult === 2 ? "4 MATERIAŁY ⚡2×" : "4 MATERIAŁY", false);
+          if (penaltyPts > 0) {
+            changeTeamScore(tIdx, -penaltyPts, fromTimeout ? "⏱️ CZAS MINĄŁ" : mult === 2 ? "4 MATERIAŁY ⚡2×" : "4 MATERIAŁY", false);
+          }
           showAnswerRevealSplash({
             tag: fromTimeout
               ? `⏱️ CZAS MINĄŁ — PORAŻKA ${team.icon} ${team.name}!`
               : `❌ ${team.icon} ${team.name} — PUDŁO!`,
-            answerText: state.runtime.cluesAnswerShown ? (round.answer || "Błąd") : (fromTimeout ? "Koniec czasu!" : "Błędna odpowiedź!"),
-            subText: `-${pts} PKT${mult === 2 ? " (⚡2×)" : ""}`,
+            answerText: fromTimeout ? "Koniec czasu!" : "Błędna odpowiedź!",
+            subText: penaltyPts > 0 ? `-${penaltyPts} PKT${mult === 2 ? " (⚡2×)" : ""}` : "0 PKT",
             color: "#ef4444",
             sound: "wrong"
           });
@@ -1483,14 +3018,188 @@
     changeTeamScore(tIdx, isWin ? 5 : -5, "", false);
   }
 
+  function ensureAuctionWalletRuntime(rt = state?.runtime, cfg = state?.config) {
+    if (!rt) return;
+    if (cfg?.auction) {
+      if (cfg.auction.startingChips === undefined) cfg.auction.startingChips = 200;
+      if (cfg.auction.chipsToPtsRate === undefined) cfg.auction.chipsToPtsRate = 1;
+      if (cfg.auction.loanAmount === undefined) cfg.auction.loanAmount = 100;
+      if (cfg.auction.loanFeePct === undefined) cfg.auction.loanFeePct = 15;
+      if (cfg.auction.maxLoansPerTeam === undefined) cfg.auction.maxLoansPerTeam = 2;
+    }
+    const startChips = Math.max(0, Number(cfg?.auction?.startingChips ?? 200));
+    if (!Array.isArray(rt.auctionWallets) || rt.auctionWallets.length < 2) {
+      rt.auctionWallets = [startChips, startChips];
+    }
+    if (!Array.isArray(rt.auctionLoansTaken) || rt.auctionLoansTaken.length < 2) {
+      rt.auctionLoansTaken = [0, 0];
+    }
+    if (!Array.isArray(rt.auctionLoanDebt) || rt.auctionLoanDebt.length < 2) {
+      rt.auctionLoanDebt = [0, 0];
+    }
+    if (!Array.isArray(rt.auctionPassed) || rt.auctionPassed.length < 2) {
+      rt.auctionPassed = [false, false];
+    }
+    const defSec = Math.max(5, Number(cfg?.auction?.timerSeconds ?? 30));
+    if (!rt.auctionTimer || typeof rt.auctionTimer !== "object") {
+      rt.auctionTimer = { duration: defSec, remaining: defSec, running: false, endAt: 0 };
+    }
+    if (typeof rt.auctionSettled !== "boolean") rt.auctionSettled = false;
+    if (rt.auctionSettlementInfo === undefined) rt.auctionSettlementInfo = null;
+  }
+
+  function getAuctionStartingChips() {
+    return Math.max(0, Number(state.config.auction?.startingChips ?? 200));
+  }
+
+  function getAuctionChipsRatio() {
+    const r = Number(state.config.auction?.chipsToPtsRate ?? 1);
+    return Number.isFinite(r) && r > 0 ? r : 1;
+  }
+
+  function getAuctionLoanConfig() {
+    return {
+      amount: Math.max(10, Number(state.config.auction?.loanAmount ?? 100)),
+      feePct: Math.max(0, Number(state.config.auction?.loanFeePct ?? 15)),
+      maxLoans: Math.max(0, Number(state.config.auction?.maxLoansPerTeam ?? 2))
+    };
+  }
+
+  function hasAuctionActivity() {
+    ensureAuctionWalletRuntime();
+    const startChips = getAuctionStartingChips();
+    return (
+      Object.keys(state.runtime.auctionDone || {}).length > 0 ||
+      Number(state.runtime.auctionLoansTaken[0] || 0) > 0 ||
+      Number(state.runtime.auctionLoansTaken[1] || 0) > 0 ||
+      Number(state.runtime.auctionWallets[0]) !== startChips ||
+      Number(state.runtime.auctionWallets[1]) !== startChips
+    );
+  }
+
+  function getTeamAuctionWallet(teamIdx) {
+    ensureAuctionWalletRuntime();
+    return Number(state.runtime.auctionWallets[teamIdx] || 0);
+  }
+
+  function takeAuctionBankLoan(teamIdx, actorName = null) {
+    if (!window.TurniejNet?.isHost()) return false;
+    ensureAuctionWalletRuntime();
+    const team = state.config.teams[teamIdx];
+    if (!team) return false;
+    const { amount, feePct, maxLoans } = getAuctionLoanConfig();
+    const taken = Number(state.runtime.auctionLoansTaken[teamIdx] || 0);
+    if (maxLoans <= 0 || taken >= maxLoans) {
+      SoundFX.wrong();
+      if (actorName) {
+        announceTeam(teamIdx, `🏦 ${team.name} wykorzystało limit pożyczek (${maxLoans}/${maxLoans})!`, "#ef4444", "wrong");
+      } else {
+        toast(`🏦 ${team.name} wykorzystało limit pożyczek (${maxLoans}/${maxLoans})!`, "#ef4444");
+      }
+      return false;
+    }
+    if (state.runtime.auctionSettled) unsettleAuctionFromMatchScore(true);
+
+    let curWallet = Number(state.runtime.auctionWallets[teamIdx] || 0);
+    let shiftedDeficit = 0;
+    // Jeśli portfel był na minusie (np. po ryzykownym ⚡2×), przesuwamy stary minus do długu (0% ekstra prowizji),
+    // żeby pożyczka dała pełną siłę licytacyjną +amount 🪙!
+    if (curWallet < 0) {
+      shiftedDeficit = Math.abs(curWallet);
+      curWallet = 0;
+    }
+    const repayWithFee = Math.round(amount * (1 + feePct / 100));
+    state.runtime.auctionWallets[teamIdx] = curWallet + amount;
+    state.runtime.auctionLoansTaken[teamIdx] = taken + 1;
+    state.runtime.auctionLoanDebt[teamIdx] = Number(state.runtime.auctionLoanDebt[teamIdx] || 0) + shiftedDeficit + repayWithFee;
+
+    SoundFX.lifeline();
+    const whoPrefix = actorName ? `👑 ${actorName} (${team.icon} ${team.name})` : `${team.icon} ${team.name}`;
+    announceAll(
+      `🏦 ${whoPrefix} bierze pożyczkę +${amount} 🪙 (spłata na Finał: -${repayWithFee} 🪙${feePct > 0 ? `, ${feePct}% prowizji` : ""})!`,
+      "#fbbf24",
+      "lifeline"
+    );
+    saveState();
+    renderAuction();
+    return true;
+  }
+
+  function settleAuctionToMatchScore(fromPodium = false) {
+    if (!window.TurniejNet?.isHost()) return false;
+    ensureAuctionWalletRuntime();
+    if (state.runtime.auctionSettled) return false;
+    if (fromPodium && !hasAuctionActivity()) return false;
+
+    stopAuctionTimer();
+    cancelAuctionRoulette();
+    refundAuctionEscrow(true);
+    if (state.runtime.auctionStage !== "pick") {
+      state.runtime.auctionStage = "pick";
+      state.runtime.auctionBid = 0;
+      state.runtime.auctionLeaderIdx = null;
+      state.runtime.auctionActiveCatId = null;
+      state.runtime.auctionAnswerShown = false;
+      hostLocalPeek.auction = false;
+      resetAuctionTimer();
+      autoResetTimerIfIdle();
+    }
+    const ratio = getAuctionChipsRatio();
+    const rawChips = [Number(state.runtime.auctionWallets[0] || 0), Number(state.runtime.auctionWallets[1] || 0)];
+    const debt = [Number(state.runtime.auctionLoanDebt[0] || 0), Number(state.runtime.auctionLoanDebt[1] || 0)];
+    const netChips = [rawChips[0] - debt[0], rawChips[1] - debt[1]];
+    const appliedPts = [Math.round(netChips[0] * ratio), Math.round(netChips[1] * ratio)];
+
+    for (let i = 0; i < 2; i++) {
+      state.config.teams[i].score = Number(state.config.teams[i].score || 0) + appliedPts[i];
+      if (appliedPts[i] !== 0) {
+        recordModePoints("auction", i, appliedPts[i]);
+        spawnScoreShower(i, appliedPts[i]);
+      }
+    }
+
+    state.runtime.auctionSettled = true;
+    state.runtime.auctionSettlementInfo = { appliedPts, rawChips, debt, netChips, ratio };
+    SoundFX.jackpot();
+    saveState();
+    renderScoreboardBar();
+    renderLobby();
+    renderAuction();
+    return true;
+  }
+
+  function unsettleAuctionFromMatchScore(silent = false) {
+    if (!window.TurniejNet?.isHost()) return false;
+    ensureAuctionWalletRuntime();
+    const info = state.runtime.auctionSettlementInfo;
+    if (!state.runtime.auctionSettled || !info) return false;
+    const applied = info.appliedPts || [0, 0];
+    for (let i = 0; i < 2; i++) {
+      const pts = Number(applied[i] || 0);
+      state.config.teams[i].score = Number(state.config.teams[i].score || 0) - pts;
+      if (pts !== 0) recordModePoints("auction", i, -pts);
+    }
+    state.runtime.auctionSettled = false;
+    state.runtime.auctionSettlementInfo = null;
+    if (!silent) {
+      SoundFX.click();
+      toast("↩ Cofnięto rozliczenie Licytacji — możecie grać dalej!", "#38bdf8");
+    }
+    saveState();
+    renderScoreboardBar();
+    renderLobby();
+    renderAuction();
+    return true;
+  }
+
   function refundAuctionEscrow(silent = false) {
+    ensureAuctionWalletRuntime();
     const esc = state.runtime.auctionEscrow;
     if (esc && esc.teamIdx !== null && Number(esc.amount || 0) > 0) {
       const tIdx = Number(esc.teamIdx);
       const amt = Number(esc.amount);
       if (state.config.teams[tIdx]) {
-        state.config.teams[tIdx].score = Number(state.config.teams[tIdx].score || 0) + amt;
-        if (!silent) spawnScoreShower(tIdx, amt);
+        state.runtime.auctionWallets[tIdx] = Number(state.runtime.auctionWallets[tIdx] || 0) + amt;
       }
     }
     state.runtime.auctionEscrow = { teamIdx: null, amount: 0 };
@@ -1498,6 +3207,8 @@
 
   function resolveAuctionQuestion(isCorrect, fromTimeout = false) {
     if (!window.TurniejNet?.isHost()) return;
+    ensureAuctionWalletRuntime();
+    if (state.runtime.auctionSettled) unsettleAuctionFromMatchScore(true);
     const idx = state.runtime.auctionLeaderIdx ?? activeControlTeamIdx;
     const team = state.config.teams[idx];
     const mult = getTeamMultiplier(idx);
@@ -1517,12 +3228,16 @@
       state.runtime.auctionDone[catId] = { winnerIdx: idx, bid: profit, correct: true };
       SoundFX.correct();
       confetti.burst(sMult > 1 ? 115 : 85, [team.color, "#fbbf24"]);
-      // Zwróć zablokowaną stawkę (escrow) + dodaj wygraną! Efekt netto względem stanu sprzed licytacji = +profit!
-      changeTeamScore(idx, escAmt + profit, `LICYTACJA${multNote}`, false);
+      // Zwróć zablokowane żetony (escrow) + dodaj wygraną do Portfela Licytacji!
+      state.runtime.auctionWallets[idx] = Number(state.runtime.auctionWallets[idx] || 0) + escAmt + profit;
+      const ms = ensureMatchStats();
+      if (!ms.bestAuction || profit > Number(ms.bestAuction.bid || 0)) {
+        ms.bestAuction = { teamIdx: idx, bid: profit, catName: cat.name || "Kategoria" };
+      }
       showAnswerRevealSplash({
         tag: `✅ ${team.icon} ${team.name} — WYGRANA LICYTACJA!`,
         answerText: cat.answer || "POPRAWNA ODPOWIEDŹ!",
-        subText: `+${profit} PKT${multNote}${escAmt > 0 ? ` (+ zwrot ${escAmt} z puli)` : ""}`,
+        subText: `+${profit} 🪙${multNote} • Portfel: ${state.runtime.auctionWallets[idx]} 🪙`,
         color: "#10b981",
         sound: "correct"
       });
@@ -1532,30 +3247,28 @@
       state.runtime.auctionDone[catId] = { winnerIdx: idx, bid: shielded ? 0 : totalRisk, correct: false };
       if (shielded) {
         SoundFX.lifeline();
-        if (escAmt > 0) changeTeamScore(idx, escAmt, "ZWROT STAWKI (TARCZA)", false);
+        if (escAmt > 0) state.runtime.auctionWallets[idx] = Number(state.runtime.auctionWallets[idx] || 0) + escAmt;
         showAnswerRevealSplash({
           tag: `🛡️ BEZPIECZNY ZAKŁAD OBRONIŁ ${team.name.toUpperCase()}!`,
           answerText: cat.answer || "Błędna odpowiedź",
-          subText: `0 PKT (zwrot ${escAmt} PKT z puli)`,
+          subText: `0 🪙 (zwrot ${escAmt} 🪙 do portfela)`,
           color: "#38bdf8",
           sound: "lifeline"
         });
       } else {
         resetTeamStreak(idx);
         SoundFX.wrong();
-        // Stawka escAmt już zeszła z konta przy licytowaniu! Jeśli było 2× lub brak escrow, dopisz tylko różnicę!
+        // Stawka escAmt już zeszła z portfela przy licytowaniu! Jeśli było ⚡2×, dopisz różnicę (ryzyko w obie strony)!
         const extraPenalty = totalRisk - escAmt;
         if (extraPenalty !== 0) {
-          changeTeamScore(idx, -extraPenalty, fromTimeout ? "⏱️ CZAS MINĄŁ" : mult === 2 ? "LICYTACJA ⚡2× — BŁĄD" : "LICYTACJA — BŁĄD", false);
-        } else {
-          spawnScoreShower(idx, -totalRisk);
+          state.runtime.auctionWallets[idx] = Number(state.runtime.auctionWallets[idx] || 0) - extraPenalty;
         }
         showAnswerRevealSplash({
           tag: fromTimeout
             ? `⏱️ CZAS MINĄŁ — PRZEGRANA LICYTACJA ${team.icon} ${team.name}!`
             : `❌ ${team.icon} ${team.name} — PRZEGRANA LICYTACJA`,
           answerText: cat.answer || "Błędna odpowiedź",
-          subText: `-${totalRisk} PKT${mult === 2 ? " (⚡2×)" : ""}`,
+          subText: `-${totalRisk} 🪙${mult === 2 ? " (⚡2×)" : ""} • Portfel: ${state.runtime.auctionWallets[idx]} 🪙`,
           color: "#ef4444",
           sound: "wrong"
         });
@@ -1566,11 +3279,22 @@
     state.runtime.auctionStage = "pick";
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
+    state.runtime.auctionPassed = [false, false];
     state.runtime.auctionActiveCatId = null;
     state.runtime.auctionAnswerShown = false;
-    state.runtime.abcdExpanded = false;
     state.runtime.abcdSelected = null;
     state.runtime.abcdEliminated = [];
+    state.runtime.orderBlocks = [];
+    state.runtime.orderCheckResult = null;
+    state.runtime.pairRightOrder = [];
+    state.runtime.pairLinks = {};
+    state.runtime.pairLockedLefts = [];
+    state.runtime.pairCheckResult = null;
+    state.runtime.estimateGuess = null;
+    state.runtime.estimateChecked = false;
+    state.runtime.estimateHintUsed = false;
+    state.runtime.estimateHintRange = null;
+    state.runtime.estimateReveal = null;
     hostLocalPeek.auction = false;
     resetAuctionTimer();
     autoResetTimerIfIdle();
@@ -1583,14 +3307,33 @@
   function factoryResetToBasic() {
     if (!window.TurniejNet?.isHost()) return;
     if (!confirm("Zresetować WSZYSTKIE ustawienia, punkty i pytania do wersji podstawowej (BASIC)?")) return;
+    stopAuctionTimer();
+    cancelAuctionRoulette();
+    cancelToolsTimers();
+    if (bingoBonusHighlightTimer) {
+      clearTimeout(bingoBonusHighlightTimer);
+      bingoBonusHighlightTimer = null;
+    }
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem("turniej_o_grach_state_v1");
     numbersActionMode = null;
     numbersTradeFirstId = null;
+    numbersTradeTopup = { fromIdx: 0, amount: 0 };
     hostLocalPeek.bingo = false;
     hostLocalPeek.clues = false;
     hostLocalPeek.auction = false;
     state = loadState();
+    for (let i = 0; i < 2; i++) {
+      if (scoreRollRafs[i]) {
+        cancelAnimationFrame(scoreRollRafs[i]);
+        scoreRollRafs[i] = null;
+      }
+      displayedTeamScores[i] = Number(state.config.teams[i]?.score || 0);
+    }
+    lastAnimatedBidPulseId = 0;
+    lastAnimatedLifelinePulseId = 0;
+    activeControlTeamIdx = 0;
+    auctionTimeLeft = state.config.auction.timerSeconds || 30;
     window.TurniejNet?.hostClearSecretPeek();
     window.TurniejNet?.hostClearSecretClues();
     window.TurniejNet?.resetBuzzer();
@@ -1607,13 +3350,11 @@
   }
 
   function getTeamMultiplier(teamIdx) {
-    return state.runtime.activeDoubleTeamIdx === teamIdx ? 2 : 1;
+    return hasTeamDouble(teamIdx) ? 2 : 1;
   }
 
   function consumeTeamMultiplier(teamIdx) {
-    if (state.runtime.activeDoubleTeamIdx === teamIdx) {
-      state.runtime.activeDoubleTeamIdx = null;
-    }
+    setTeamDouble(teamIdx, false);
   }
 
   // -------------------- LICZNIK CZASU NA ODPOWIEDŹ (ZSYNCHRONIZOWANY HOST + GRACZE) --------------------
@@ -1683,7 +3424,7 @@
     renderAllQTimers();
   }
 
-  function addQuestionTimerSeconds(delta = 15) {
+  function addQuestionTimerSeconds(delta = 15, silent = false) {
     if (!window.TurniejNet?.isHost()) return;
     const qt = getQTimer();
     const cur = getQTimerRemainingSec();
@@ -1692,10 +3433,15 @@
     qt.remaining = next;
     if (qt.running) qt.endAt = Date.now() + next * 1000;
     qTimerExpiredNotified = false;
-    SoundFX.lifeline();
-    saveState();
-    renderAllQTimers();
-    toast(`⏱️ Dodano +${delta}s do licznika odpowiedzi!`, "#00e5ff");
+    lastQTimerWholeSec = Math.ceil(next);
+    if (!silent) {
+      SoundFX.lifeline();
+      saveState();
+      renderAllQTimers();
+      announceAll(`⏱️ Dodano +${delta}s do licznika odpowiedzi!`, "#00e5ff", "lifeline");
+    } else {
+      renderAllQTimers();
+    }
   }
 
   function buildQTimerHtml() {
@@ -1731,6 +3477,77 @@
     });
   }
 
+  function evaluateSelectedAnswerOnTimeout() {
+    const activeItem = state.runtime.bingoActiveKey
+      ? state.config.bingo.cells[state.runtime.bingoActiveKey]
+      : state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId
+      ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
+      : null;
+    if (!activeItem) return { hasSelection: false, isWin: false, label: "" };
+
+    // 1. Prawda / Fałsz
+    if (hasTrueFalse(activeItem) && state.runtime.tfSelected) {
+      const sel = String(state.runtime.tfSelected).toLowerCase();
+      const cor = String(activeItem.tfAnswer || "").toLowerCase();
+      return { hasSelection: true, isWin: sel === cor, label: sel === "true" ? "PRAWDA" : "FAŁSZ" };
+    }
+
+    // 2. Bloczki kolejnościowe
+    if (hasOrderBlocks(activeItem) && Array.isArray(state.runtime.orderBlocks) && state.runtime.orderBlocks.length) {
+      const sol = getItemOrderList(activeItem);
+      const blks = state.runtime.orderBlocks;
+      if (blks.length === sol.length) {
+        let okCount = 0;
+        blks.forEach((b, i) => {
+          if (b.text === sol[i]) okCount++;
+        });
+        return { hasSelection: true, isWin: okCount === sol.length, label: `kolejność ${okCount}/${sol.length}` };
+      }
+    }
+
+    // 3. Połącz w pary
+    if (hasMatchPairs(activeItem)) {
+      const links = state.runtime.pairLinks || {};
+      if (Object.keys(links).length > 0) {
+        const pairs = getItemMatchPairs(activeItem);
+        const rightOrder = Array.isArray(state.runtime.pairRightOrder) ? state.runtime.pairRightOrder : [];
+        let okCount = 0;
+        pairs.forEach((p, lIdx) => {
+          const rIdx = links[lIdx];
+          if (rIdx !== undefined && rIdx !== null && rightOrder[rIdx] === p.right) okCount++;
+        });
+        return { hasSelection: true, isWin: okCount === pairs.length, label: `pary ${okCount}/${pairs.length}` };
+      }
+    }
+
+    // 4. Strzał w cel (Estimate)
+    if (hasEstimateQuestion(activeItem)) {
+      const inp = $("#spotlight-modal:not(.hidden) [data-estimate-input]") || $("#input-estimate-guess") || $("[data-estimate-input]");
+      if (inp && inp.value !== "") state.runtime.estimateGuess = Number(inp.value);
+      const rawG = state.runtime.estimateGuess;
+      if (rawG !== null && rawG !== "" && Number.isFinite(Number(rawG))) {
+        const est = activeItem.estimate;
+        const target = Number(est.target);
+        const baseTol = Math.abs(Number(est.tolerance || 10));
+        const effTol = state.runtime.estimateHintUsed ? Math.round(baseTol * 2) : baseTol;
+        const guess = Number(rawG);
+        const hit = Math.abs(guess - target) <= effTol;
+        return { hasSelection: true, isWin: hit, label: `strzał ${guess}${est.unit ? " " + est.unit : ""}` };
+      }
+    }
+
+    // 5. ABCD
+    if (hasVisibleAbcd(activeItem) && state.runtime.abcdSelected) {
+      const sel = String(state.runtime.abcdSelected).toUpperCase();
+      const cor = String(activeItem.correctOption || "").toUpperCase();
+      if (cor) {
+        return { hasSelection: true, isWin: sel === cor, label: `opcja ${sel}` };
+      }
+    }
+
+    return { hasSelection: false, isWin: false, label: "" };
+  }
+
   setInterval(() => {
     const qt = getQTimer();
     if (!qt.running) return;
@@ -1759,14 +3576,31 @@
         qt.running = false;
         qt.remaining = 0;
         qt.endAt = 0;
-        const canAutoFail =
+        const isBingoTimeoutEligible = Boolean(state.runtime.bingoActiveKey) && state.runtime.bingoStealOffer?.phase !== "offer";
+        const isCluesTimeoutEligible =
+          state.runtime.view === "clues" &&
+          !state.runtime.cluesAnswerShown &&
+          state.runtime.spotlight?.kind === "team" &&
+          (state.runtime.spotlight.teamIdx === 0 || state.runtime.spotlight.teamIdx === 1);
+        const isAuctionTimeoutEligible =
+          state.runtime.view === "auction" &&
+          state.runtime.auctionStage === "question" &&
+          Boolean(state.runtime.auctionActiveCatId);
+        const canAutoResolve =
           state.config.meta.answerTimerAutoFail !== false &&
-          (Boolean(state.runtime.bingoActiveKey) ||
-            (state.runtime.view === "auction" && state.runtime.auctionStage === "question" && Boolean(state.runtime.auctionActiveCatId)) ||
-            (state.runtime.view === "clues" && state.runtime.spotlight?.kind === "team"));
-        if (canAutoFail) {
-          toast("⏱️ CZAS MINĄŁ — automatyczna porażka drużyny!", "#ef4444");
-          resolveActiveTeamOutcome(false, true);
+          (isBingoTimeoutEligible || isAuctionTimeoutEligible || isCluesTimeoutEligible);
+        if (canAutoResolve) {
+          const autoEval = evaluateSelectedAnswerOnTimeout();
+          if (autoEval.hasSelection && autoEval.isWin) {
+            toast(`⏱️ CZAS MINĄŁ — ZALICZONO zaznaczoną odpowiedź (${autoEval.label})!`, "#10b981");
+            resolveActiveTeamOutcome(true, true);
+          } else if (autoEval.hasSelection) {
+            toast(`⏱️ CZAS MINĄŁ — zaznaczona odpowiedź (${autoEval.label}) była błędna!`, "#ef4444");
+            resolveActiveTeamOutcome(false, true);
+          } else {
+            toast("⏱️ CZAS MINĄŁ — brak zaznaczonej odpowiedzi!", "#ef4444");
+            resolveActiveTeamOutcome(false, true);
+          }
         } else {
           toast("⏱️ CZAS NA ODPOWIEDŹ MINĄŁ!", "#ef4444");
           saveState();
@@ -1778,23 +3612,108 @@
     }
   }, 150);
 
+  // ZSYNCHRONIZOWANY 30-SEKUNDOWY TIMER MŁOTKA LICYTACJI (HOST + KAPITANOWIE + GRACZE)
+  setInterval(() => {
+    if (state?.runtime?.view !== "auction" || state?.runtime?.auctionStage !== "bidding") return;
+    const at = getAuctionTimer();
+    const rem = getAuctionTimerRemainingSec();
+    const whole = Math.ceil(rem);
+    const el = $("#auction-timer");
+    if (el) {
+      el.textContent = `${Math.max(0, whole)}s`;
+      el.classList.toggle("urgent", at.running && whole <= 5);
+    }
+    if (!at.running) return;
+    if (whole !== lastAuctionTimerWholeSec) {
+      lastAuctionTimerWholeSec = whole;
+      if (whole > 0 && whole <= 5) SoundFX.tick();
+    }
+    if (rem <= 0 && !auctionTimerExpiredNotified) {
+      auctionTimerExpiredNotified = true;
+      if (window.TurniejNet?.isHost()) {
+        at.running = false;
+        at.remaining = 0;
+        at.endAt = 0;
+        SoundFX.gavel();
+        if (state.runtime.auctionLeaderIdx !== null && state.runtime.auctionBid > 0) {
+          announceAll("🔨 MŁOTEK! Czas minął — SPRZEDANE!", "#fbbf24", "gavel");
+          lockAuctionToQuestion();
+        } else {
+          announceAll("⏱️ Czas młotka minął — brak ofert!", "#ef4444", "gavel");
+          saveState();
+          renderAuction();
+        }
+      }
+    }
+  }, 150);
+
   // -------------------- SANITYZACJA STANU DLA GRACZY (BEZ SPOILERÓW!) --------------------
   function buildPublicState() {
     const pub = deepClone(state);
-    // Ukryj wszystkie nieodsłonięte odpowiedzi i ukryte opcje ABCD w Bingo
+    if (pub.runtime?.qTimer?.running) {
+      pub.runtime.qTimer.remaining = getQTimerRemainingSec();
+    }
+    if (pub.runtime?.auctionTimer?.running) {
+      pub.runtime.auctionTimer.remaining = getAuctionTimerRemainingSec();
+    }
+    if (pub.runtime?.bingoStealOffer?.phase === "offer") {
+      pub.runtime.bingoAnswerShown = false;
+      pub.runtime.estimateReveal = null;
+      pub.runtime.estimateChecked = false;
+      pub.runtime.orderCheckResult = null;
+      pub.runtime.pairCheckResult = null;
+    }
+    // Ukryj wszystkie nieodsłonięte odpowiedzi i ukryte dane pól Bingo (zero spoilerów!)
     Object.keys(pub.config.bingo.cells).forEach((k) => {
       const c = pub.config.bingo.cells[k];
       const isActive = k === pub.runtime.bingoActiveKey;
       const isActiveAndRevealed = isActive && pub.runtime.bingoAnswerShown;
+      const tfVal = String(c.tfAnswer || "").toLowerCase();
+      const isTfCell = tfVal === "true" || tfVal === "false";
       if (!isActiveAndRevealed) {
         c.answer = "";
         c.correctOption = "";
+        c.orderItems = [];
+        c.tfAnswer = "";
+        if (isActive && isTfCell) c.isTrueFalse = true;
+        else delete c.isTrueFalse;
+        if (Array.isArray(c.matchPairs)) {
+          c.matchPairs = isActive ? c.matchPairs.map((p) => ({ left: p.left, right: "" })) : [];
+        }
+        if (c.estimate && typeof c.estimate === "object") {
+          if (isActive) c.estimate = { ...c.estimate, target: null };
+          else delete c.estimate;
+        }
       }
       if (!isActive) {
         c.question = "";
         c.options = [];
+        c.orderHint = "";
+        c.mediaUrl = "";
+        c.mediaType = "none";
+        delete c.isTrueFalse;
+        delete c.luckGame;
       }
     });
+    // Ukryj tajną zawartość skrzyń/sejfów w mini-grach Szczęścia aż do otwarcia!
+    if (pub.runtime?.luckState && !pub.runtime.luckState.resolved) {
+      const ls = pub.runtime.luckState;
+      if (Array.isArray(ls.items)) {
+        ls.items = ls.items.map((it) => (it?.eliminated ? { eliminated: true, label: it.label, icon: it.icon } : { hidden: true }));
+      }
+      delete ls.secretNextCard;
+    }
+    // Ukryj nieodkryte modyfikatory Bingo przed graczami online (widoczne dopiero po otwarciu pola)!
+    if (pub.runtime?.bingoHiddenModifiers && typeof pub.runtime.bingoHiddenModifiers === "object") {
+      const safeMods = {};
+      Object.entries(pub.runtime.bingoHiddenModifiers).forEach(([k, m]) => {
+        if (m && (m.triggered || m.revealed || k === pub.runtime.bingoActiveKey)) {
+          safeMods[k] = m;
+        }
+      });
+      pub.runtime.bingoHiddenModifiers = safeMods;
+    }
+
     // Ukryj nieodblurowane podpowiedzi oraz odpowiedź 4 Materiałów
     pub.config.fourClues.rounds = pub.config.fourClues.rounds.map((r, rIdx) => {
       const isCur = rIdx === pub.runtime.cluesRoundIndex;
@@ -1807,16 +3726,44 @@
         })
       };
     });
-    // Ukryj pytania i odpowiedzi Licytacji poza aktywnym pytaniem
+    // Ukryj pytania i odpowiedzi Licytacji poza aktywnym pytaniem (w tym nowe mechaniki: kolejność, pary, strzał w cel!)
     pub.config.auction.categories = pub.config.auction.categories.map((cat) => {
       const isActiveQ = pub.runtime.auctionStage === "question" && cat.id === pub.runtime.auctionActiveCatId;
-      return {
+      const isRevealed = isActiveQ && Boolean(pub.runtime.auctionAnswerShown);
+      const safePairs = Array.isArray(cat.matchPairs)
+        ? isActiveQ
+          ? isRevealed
+            ? cat.matchPairs
+            : cat.matchPairs.map((p) => ({ left: p.left, right: "" }))
+          : []
+        : undefined;
+      const safeEst =
+        cat.estimate && typeof cat.estimate === "object"
+          ? isActiveQ
+            ? isRevealed
+              ? cat.estimate
+              : { ...cat.estimate, target: null }
+            : undefined
+          : undefined;
+      const tfVal = String(cat.tfAnswer || "").toLowerCase();
+      const isTfCat = tfVal === "true" || tfVal === "false";
+      const out = {
         ...cat,
         question: isActiveQ ? cat.question : "",
-        answer: isActiveQ && pub.runtime.auctionAnswerShown ? cat.answer : "",
-        correctOption: isActiveQ && pub.runtime.auctionAnswerShown ? cat.correctOption || "" : "",
-        options: isActiveQ ? cat.options || [] : []
+        answer: isRevealed ? cat.answer : "",
+        correctOption: isRevealed ? cat.correctOption || "" : "",
+        tfAnswer: isRevealed ? cat.tfAnswer || "" : "",
+        options: isActiveQ ? cat.options || [] : [],
+        orderItems: isRevealed ? cat.orderItems || [] : [],
+        orderHint: isActiveQ ? cat.orderHint || "" : "",
+        ...(cat.mediaUrl !== undefined ? { mediaUrl: isActiveQ ? cat.mediaUrl : "" } : {}),
+        ...(cat.mediaType !== undefined ? { mediaType: isActiveQ ? cat.mediaType : "none" } : {}),
+        ...(safePairs !== undefined ? { matchPairs: safePairs } : {}),
+        ...(safeEst !== undefined ? { estimate: safeEst } : { estimate: undefined })
       };
+      if (isActiveQ && isTfCat && !isRevealed) out.isTrueFalse = true;
+      else delete out.isTrueFalse;
+      return out;
     });
     // Ukryj zawartość zakrytych kart Numerków
     pub.runtime.numbersPeek = false;
@@ -1885,18 +3832,22 @@
     }
   }
 
-  function changeTeamScore(teamIdx, delta, reason = "", showSplash = true) {
+  function changeTeamScore(teamIdx, delta, reason = "", showSplash = true, statMode = null) {
     const team = state.config.teams[teamIdx];
     if (!team) return;
-    team.score = Number(team.score || 0) + Number(delta || 0);
+    const d = Number(delta || 0);
+    team.score = Number(team.score || 0) + d;
+    if (statMode !== false && d !== 0) {
+      recordModePoints(statMode || inferScoreMode(reason, state.runtime.view), teamIdx, d);
+    }
     saveState();
     renderScoreboardBar(teamIdx);
-    spawnScoreShower(teamIdx, delta);
+    spawnScoreShower(teamIdx, d);
     renderLobby();
     if (state.runtime.spotlight?.kind === "team") renderSpotlight();
     if (state.runtime.podiumOpen) renderPodiumModal();
     if (state.runtime.view === "auction" && state.runtime.auctionStage === "bidding") renderAuction();
-    if (showSplash && Number(delta) !== 0) showScoreSplash(teamIdx, delta, reason, true);
+    if (showSplash && d !== 0) showScoreSplash(teamIdx, d, reason, true);
   }
 
   function openScoreEditModal(teamIdx) {
@@ -1923,6 +3874,7 @@
     if (!team) return;
     const diff = raw - Number(team.score || 0);
     team.score = raw;
+    if (diff !== 0) recordModePoints("other", scoreEditTeamIdx, diff);
     $("#score-edit-modal").classList.add("hidden");
     saveState();
     renderScoreboardBar(scoreEditTeamIdx);
@@ -2016,7 +3968,58 @@
     return esc(team.icon || "⭐");
   }
 
+  let lastAnimatedLifelinePulseId = 0;
+  let lastAnimatedLifelinePulseLocalAt = 0;
+
+  function isLifelineJustActivated(tIdx, mode, lIdx) {
+    const p = state.runtime?.lastLifelinePulse;
+    if (!p || !p.id) return false;
+    if (p.id !== lastAnimatedLifelinePulseId) {
+      lastAnimatedLifelinePulseId = p.id;
+      lastAnimatedLifelinePulseLocalAt = Date.now();
+    }
+    return (
+      Number(p.teamIdx) === Number(tIdx) &&
+      p.mode === mode &&
+      Number(p.lIdx) === Number(lIdx) &&
+      Date.now() - lastAnimatedLifelinePulseLocalAt < 1800
+    );
+  }
+
+  function animateScoreboardRoll(idx, fromVal, toVal) {
+    if (scoreRollRafs[idx]) {
+      cancelAnimationFrame(scoreRollRafs[idx]);
+      scoreRollRafs[idx] = null;
+    }
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const scoreEl = $(`[data-sb-score="${idx}"]`);
+    if (reduced || !scoreEl || fromVal === toVal) {
+      displayedTeamScores[idx] = toVal;
+      if (scoreEl) scoreEl.textContent = String(toVal);
+      return;
+    }
+    const duration = Math.min(520, Math.max(240, Math.abs(toVal - fromVal) * 2.5));
+    const startAt = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - startAt) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const cur = Math.round(fromVal + (toVal - fromVal) * eased);
+      displayedTeamScores[idx] = cur;
+      const el = $(`[data-sb-score="${idx}"]`);
+      if (el) el.textContent = String(cur);
+      if (t < 1) {
+        scoreRollRafs[idx] = requestAnimationFrame(step);
+      } else {
+        scoreRollRafs[idx] = null;
+        displayedTeamScores[idx] = toVal;
+        if (el) el.textContent = String(toVal);
+      }
+    };
+    scoreRollRafs[idx] = requestAnimationFrame(step);
+  }
+
   async function renderScoreboardBar(bumpedIdx = -1) {
+    const seq = ++scoreboardRenderSeq;
     const bar = $("#scoreboard-bar");
     const isHost = window.TurniejNet?.isHost();
     const mySlot = window.TurniejNet?.getMySlot();
@@ -2031,14 +4034,16 @@
       sizeClass: "size-host",
       editableTarget: isHost ? "host" : ""
     });
+    if (seq !== scoreboardRenderSeq) return;
 
     const camOn = isHost && window.TurniejNet?.isCamEnabled();
     const micOn = isHost && window.TurniejNet?.isMicEnabled();
     const maxSteals = getMaxStealsPerTeam();
+    const prevDisplayed = [Number(displayedTeamScores[0] || 0), Number(displayedTeamScores[1] || 0)];
 
     const renderTeam = (team, idx) => {
-      const has2x = state.runtime.activeDoubleTeamIdx === idx;
-      const hasShield = state.runtime.activeShieldTeamIdx === idx;
+      const has2x = hasTeamDouble(idx);
+      const hasShield = hasTeamShield(idx);
       const streak = getTeamStreak(idx);
       const streakMult = getStreakMultiplierForCount(streak);
       const stealsLeft = getTeamStealsLeft(idx);
@@ -2055,11 +4060,14 @@
       const escrowAmt = state.runtime.auctionEscrow?.teamIdx === idx ? Number(state.runtime.auctionEscrow.amount || 0) : 0;
       const isActiveCtrl = isHost && activeControlTeamIdx === idx;
       const canEditLogo = isHost || (isCap && mySlot?.teamIdx === idx);
+      const targetScore = Number(team.score || 0);
+      const scoreDelta = targetScore - prevDisplayed[idx];
+      const scoreCls = `${bumpedIdx === idx || scoreDelta !== 0 ? "bump" : ""} ${scoreDelta > 0 ? "is-gain" : scoreDelta < 0 ? "is-loss" : ""}`;
 
       const statusIcons = [];
       if (streak >= 1) {
         const sLabel = streakMult > 1 ? `🔥 Seria ${streak} • ×${streakMult}` : `🔥 Seria ${streak}`;
-        statusIcons.push(`<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""}" title="Seria poprawnych odpowiedzi (2=×1.25, 3=×1.5, 4+=×2)">${sLabel}</span>`);
+        statusIcons.push(`<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""}" title="Seria poprawnych odpowiedzi (2=×1.1, 3=×1.25, 4+=×1.5)">${sLabel}</span>`);
       }
       if (hasSteal) {
         statusIcons.push(`<span class="status-icon-pill status-pill-steal" title="Aktywna Kradzież / Przejęcie pola!">🦊 KRADZIEŻ (${stealsLeft}/${maxSteals})</span>`);
@@ -2090,7 +4098,7 @@
             </div>
           </div>
           <div class="sb-score-wrap">
-            <div class="sb-score ${bumpedIdx === idx ? "bump" : ""} ${isHost ? "clickable-score" : ""}" ${isHost ? `data-score-custom="${idx}" title="Kliknij, aby ręcznie ustawić punkty drużyny"` : ""}>${team.score}</div>
+            <div class="sb-score ${scoreCls} ${isHost ? "clickable-score" : ""}" data-sb-score="${idx}" ${isHost ? `data-score-custom="${idx}" title="Kliknij, aby ręcznie ustawić punkty drużyny"` : ""}>${scoreDelta !== 0 ? prevDisplayed[idx] : targetScore}</div>
           </div>
         </div>
         <div class="sb-status-strip">${statusIcons.join("")}</div>
@@ -2115,6 +4123,14 @@
     `;
 
     bar.innerHTML = `${renderTeam(state.config.teams[0], 0)}${hostCardHtml}${renderTeam(state.config.teams[1], 1)}`;
+    for (let idx = 0; idx < 2; idx++) {
+      const targetScore = Number(state.config.teams[idx]?.score || 0);
+      if (targetScore !== prevDisplayed[idx]) {
+        animateScoreboardRoll(idx, prevDisplayed[idx], targetScore);
+      } else {
+        displayedTeamScores[idx] = targetScore;
+      }
+    }
     window.TurniejNet?.attachStreamsToDOM();
   }
 
@@ -2178,6 +4194,7 @@
   }
 
   async function renderPlayersDocks() {
+    const seq = ++docksRenderSeq;
     const showDocks = state.runtime.docksVisible && state.runtime.view !== "lobby";
     $("#arena-shell").classList.toggle("no-docks", !showDocks);
     if (!showDocks) return;
@@ -2235,6 +4252,7 @@
           })
         )
       ).join("");
+      if (seq !== docksRenderSeq) return;
 
       const emptyDockNote = !team.players.length
         ? `<div class="muted" style="text-align:center;font-size:0.78rem;padding:12px 4px">Brak graczy (0/2)</div>`
@@ -2244,17 +4262,29 @@
       const llModeLabel = LIFELINE_MODES.find((m) => m.id === llMode)?.label || "🎯 Bingo";
       const modeLifelines = getTeamLifelines(team, llMode);
       const qActiveNow = isQuestionActive();
+      const isMyPlayerTeam = !isHost && mySlot && Number(mySlot.teamIdx) === idx;
+      const inPlayableMode = ["bingo", "clues", "auction", "numbers"].includes(state.runtime.view);
       const lifelinesHtml = modeLifelines
         .map((l, lIdx) => {
           const sug = getSuggestionMeta("lifeline", l.id);
           const timing = getLifelineTiming(l);
           const recNow = (qActiveNow && timing === "during") || (!qActiveNow && timing === "before");
+          const canPlayerClick = Boolean(isMyPlayerTeam && inPlayableMode && !l.used && getLifelineCharges(l) > 0);
+          const lockForPlayer = !isHost && !canPlayerClick;
+          const tip = canPlayerClick
+            ? `Kliknij, aby AKTYWOWAĆ (bez możliwości cofnięcia!): ${l.desc || l.name}`
+            : l.used && !isHost
+            ? `Zużyte koło ratunkowe (nie można cofnąć)`
+            : l.desc || l.name;
+          const justAct = isLifelineJustActivated(idx, llMode, lIdx);
           return `
-          <button class="lifeline-pill ll-${timing} ${recNow ? "is-recommended-now" : ""} ${l.used ? "used" : ""} ${sug.cls}"
+          <button class="lifeline-pill ll-${timing} ${recNow ? "is-recommended-now" : ""} ${l.used ? "used" : ""} ${justAct ? "just-activated" : ""} ${canPlayerClick ? "is-player-usable" : ""} ${sug.cls}"
             data-toggle-lifeline="${idx}:${llMode}:${lIdx}"
-            title="${esc(l.desc || l.name)}">
+            ${lockForPlayer ? "disabled" : ""}
+            title="${esc(tip)}">
             <span>${esc(l.icon || "⭐")}</span>
             <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.name)}</span>
+            ${getLifelineCharges(l) > 1 ? `<span class="ll-charge-badge">×${getLifelineCharges(l)}</span>` : ""}
             ${sug.matches.length ? `<span class="lifeline-suggest-tag" style="background:${esc(team.color)};color:${idx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>` : getLifelineTimingTag(l, llMode)}
           </button>`;
         })
@@ -2323,6 +4353,7 @@
   }
 
   async function renderLobby() {
+    const seq = ++lobbyRenderSeq;
     $("#lobby-rules-list").innerHTML = state.config.meta.rules
       .map((r) => `<li><span>${esc(r)}</span></li>`)
       .join("");
@@ -2369,6 +4400,7 @@
           })
         )
       ).join("");
+      if (seq !== lobbyRenderSeq) return;
 
       const lobbyLifelines = getTeamLifelines(team, "bingo");
       const lifelinesHtml = lobbyLifelines
@@ -2434,42 +4466,159 @@
     if (bState.entries.length && isNewFirst) {
       const first = bState.entries[0];
       showBuzzerSplash(first);
-      if (autoZoomEnabled && window.TurniejNet?.isHost()) {
-        activeControlTeamIdx = first.teamIdx;
-        state.runtime.spotlight = { kind: "team", teamIdx: first.teamIdx };
+      if (window.TurniejNet?.isHost()) {
+        const ms = ensureMatchStats();
+        if (first.teamIdx === 0 || first.teamIdx === 1) {
+          ms.buzzerFirstByTeam[first.teamIdx] = Number(ms.buzzerFirstByTeam[first.teamIdx] || 0) + 1;
+        }
+        const pName = String(first.playerName || "Gracz");
+        if (!ms.buzzerWinsByPlayer[pName]) ms.buzzerWinsByPlayer[pName] = { count: 0, teamIdx: first.teamIdx ?? 0 };
+        ms.buzzerWinsByPlayer[pName].count += 1;
+        if (autoZoomEnabled) {
+          activeControlTeamIdx = first.teamIdx;
+          state.runtime.activeControlTeamIdx = first.teamIdx;
+          state.runtime.spotlight = { kind: "team", teamIdx: first.teamIdx };
+          renderScoreboardBar();
+          renderSpotlight();
+        }
         saveState();
-        renderScoreboardBar();
-        renderSpotlight();
       }
     }
     renderPlayersDocks();
   }
 
   // -------------------- GRA 1 & 2: BINGO --------------------
-  function getBingoWinningCells() {
-    const owners = state.runtime.bingoOwners;
+  function getTeamBingoCountedKeys(teamId) {
+    const keys = [];
+    const owners = state.runtime.bingoOwners || {};
+    const cells = state.config.bingo?.cells || {};
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 7; c++) {
+        const k = `${r}-${c}`;
+        if (cells[k]?.isFree || owners[k] === teamId) keys.push(k);
+      }
+    }
+    return keys;
+  }
+
+  function getBingoBonusRequiredLength() {
+    return Math.max(2, Math.min(7, Math.round(Number(state.config.bingo?.bonusEveryCells || 5))));
+  }
+
+  function getAllBingoBoardLines(minLen = 2) {
     const size = 7;
+    const cats = state.config.bingo?.categories || [];
+    const tiers = state.config.bingo?.pointTiers || [];
     const lines = [];
-    for (let r = 0; r < size; r++) lines.push({ id: `row-${r}`, keys: Array.from({ length: size }, (_, c) => `${r}-${c}`) });
-    for (let c = 0; c < size; c++) lines.push({ id: `col-${c}`, keys: Array.from({ length: size }, (_, r) => `${r}-${c}`) });
-    lines.push({ id: "diag-1", keys: Array.from({ length: size }, (_, i) => `${i}-${i}`) });
-    lines.push({ id: "diag-2", keys: Array.from({ length: size }, (_, i) => `${i}-${size - 1 - i}`) });
+    for (let r = 0; r < size; r++) {
+      lines.push({
+        id: `row-${r}`,
+        label: `wiersz ${tiers[r] ?? (r + 1) * 5} pkt`,
+        keys: Array.from({ length: size }, (_, c) => `${r}-${c}`)
+      });
+    }
+    for (let c = 0; c < size; c++) {
+      lines.push({
+        id: `col-${c}`,
+        label: `kolumna „${cats[c] || `Kat ${c + 1}`}”`,
+        keys: Array.from({ length: size }, (_, r) => `${r}-${c}`)
+      });
+    }
+    // Wszystkie przekątne ↘ (r - c = d) o długości >= minLen
+    for (let d = -(size - minLen); d <= size - minLen; d++) {
+      const keys = [];
+      for (let r = 0; r < size; r++) {
+        const c = r - d;
+        if (c >= 0 && c < size) keys.push(`${r}-${c}`);
+      }
+      if (keys.length >= minLen) {
+        lines.push({
+          id: `d1-${d}`,
+          label: d === 0 ? "główna przekątna ↘" : "przekątna ↘",
+          keys
+        });
+      }
+    }
+    // Wszystkie przekątne ↙ (r + c = s) o długości >= minLen
+    for (let s = minLen - 1; s <= 2 * (size - 1) - (minLen - 1); s++) {
+      const keys = [];
+      for (let r = 0; r < size; r++) {
+        const c = s - r;
+        if (c >= 0 && c < size) keys.push(`${r}-${c}`);
+      }
+      if (keys.length >= minLen) {
+        lines.push({
+          id: `d2-${s}`,
+          label: s === size - 1 ? "główna przekątna ↙" : "przekątna ↙",
+          keys
+        });
+      }
+    }
+    return lines;
+  }
+
+  function getBingoAdjacentBonusRuns(reqLen = getBingoBonusRequiredLength()) {
+    const owners = state.runtime.bingoOwners || {};
+    const cells = state.config.bingo?.cells || {};
+    const lines = getAllBingoBoardLines(reqLen);
+    const completedRuns = [];
+    const bonusCellSet = new Set();
+
+    for (const teamId of ["team1", "team2"]) {
+      const isOwned = (k) => Boolean(cells[k]?.isFree) || owners[k] === teamId;
+      for (const line of lines) {
+        let slotIdx = 0;
+        let runKeys = [];
+        const flushRun = () => {
+          // Z jednego ciągłego odcinka długości L można zdobyć Math.floor(L / reqLen) rozłącznych bonusów w tej samej prostej linii
+          // (natomiast linie w różnych wierszach/kolumnach/przekątnych MOGĄ przez siebie przechodzić i każda daje osobny bonus!)
+          let offset = 0;
+          while (runKeys.length - offset >= reqLen) {
+            const seg = runKeys.slice(offset, offset + reqLen);
+            const realCount = seg.filter((k) => owners[k] === teamId).length;
+            if (realCount >= Math.max(1, reqLen - 1)) {
+              const runId = `${teamId}:run${reqLen}:${line.id}:${slotIdx}`;
+              completedRuns.push({ teamId, runId, lineId: line.id, label: line.label, keys: seg });
+              seg.forEach((k) => bonusCellSet.add(k));
+              slotIdx++;
+            }
+            offset += reqLen;
+          }
+          runKeys = [];
+        };
+
+        for (const k of line.keys) {
+          if (isOwned(k)) runKeys.push(k);
+          else flushRun();
+        }
+        flushRun();
+      }
+    }
+    return { completedRuns, bonusCellSet };
+  }
+
+  function getBingoWinningCells() {
+    const owners = state.runtime.bingoOwners || {};
+    const cells = state.config.bingo?.cells || {};
+    const size = 7;
+    const fullLines = getAllBingoBoardLines(size);
 
     const winningCellSet = new Set();
     const completedLines = [];
     for (const teamId of ["team1", "team2"]) {
-      for (const line of lines) {
-        const allOwned = line.keys.every((k) => {
-          const cell = state.config.bingo.cells[k];
-          return owners[k] === teamId || (cell && cell.isFree && (!owners[k] || owners[k] === teamId));
-        });
+      for (const line of fullLines) {
+        const allOwned = line.keys.every((k) => Boolean(cells[k]?.isFree) || owners[k] === teamId);
         const realCount = line.keys.filter((k) => owners[k] === teamId).length;
         if (allOwned && realCount >= size - 1) {
-          completedLines.push({ teamId, lineId: `${teamId}:${line.id}`, keys: line.keys });
+          completedLines.push({ teamId, lineId: `${teamId}:${line.id}`, label: line.label, keys: line.keys });
           line.keys.forEach((k) => winningCellSet.add(k));
         }
       }
     }
+    // Podświetl też pola należące do ukończonych linii bonusowych (K obok siebie)
+    const { bonusCellSet } = getBingoAdjacentBonusRuns();
+    bonusCellSet.forEach((k) => winningCellSet.add(k));
+
     return { winningCellSet, completedLines };
   }
 
@@ -2490,36 +4639,37 @@
   }
 
   function checkAndCelebrateNewBingo() {
-    // 1. Automatyczny bonus za osiągnięcie co N zdobytych pól na planszy (z fizycznym podświetleniem pól!)
-    const every = Math.max(1, Number(state.config.bingo.bonusEveryCells || 5));
+    // 1. Automatyczny bonus za K pól OBOK SIEBIE w linii (wiersz / kolumna / dowolna przekątna, z neutralnym FREE; mogą się krzyżować!)
+    const reqLen = getBingoBonusRequiredLength();
     const cellBonus = Number(state.config.bingo.bingoCellBonus || 0);
+    if (!Array.isArray(state.runtime.bingoAwardedRuns)) state.runtime.bingoAwardedRuns = [];
     if (!state.runtime.bingoCellBonusCount) state.runtime.bingoCellBonusCount = { team1: 0, team2: 0 };
 
-    if (cellBonus > 0) {
-      for (const teamId of ["team1", "team2"]) {
-        const ownedKeys = Object.keys(state.runtime.bingoOwners).filter((k) => state.runtime.bingoOwners[k] === teamId);
-        const milestones = Math.floor(ownedKeys.length / every);
-        while (milestones > (state.runtime.bingoCellBonusCount[teamId] || 0)) {
-          state.runtime.bingoCellBonusCount[teamId] = (state.runtime.bingoCellBonusCount[teamId] || 0) + 1;
-          const teamIdx = teamId === "team1" ? 0 : 1;
+    if (cellBonus > 0 && reqLen < 7) {
+      const { completedRuns } = getBingoAdjacentBonusRuns(reqLen);
+      for (const run of completedRuns) {
+        if (!state.runtime.bingoAwardedRuns.includes(run.runId)) {
+          state.runtime.bingoAwardedRuns.push(run.runId);
+          state.runtime.bingoCellBonusCount[run.teamId] = Number(state.runtime.bingoCellBonusCount[run.teamId] || 0) + 1;
+          const teamIdx = run.teamId === "team1" ? 0 : 1;
           const team = state.config.teams[teamIdx];
-          const milestoneCount = state.runtime.bingoCellBonusCount[teamId] * every;
           SoundFX.bingo();
           confetti.burst(130, [team.color, "#fbbf24", "#ffffff"]);
-          changeTeamScore(teamIdx, cellBonus, `BONUS ZA ${milestoneCount} PÓL BINGO!`, true);
+          changeTeamScore(teamIdx, cellBonus, `BONUS BINGO (${reqLen} OBOK SIEBIE)!`, true);
           triggerBingoBonusHighlight(
-            ownedKeys,
+            run.keys,
             teamIdx,
-            `🏆 BONUS +${cellBonus} PKT — ${team.icon} ${team.name} ZDOBYŁO ${milestoneCount} PÓL!`,
+            `🏆 BONUS +${cellBonus} PKT — ${team.icon} ${team.name}: ${reqLen} POLA OBOK SIEBIE (${run.label})!`,
             cellBonus
           );
         }
       }
     }
 
-    // 2. Bonus za pełną linię BINGO (wiersz / kolumna / przekątna — fizyczne podświetlenie całej linii!)
+    // 2. Bonus za PEŁNĄ linię BINGO 7/7 (wiersz / kolumna / główna przekątna)
     const { completedLines } = getBingoWinningCells();
-    const bonus = Number(state.config.bingo.bingoLineBonus || 0);
+    const lineBonus = Number(state.config.bingo.bingoLineBonus || 0);
+    const fullLineReward = lineBonus > 0 ? lineBonus : reqLen === 7 ? cellBonus : 0;
     for (const item of completedLines) {
       if (!state.runtime.bingoAwardedLines.includes(item.lineId)) {
         state.runtime.bingoAwardedLines.push(item.lineId);
@@ -2527,15 +4677,114 @@
         const team = state.config.teams[teamIdx];
         SoundFX.bingo();
         confetti.burst(150, [team.color, "#fbbf24", "#ffffff"]);
-        if (bonus > 0) changeTeamScore(teamIdx, bonus, "LINIA BINGO!", true);
+        if (fullLineReward > 0) changeTeamScore(teamIdx, fullLineReward, "PEŁNA LINIA BINGO (7/7)!", true);
         triggerBingoBonusHighlight(
           item.keys,
           teamIdx,
-          `👑 LINIA BINGO! ${bonus > 0 ? `+${bonus} PKT — ` : ""}${team.icon} ${team.name}!`,
-          bonus
+          `👑 PEŁNA LINIA BINGO 7/7! ${fullLineReward > 0 ? `+${fullLineReward} PKT — ` : ""}${team.icon} ${team.name} (${item.label})!`,
+          fullLineReward
         );
       }
     }
+  }
+
+  function getBingoAlarmData() {
+    const owners = state.runtime.bingoOwners || {};
+    const cells = state.config.bingo?.cells || {};
+    const size = 7;
+    const reqLen = getBingoBonusRequiredLength();
+    const cellBonus = Number(state.config.bingo.bingoCellBonus ?? 25);
+    const lineBonus = Number(state.config.bingo.bingoLineBonus ?? 50);
+    const awardedRuns = Array.isArray(state.runtime.bingoAwardedRuns) ? state.runtime.bingoAwardedRuns : [];
+    const awardedLines = Array.isArray(state.runtime.bingoAwardedLines) ? state.runtime.bingoAwardedLines : [];
+
+    const bonusLines = getAllBingoBoardLines(reqLen);
+    const fullLines = getAllBingoBoardLines(size);
+
+    const alarms = [];
+    const alarmCellMap = new Map(); // key -> { teamIdx, badge, level }
+
+    const markCell = (k, teamIdx, badge, level) => {
+      const existing = alarmCellMap.get(k);
+      if (existing && existing.level === "critical" && level !== "critical") return;
+      alarmCellMap.set(k, { teamIdx, badge, level });
+    };
+
+    for (let ti = 0; ti < 2; ti++) {
+      const teamId = ti === 0 ? "team1" : "team2";
+      const team = state.config.teams[ti];
+      const isOwned = (k) => Boolean(cells[k]?.isFree) || owners[k] === teamId;
+
+      // 1. Alarm: seria 3 poprawnych -> następne pytanie za ×1.5!
+      const streak = getTeamStreak(ti);
+      if (streak === 3) {
+        alarms.push({
+          teamIdx: ti,
+          level: "streak",
+          text: `🔥 ${team.icon} ${team.name}: Seria 3 — kolejna trafiona odp. to ×1.5!`
+        });
+      }
+
+      // 2. Alarm: dokładnie 1 pole od bonusu K pól OBOK SIEBIE (sprawdza każde okno K we wszystkich wierszach, kolumnach i przekątnych!)
+      let bonusThreatCount = 0;
+      let sampleThreatLabel = "";
+      if (cellBonus > 0 && reqLen < 7) {
+        for (const line of bonusLines) {
+          // Jeśli ta konkretna linia już zdobyła swój bonus (dla K >= 4 max 1 bonus na tę samą prostą linię), nie ostrzegaj jej ponownie
+          if (reqLen >= 4 && awardedRuns.includes(`${teamId}:run${reqLen}:${line.id}:0`)) continue;
+
+          let lineHasThreat = false;
+          for (let start = 0; start <= line.keys.length - reqLen; start++) {
+            const winKeys = line.keys.slice(start, start + reqLen);
+            const missing = winKeys.filter((k) => !isOwned(k));
+            if (missing.length !== 1) continue;
+            const mk = missing[0];
+            if (owners[mk] === "missed") continue;
+            // Musi mieć co najmniej reqLen - 2 własnych pól (nie licząc FREE)
+            const realOwnedInWin = winKeys.filter((k) => owners[k] === teamId).length;
+            if (realOwnedInWin < Math.max(1, reqLen - 2)) continue;
+            markCell(mk, ti, `🚨 +${cellBonus}!`, "warn");
+            if (!lineHasThreat) {
+              lineHasThreat = true;
+              bonusThreatCount++;
+              if (!sampleThreatLabel) sampleThreatLabel = line.label;
+            }
+          }
+        }
+        if (bonusThreatCount > 0) {
+          alarms.push({
+            teamIdx: ti,
+            level: "warn",
+            text:
+              bonusThreatCount === 1
+                ? `🚨 ${team.icon} ${team.name}: 1 pole od bonusu ${reqLen} pod rząd (+${cellBonus} PKT, ${sampleThreatLabel})!`
+                : `🚨 ${team.icon} ${team.name}: 1 pole od bonusu ${reqLen} pod rząd w ${bonusThreatCount} liniach (+${cellBonus} PKT)!`
+          });
+        }
+      }
+
+      // 3. Alarm: 1 pole od PEŁNEJ LINII BINGO (7/7)
+      let fullLineAlert = null;
+      for (const line of fullLines) {
+        const lineKey = `${teamId}:${line.id}`;
+        if (awardedLines.includes(lineKey)) continue;
+        const missing = line.keys.filter((k) => !isOwned(k));
+        const realCount = line.keys.filter((k) => owners[k] === teamId).length;
+        if (missing.length === 1 && realCount >= size - 2 && owners[missing[0]] !== "missed") {
+          const mk = missing[0];
+          const reward = lineBonus > 0 ? lineBonus : reqLen === 7 ? cellBonus : 0;
+          markCell(mk, ti, "🚨 BINGO 7/7!", "critical");
+          fullLineAlert = {
+            teamIdx: ti,
+            level: "critical",
+            text: `👑 ${team.icon} ${team.name}: 1 POLE OD PEŁNEJ LINII BINGO 7/7 (${line.label}${reward > 0 ? `, +${reward} PKT` : ""})!`
+          };
+        }
+      }
+      if (fullLineAlert) alarms.push(fullLineAlert);
+    }
+
+    return { alarms, alarmCellMap };
   }
 
   function renderBingo() {
@@ -2544,26 +4793,45 @@
     const tiers = state.config.bingo.pointTiers;
     const owners = state.runtime.bingoOwners;
     const { winningCellSet } = getBingoWinningCells();
+    const { alarms, alarmCellMap } = getBingoAlarmData();
     const t0 = state.config.teams[0];
     const t1 = state.config.teams[1];
 
-    const t1Count = Object.values(owners).filter((v) => v === "team1").length;
-    const t2Count = Object.values(owners).filter((v) => v === "team2").length;
+    const alarmBar = $("#bingo-alarm-bar");
+    if (alarmBar) {
+      if (alarms.length) {
+        alarmBar.innerHTML = alarms
+          .map((a) => {
+            const tc = state.config.teams[a.teamIdx]?.color || "#fbbf24";
+            return `<span class="bingo-alarm-pill is-${esc(a.level)}" style="--alarm-tc:${esc(tc)}">${esc(a.text)}</span>`;
+          })
+          .join("");
+        alarmBar.classList.remove("hidden");
+      } else {
+        alarmBar.innerHTML = "";
+        alarmBar.classList.add("hidden");
+      }
+    }
+
+    const t1Owned = Object.values(owners).filter((v) => v === "team1").length;
+    const t2Owned = Object.values(owners).filter((v) => v === "team2").length;
     const missCount = Object.values(owners).filter((v) => v === "missed").length;
-    const every = Math.max(1, Number(state.config.bingo.bonusEveryCells || 5));
+    const reqLen = getBingoBonusRequiredLength();
     const cellBonus = Number(state.config.bingo.bingoCellBonus ?? 25);
 
     const inEvery = $("#input-bingo-every");
     const inBonus = $("#input-bingo-bonus-pts");
-    if (inEvery && document.activeElement !== inEvery) inEvery.value = every;
+    if (inEvery && document.activeElement !== inEvery) inEvery.value = reqLen;
     if (inBonus && document.activeElement !== inBonus) inBonus.value = cellBonus;
 
-    const next1 = (Math.floor(t1Count / every) + 1) * every;
-    const next2 = (Math.floor(t2Count / every) + 1) * every;
+    const awardedRuns = Array.isArray(state.runtime.bingoAwardedRuns) ? state.runtime.bingoAwardedRuns : [];
+    const t1Bonuses = awardedRuns.filter((id) => id.startsWith("team1:")).length;
+    const t2Bonuses = awardedRuns.filter((id) => id.startsWith("team2:")).length;
 
     $("#bingo-stats").innerHTML = `
-      <span class="bingo-stat-pill" style="border-color:${esc(t0.color)};color:${esc(t0.color)}" title="Następny auto-bonus po ${next1} polach">${esc(t0.icon)} ${t1Count}/${next1}</span>
-      <span class="bingo-stat-pill" style="border-color:${esc(t1.color)};color:${esc(t1.color)}" title="Następny auto-bonus po ${next2} polach">${esc(t1.icon)} ${t2Count}/${next2}</span>
+      <span class="bingo-stat-pill" style="border-color:${esc(t0.color)};color:${esc(t0.color)}" title="Zdobyte pola i zaliczone linie bonusowe (${reqLen} obok siebie)">${esc(t0.icon)} ${t1Owned} pól${t1Bonuses > 0 ? ` • 🏆 ${t1Bonuses}` : ""}</span>
+      <span class="bingo-stat-pill" style="border-color:${esc(t1.color)};color:${esc(t1.color)}" title="Zdobyte pola i zaliczone linie bonusowe (${reqLen} obok siebie)">${esc(t1.icon)} ${t2Owned} pól${t2Bonuses > 0 ? ` • 🏆 ${t2Bonuses}` : ""}</span>
+      <span class="bingo-stat-pill" style="border-color:rgba(251,191,36,0.55);color:#fde68a" title="Ułóż ${reqLen} pól obok siebie (wiersz, kolumna lub przekątna — FREE się liczy, linie mogą się krzyżować!)">📏 ${reqLen} obok siebie = +${cellBonus} PKT</span>
       <span class="bingo-stat-pill" style="border-color:#64748b;color:#94a3b8" title="Szare">⬜ ${missCount}</span>
     `;
 
@@ -2590,26 +4858,43 @@
       for (let c = 0; c < 7; c++) {
         const key = `${r}-${c}`;
         const cell = state.config.bingo.cells[key] || { question: "Brak pytania", answer: "" };
-        const owner = owners[key] || "";
+        const owner = cell.isFree ? "" : owners[key] || "";
         const ownerClass = owner ? `owner-${owner}` : "";
-        const freeClass = cell.isFree ? "is-free" : "";
+        const freeClass = cell.isFree ? "is-free is-neutral-free" : "";
         const winClass = winningCellSet.has(key) ? "in-bingo-line" : "";
         const sug = getSuggestionMeta("bingo", key);
-        const ownerBadge =
-          owner === "team1" ? esc(t0.icon || "⚡") : owner === "team2" ? esc(t1.icon || "🔥") : owner === "missed" ? "—" : "";
+        const ownerBadge = cell.isFree
+          ? `${esc(t0.icon || "⚡")}+${esc(t1.icon || "🔥")}`
+          : owner === "team1"
+          ? esc(t0.icon || "⚡")
+          : owner === "team2"
+          ? esc(t1.icon || "🔥")
+          : owner === "missed"
+          ? "—"
+          : "";
         const hasMedia = cell.mediaType && cell.mediaType !== "none" && cell.mediaUrl;
+        const hiddenMod = state.runtime.bingoHiddenModifiers?.[key];
+        const showRevealedMod = Boolean(hiddenMod && (hiddenMod.revealed || hiddenMod.triggered));
+        const modMeta = showRevealedMod ? getHiddenModifierMeta(hiddenMod.type) : null;
+        const modCellCls = showRevealedMod ? `had-modifier mod-${hiddenMod.type}` : "";
         const justClaimedCls = lastClaimedBingoKey === key ? "just-claimed" : "";
         const bonusWaveIdx = bonusKeyIndex.has(key) ? bonusKeyIndex.get(key) : -1;
         const bonusCls = bonusWaveIdx >= 0 ? "bingo-bonus-flash" : "";
-        const bonusStyle = bonusWaveIdx >= 0 ? `style="--wave-i:${bonusWaveIdx}"` : "";
+        const alarmInfo = alarmCellMap.get(key) || null;
+        const alarmCls = alarmInfo ? `bingo-alarm-target is-${alarmInfo.level}` : "";
+        const alarmColor = alarmInfo ? state.config.teams[alarmInfo.teamIdx]?.color || "#ef4444" : "";
+        const cellStyleParts = [];
+        if (bonusWaveIdx >= 0) cellStyleParts.push(`--wave-i:${bonusWaveIdx}`);
+        if (alarmColor) cellStyleParts.push(`--alarm-tc:${alarmColor}`);
+        const cellStyleAttr = cellStyleParts.length ? `style="${cellStyleParts.join(";")}"` : "";
 
         html += `
-          <button class="bingo-cell ${ownerClass} ${freeClass} ${winClass} ${justClaimedCls} ${bonusCls} ${sug.cls}" ${bonusStyle} data-bingo-cell="${key}">
+          <button class="bingo-cell ${ownerClass} ${freeClass} ${winClass} ${justClaimedCls} ${bonusCls} ${alarmCls} ${modCellCls} ${sug.cls}" ${cellStyleAttr} data-bingo-cell="${key}" ${modMeta ? `title="${esc(modMeta.title)}"` : ""}>
             ${sug.badges}
-            ${hasMedia ? '<span class="bingo-media-dot">📎</span>' : ""}
+            ${showRevealedMod && modMeta ? `<span class="bingo-mod-dot" title="${esc(modMeta.title)}">${modMeta.icon}</span>` : hasMedia ? '<span class="bingo-media-dot" title="Zawiera materiał">📎</span>' : ""}
             <span>${cell.isFree ? "FREE" : pts}</span>
             ${ownerBadge ? `<span class="bingo-owner-tag">${ownerBadge}</span>` : ""}
-            ${bonusWaveIdx >= 0 ? `<span class="bingo-cell-bonus-tag">★ +${bonusHl.bonusPts || "BONUS"}</span>` : ""}
+            ${bonusWaveIdx >= 0 ? `<span class="bingo-cell-bonus-tag">★ +${bonusHl.bonusPts || "BONUS"}</span>` : alarmInfo ? `<span class="bingo-alarm-cell-tag">${esc(alarmInfo.badge)}</span>` : ""}
           </button>
         `;
       }
@@ -2619,31 +4904,53 @@
   }
 
   async function openBingoModal(key, fromSync = false) {
+    const targetCell = state.config.bingo.cells[key] || {};
+    if (targetCell.isFree && !fromSync) {
+      SoundFX.click();
+      toast("★ Pole FREE jest neutralne — automatycznie liczy się OBU drużynom do linii Bingo i bonusu za pola!", "#fbbf24");
+      return;
+    }
     activeBingoCellKey = key;
     const currentOwner = state.runtime.bingoOwners[key] || "";
     const isTeamOwned = currentOwner === "team1" || currentOwner === "team2";
 
     if (!fromSync && window.TurniejNet?.isHost()) {
-      state.runtime.bingoActiveKey = key;
-      state.runtime.bingoAnswerShown = false;
-      state.runtime.bingoStealOffer = null;
       if (isTeamOwned) {
         const stealerIdx = currentOwner === "team1" ? 1 : 0;
+        if (getTeamStealsLeft(stealerIdx) <= 0) {
+          SoundFX.wrong();
+          toast(`⚠️ ${state.config.teams[stealerIdx].name} nie ma już dostępnych Kradzieży (0/${getMaxStealsPerTeam()})!`, "#ef4444");
+          return;
+        }
         activeControlTeamIdx = stealerIdx;
         state.runtime.activeControlTeamIdx = stealerIdx;
-        if (getTeamStealsLeft(stealerIdx) > 0) {
-          state.runtime.bingoStealMode = true;
-        } else {
-          state.runtime.bingoStealMode = false;
-          toast(`⚠️ ${state.config.teams[stealerIdx].name} nie ma już dostępnych Kradzieży (0/${getMaxStealsPerTeam()})!`, "#ef4444");
-        }
+        state.runtime.bingoStealMode = true;
       } else {
         state.runtime.bingoStealMode = false;
       }
+      state.runtime.bingoActiveKey = key;
+      state.runtime.bingoAnswerShown = false;
+      state.runtime.bingoStealOffer = null;
       state.runtime.activeHintUsed = null;
-      state.runtime.abcdExpanded = false;
       state.runtime.abcdSelected = null;
       state.runtime.abcdEliminated = [];
+      state.runtime.tfSelected = null;
+      const openCell = state.config.bingo.cells[key] || {};
+      initOrderBlocksForItem(openCell);
+      initMatchPairsForItem(openCell);
+      initEstimateForItem(openCell);
+      initLuckGameForItem(openCell);
+      const hiddenMod = state.runtime.bingoHiddenModifiers?.[key];
+      if (hiddenMod && !hiddenMod.triggered) {
+        hiddenMod.revealed = true;
+        state.runtime.bingoActiveModifier = { ...hiddenMod };
+        const mMeta = getHiddenModifierMeta(hiddenMod.type);
+        SoundFX.jackpot();
+        confetti.burst(65, ["#fbbf24", "#fde047", "#a855f7", "#38bdf8"]);
+        announceAll(`${mMeta.icon} ${mMeta.title}`, "#fbbf24", "jackpot");
+      } else {
+        state.runtime.bingoActiveModifier = null;
+      }
       hostLocalPeek.bingo = false;
       blurActiveFocus(true);
 
@@ -2664,6 +4971,7 @@
       SoundFX.bingoOpen();
       saveState();
       renderScoreboardBar();
+      if (state.runtime.bingoActiveModifier) renderBingo();
     }
     await renderSpotlight();
   }
@@ -2677,6 +4985,23 @@
       state.runtime.bingoStealMode = false;
       state.runtime.bingoStealOffer = null;
       state.runtime.activeHintUsed = null;
+      state.runtime.orderBlocks = [];
+      state.runtime.orderCheckResult = null;
+      state.runtime.tfSelected = null;
+      state.runtime.pairRightOrder = [];
+      state.runtime.pairLinks = {};
+      state.runtime.pairLockedLefts = [];
+      state.runtime.pairCheckResult = null;
+      state.runtime.estimateGuess = null;
+      state.runtime.estimateChecked = false;
+      state.runtime.estimateHintUsed = false;
+      state.runtime.estimateHintRange = null;
+      state.runtime.estimateReveal = null;
+      state.runtime.luckState = null;
+      cancelLuckResolveTimer();
+      state.runtime.bingoActiveModifier = null;
+      orderSelectedIdx = null;
+      pairSelectedLeft = null;
       hostLocalPeek.bingo = false;
       if (state.runtime.spotlight?.kind === "team") {
         state.runtime.spotlight = null;
@@ -2689,6 +5014,17 @@
 
   function closeSpotlightWindow() {
     if (!window.TurniejNet?.isHost()) return;
+    const offer = state.runtime.bingoStealOffer;
+    if (offer && state.runtime.bingoActiveKey) {
+      if (offer.phase === "offer") {
+        declineBingoStealOffer();
+        return;
+      }
+      if (offer.phase === "answering") {
+        resolveBingoStealAnswer(false, false);
+        return;
+      }
+    }
     stopAllActiveMedia($("#spotlight-modal"));
     state.runtime.spotlight = null;
     if (state.runtime.bingoActiveKey) {
@@ -2698,15 +5034,28 @@
       state.runtime.bingoStealMode = false;
       state.runtime.bingoStealOffer = null;
       state.runtime.activeHintUsed = null;
+      state.runtime.orderBlocks = [];
+      state.runtime.orderCheckResult = null;
+      state.runtime.tfSelected = null;
+      state.runtime.pairRightOrder = [];
+      state.runtime.pairLinks = {};
+      state.runtime.pairLockedLefts = [];
+      state.runtime.pairCheckResult = null;
+      state.runtime.estimateGuess = null;
+      state.runtime.estimateChecked = false;
+      state.runtime.estimateHintUsed = false;
+      state.runtime.estimateHintRange = null;
+      state.runtime.estimateReveal = null;
+      state.runtime.luckState = null;
+      cancelLuckResolveTimer();
+      state.runtime.bingoActiveModifier = null;
+      orderSelectedIdx = null;
+      pairSelectedLeft = null;
       hostLocalPeek.bingo = false;
     }
     autoResetTimerIfIdle();
     saveState();
     renderSpotlight();
-  }
-
-  function renderBingoModalActions() {
-    if (state.runtime.spotlight?.kind === "team") renderSpotlight();
   }
 
   // -------------------- GRA 3: 4 MATERIAŁY --------------------
@@ -2724,13 +5073,25 @@
     const round = rounds[state.runtime.cluesRoundIndex];
     const revealed = state.runtime.cluesRevealed;
     const revealedCount = revealed.filter(Boolean).length;
-    const effectiveCount = Math.max(1, revealedCount - Number(state.runtime.cluesFreeRevealBonus || 0));
+    const effectiveCount = Math.max(1, revealedCount);
     const ptsTable = state.config.fourClues.pointsByRevealed || [40, 30, 20, 10];
-    const currentPts = ptsTable[Math.max(0, Math.min(3, effectiveCount - 1))] ?? 10;
+    const activeTierIdx = Math.max(0, Math.min(3, effectiveCount - 1));
+    const currentPts = ptsTable[activeTierIdx] ?? 10;
 
     $("#clues-round-indicator").textContent = `${state.runtime.cluesRoundIndex + 1} / ${rounds.length}`;
     $("#clues-round-title").textContent = round.title || `Runda ${state.runtime.cluesRoundIndex + 1}`;
     $("#clues-current-pts").textContent = `${currentPts} PKT`;
+    const ladderEl = $("#clues-pts-ladder");
+    if (ladderEl) {
+      ladderEl.innerHTML = [0, 1, 2, 3]
+        .map((stepIdx) => {
+          const val = ptsTable[stepIdx] ?? Math.max(10, 40 - stepIdx * 10);
+          const pen = getFourCluesWrongPenalty(val);
+          const cls = stepIdx < activeTierIdx ? "is-passed" : stepIdx === activeTierIdx ? "is-active" : "is-upcoming";
+          return `<span class="clues-ladder-step ${cls}" title="Po ${stepIdx + 1}. podpowiedzi: +${val} PKT / błąd -${pen} PKT">#${stepIdx + 1}: <strong>${val}</strong></span>`;
+        })
+        .join(`<span class="clues-ladder-arrow">›</span>`);
+    }
     const isHostRole = window.TurniejNet?.isHost();
     $("#clues-answer-text").textContent = state.runtime.cluesAnswerShown ? (round.answer || "Brak odpowiedzi") : "";
     $("#clues-answer-box").classList.toggle("hidden", !state.runtime.cluesAnswerShown);
@@ -2738,17 +5099,19 @@
     if ($("#clues-peek-box")) $("#clues-peek-box").classList.toggle("hidden", !(isHostRole && hostLocalPeek.clues));
 
     const actTeam = state.config.teams[activeControlTeamIdx] || state.config.teams[0];
-    const actPts = currentPts * getTeamMultiplier(activeControlTeamIdx);
-    const act2x = getTeamMultiplier(activeControlTeamIdx) === 2 ? " ⚡2×" : "";
+    const actMult = getTeamMultiplier(activeControlTeamIdx);
+    const nextStreakMult = getStreakMultiplierForCount(getTeamStreak(activeControlTeamIdx) + 1);
+    const actWinPts = Math.round(currentPts * actMult * nextStreakMult);
+    const actLossPts = getFourCluesWrongPenalty(currentPts, actMult);
+    const act2x = actMult === 2 ? " ⚡2×" : "";
 
     $("#clues-award-actions").innerHTML = `
       <div class="hotkey-inline-hint">
         <span style="color:${esc(actTeam.color)};font-weight:900">${esc(actTeam.icon)} ${esc(actTeam.name)}${act2x}</span>
         <span><kbd>Tab</kbd> drużyna</span>
-        <span><kbd>Enter</kbd> +${actPts}</span>
-        <span><kbd>Bksp</kbd> -${actPts}</span>
+        <span><kbd>Enter</kbd> +${actWinPts}</span>
+        <span><kbd>Bksp</kbd> -${actLossPts}</span>
         <span><kbd>K</kbd> podgląd</span>
-        <span><kbd>A</kbd> odpowiedź</span>
         <span><kbd>R</kbd>/<kbd>L</kbd> buzzer</span>
       </div>
     `;
@@ -2829,12 +5192,98 @@
   }
 
   function getTeamAuctionMax(teamIdx) {
-    const score = Number(state.config.teams[teamIdx].score || 0);
-    const totalAvailable = score + getTeamAuctionOwnEscrow(teamIdx);
-    if (state.config.auction.allowNegativeCredit) {
-      return Math.max(totalAvailable, Number(state.config.auction.baseCreditIfZero || 50));
-    }
+    const wallet = getTeamAuctionWallet(teamIdx);
+    const totalAvailable = wallet + getTeamAuctionOwnEscrow(teamIdx);
     return Math.max(0, totalAvailable);
+  }
+
+  function renderAuctionWalletBar() {
+    const bar = $("#auction-wallet-bar");
+    if (!bar) return;
+    ensureAuctionWalletRuntime();
+    const isHost = window.TurniejNet?.isHost();
+    const isCap = Boolean(!isHost && window.TurniejNet?.isCaptain());
+    const myTeamIdx = isCap ? Number(window.TurniejNet?.getMySlot()?.teamIdx ?? -1) : -1;
+    const ratio = getAuctionChipsRatio();
+    const ratioLabel = ratio === 1 ? "1 🪙 = 1 PKT" : ratio === 0.5 ? "2 🪙 = 1 PKT" : ratio === 0.25 ? "4 🪙 = 1 PKT" : `×${ratio}`;
+    const { amount: loanAmt, feePct, maxLoans } = getAuctionLoanConfig();
+    const repayAmt = Math.round(loanAmt * (1 + feePct / 100));
+    const settled = Boolean(state.runtime.auctionSettled);
+    const playedAny = hasAuctionActivity();
+
+    const teamBoxes = [0, 1].map((ti) => {
+      const team = state.config.teams[ti];
+      const wallet = getTeamAuctionWallet(ti);
+      const ownEsc = getTeamAuctionOwnEscrow(ti);
+      const totalChips = wallet + ownEsc;
+      const debt = Number(state.runtime.auctionLoanDebt[ti] || 0);
+      const loansTaken = Number(state.runtime.auctionLoansTaken[ti] || 0);
+      const netChips = totalChips - debt;
+      const estPts = Math.round(netChips * ratio);
+      const estSign = estPts > 0 ? `+${estPts}` : String(estPts);
+      const canLoan = (isHost || (isCap && ti === myTeamIdx && state.runtime.auctionStage === "bidding")) && maxLoans > 0 && loansTaken < maxLoans && !settled;
+      return `
+          <div class="aw-team-box ${ti === 1 ? "is-right" : ""}" style="--tc:${esc(team.color)}">
+            <div class="aw-team-top">
+              <strong style="color:${esc(team.color)}">${esc(team.icon)} ${esc(team.name)}</strong>
+              <span class="aw-chips-pill ${wallet < 0 ? "is-neg" : ""}">🪙 ${wallet}${ownEsc > 0 ? ` <small>(+${ownEsc} w puli)</small>` : ""}</span>
+            </div>
+            <div class="aw-team-sub">
+              ${debt > 0 ? `<span class="aw-debt-pill">🏦 Dług: -${debt} 🪙 (${loansTaken}/${maxLoans})</span>` : `<span class="muted">Brak pożyczek</span>`}
+              <span class="aw-est-pill ${estPts < 0 ? "is-neg" : estPts > 0 ? "is-pos" : ""}" title="Automatycznie doliczy się na Finał">➔ ${estSign} PKT</span>
+              ${
+                canLoan
+                  ? `<button type="button" class="btn btn-xs btn-warning" data-auction-loan="${ti}" title="Pożyczka Bankowa +${loanAmt} 🪙 (spłata na Finał: -${repayAmt} 🪙)">🏦 +${loanAmt} 🪙</button>`
+                  : ""
+              }
+            </div>
+          </div>
+        `;
+    });
+
+    const centerHtml = `
+      <div class="aw-center-box">
+        <span class="aw-ratio-pill" title="Przelicznik Portfela Licytacji na punkty turniejowe">🪙 ${ratioLabel}</span>
+        ${
+          settled
+            ? `<span class="aw-settled-pill">✅ Rozliczono do PKT</span>${
+                isHost ? `<button type="button" class="btn btn-xs btn-ghost" id="btn-auction-unsettle" title="Cofnij rozliczenie, aby grać dalej">↩ Cofnij</button>` : ""
+              }`
+            : isHost
+            ? `<button type="button" class="btn btn-xs btn-gold" id="btn-auction-settle" ${!playedAny ? "disabled" : ""} title="Przelicz Portfele Licytacji (minus pożyczki) na punkty turniejowe (robi się też automatycznie na Finał!)">💰 Rozlicz do PKT</button>`
+            : `<span class="muted" style="font-size:0.72rem">Auto-przeliczenie na 🏆 Finał</span>`
+        }
+      </div>
+    `;
+
+    bar.innerHTML = `${teamBoxes[0]}${centerHtml}${teamBoxes[1]}`;
+  }
+
+  function getAuctionTimer() {
+    const defSec = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    if (!state.runtime.auctionTimer || typeof state.runtime.auctionTimer !== "object") {
+      state.runtime.auctionTimer = { duration: defSec, remaining: defSec, running: false, endAt: 0 };
+    }
+    return state.runtime.auctionTimer;
+  }
+
+  function getAuctionTimerRemainingSec() {
+    const at = getAuctionTimer();
+    if (at.running && at.endAt) {
+      return Math.max(0, (at.endAt - Date.now()) / 1000);
+    }
+    return Math.max(0, Number(at.remaining ?? at.duration ?? 30));
+  }
+
+  function syncAuctionTimerDOM() {
+    const at = getAuctionTimer();
+    const rem = Math.ceil(getAuctionTimerRemainingSec());
+    auctionTimeLeft = rem;
+    const el = $("#auction-timer");
+    if (el) {
+      el.textContent = `${Math.max(0, rem)}s`;
+      el.classList.toggle("urgent", Boolean(at.running && rem <= 5));
+    }
   }
 
   function stopAuctionTimer() {
@@ -2842,49 +5291,170 @@
       clearInterval(auctionTimerHandle);
       auctionTimerHandle = null;
     }
+    if (state?.runtime?.auctionTimer?.running) {
+      const rem = getAuctionTimerRemainingSec();
+      state.runtime.auctionTimer.running = false;
+      state.runtime.auctionTimer.remaining = rem;
+      state.runtime.auctionTimer.endAt = 0;
+    }
   }
 
   function resetAuctionTimer() {
     stopAuctionTimer();
-    auctionTimeLeft = Number(state.config.auction.timerSeconds || 10);
-    const el = $("#auction-timer");
-    if (el) {
-      el.textContent = `${auctionTimeLeft}s`;
-      el.classList.remove("urgent");
-    }
+    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    state.runtime.auctionTimer = { duration: dur, remaining: dur, running: false, endAt: 0 };
+    auctionTimeLeft = dur;
+    lastAuctionTimerWholeSec = dur;
+    auctionTimerExpiredNotified = false;
+    syncAuctionTimerDOM();
   }
 
   function startAuctionTimer() {
-    stopAuctionTimer();
-    if (auctionTimeLeft <= 0) auctionTimeLeft = Number(state.config.auction.timerSeconds || 10);
-    auctionTimerHandle = setInterval(() => {
-      auctionTimeLeft -= 1;
-      const el = $("#auction-timer");
-      if (el) {
-        el.textContent = `${Math.max(0, auctionTimeLeft)}s`;
-        el.classList.toggle("urgent", auctionTimeLeft <= 3);
+    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    const at = getAuctionTimer();
+    const baseRem = at.running ? getAuctionTimerRemainingSec() : Number(at.remaining || 0) > 0 ? Number(at.remaining) : dur;
+    at.duration = dur;
+    at.remaining = baseRem;
+    at.running = true;
+    at.endAt = Date.now() + baseRem * 1000;
+    lastAuctionTimerWholeSec = Math.ceil(baseRem);
+    auctionTimerExpiredNotified = false;
+    syncAuctionTimerDOM();
+    if (window.TurniejNet?.isHost()) saveState();
+  }
+
+  function resetAndStartAuctionTimer() {
+    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    state.runtime.auctionTimer = { duration: dur, remaining: dur, running: true, endAt: Date.now() + dur * 1000 };
+    auctionTimeLeft = dur;
+    lastAuctionTimerWholeSec = dur;
+    auctionTimerExpiredNotified = false;
+    syncAuctionTimerDOM();
+  }
+
+  function executeAuctionBid(idx, action, customVal = 0, actorName = null) {
+    if (!window.TurniejNet?.isHost()) return false;
+    if (state.runtime.auctionStage !== "bidding") return false;
+    ensureAuctionWalletRuntime();
+    if (state.runtime.auctionSettled) unsettleAuctionFromMatchScore(true);
+    const maxBudget = getTeamAuctionMax(idx);
+    const curBid = Number(state.runtime.auctionBid || 0);
+    const minStep = Math.max(1, Number(state.config.auction?.minBid || 5));
+    const minRequired = curBid + minStep;
+    let nextBid = curBid;
+    if (action === "add") nextBid += Number(customVal || 0);
+    else if (action === "allin") nextBid = maxBudget;
+    else if (action === "custom") nextBid = Math.round(Number(customVal || 0));
+
+    if (!Number.isFinite(nextBid) || nextBid <= curBid) {
+      if (actorName) announceTeam(idx, "Oferta musi być wyższa!", "#ef4444", "wrong");
+      else toast("Oferta musi być wyższa!", "#ef4444");
+      return false;
+    }
+    if (action !== "allin" && nextBid < minRequired) {
+      const msg = `Minimalne podbicie to ${minRequired} 🪙 (krok +${minStep})!`;
+      if (actorName) announceTeam(idx, msg, "#ef4444", "wrong");
+      else toast(msg, "#ef4444");
+      return false;
+    }
+    if (nextBid > maxBudget) {
+      const msg = `Maksymalny portfel to ${maxBudget} 🪙!`;
+      if (actorName) announceTeam(idx, msg, "#ef4444", "wrong");
+      else toast(msg, "#ef4444");
+      return false;
+    }
+
+    const prevEsc = state.runtime.auctionEscrow || { teamIdx: null, amount: 0 };
+    if (prevEsc.teamIdx === idx) {
+      const diff = nextBid - Number(prevEsc.amount || 0);
+      state.runtime.auctionWallets[idx] = Number(state.runtime.auctionWallets[idx] || 0) - diff;
+    } else {
+      if (prevEsc.teamIdx !== null && Number(prevEsc.amount || 0) > 0 && state.config.teams[prevEsc.teamIdx]) {
+        state.runtime.auctionWallets[prevEsc.teamIdx] =
+          Number(state.runtime.auctionWallets[prevEsc.teamIdx] || 0) + Number(prevEsc.amount);
       }
-      if (auctionTimeLeft > 0) SoundFX.tick();
-      else {
-        stopAuctionTimer();
-        SoundFX.gavel();
-        if (state.runtime.auctionLeaderIdx !== null && state.runtime.auctionBid > 0) {
-          toast("🔨 SPRZEDANE! Czas na pytanie!", "#fbbf24");
-          lockAuctionToQuestion();
-        } else toast("⏱️ Czas minął!", "#ef4444");
-      }
-    }, 1000);
+      state.runtime.auctionWallets[idx] = Number(state.runtime.auctionWallets[idx] || 0) - nextBid;
+    }
+
+    state.runtime.auctionEscrow = { teamIdx: idx, amount: nextBid };
+    state.runtime.auctionBid = nextBid;
+    state.runtime.auctionLeaderIdx = idx;
+    state.runtime.auctionPassed[idx] = false;
+    state.runtime.auctionBidPulseId = Number(state.runtime.auctionBidPulseId || 0) + 1;
+    SoundFX.bid();
+    // Każde podbicie resetuje i automatycznie odpala 30s młotek!
+    resetAndStartAuctionTimer();
+    const team = state.config.teams[idx];
+    if (team) {
+      const bidMsg = actorName
+        ? `👑 ${actorName} (${team.icon} ${team.name}) podbija do ${nextBid} 🪙!`
+        : `🔨 ${team.icon} ${team.name} podbija do ${nextBid} 🪙!`;
+      announceAll(bidMsg, team.color, "bid");
+    }
+    saveState();
+    renderAuction();
+    return true;
+  }
+
+  function toggleAuctionPass(idx, actorName = null) {
+    if (!window.TurniejNet?.isHost()) return;
+    if (state.runtime.auctionStage !== "bidding") return;
+    ensureAuctionWalletRuntime();
+    if (state.runtime.auctionLeaderIdx === idx) {
+      if (!actorName) toast("Nie możesz spasować, gdy prowadzisz licytację!", "#fbbf24");
+      return;
+    }
+    const nextVal = !Boolean(state.runtime.auctionPassed[idx]);
+    state.runtime.auctionPassed[idx] = nextVal;
+    const team = state.config.teams[idx];
+    SoundFX.click();
+    if (nextVal && team) {
+      const otherLeads = state.runtime.auctionLeaderIdx === (idx === 0 ? 1 : 0) && state.runtime.auctionBid > 0;
+      const who = actorName ? `${actorName} (${team.icon} ${team.name})` : `${team.icon} ${team.name}`;
+      announceAll(
+        otherLeads ? `✋ ${who} PASUJE — czas na młotek 🔨!` : `✋ ${who} PASUJE!`,
+        "#fbbf24",
+        "click"
+      );
+    }
+    saveState();
+    renderAuction();
+  }
+
+  function handleCaptainAuctionAction(teamIdx, playerName, payload) {
+    if (!window.TurniejNet?.isHost()) return;
+    if (teamIdx !== 0 && teamIdx !== 1) return;
+    if (state.runtime.view !== "auction" || state.runtime.auctionStage !== "bidding") return;
+    if (payload.kind === "bid") {
+      // Ochrona przed przypadkowym podbiciem samego siebie przez Kapitana
+      if (state.runtime.auctionLeaderIdx === teamIdx) return;
+      executeAuctionBid(teamIdx, payload.mode, payload.amount, playerName);
+    } else if (payload.kind === "pass") {
+      toggleAuctionPass(teamIdx, playerName);
+    } else if (payload.kind === "loan") {
+      takeAuctionBankLoan(teamIdx, playerName);
+    }
   }
 
   function lockAuctionToQuestion() {
     if (state.runtime.auctionLeaderIdx === null || state.runtime.auctionBid <= 0) return;
     stopAuctionTimer();
+    cancelAuctionRoulette();
     SoundFX.gavel();
+    const cat = state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId) || {};
     state.runtime.auctionStage = "question";
     state.runtime.auctionAnswerShown = false;
     state.runtime.activeHintUsed = null;
+    state.runtime.abcdSelected = null;
+    state.runtime.abcdEliminated = [];
+    state.runtime.tfSelected = null;
+    initOrderBlocksForItem(cat);
+    initMatchPairsForItem(cat);
+    initEstimateForItem(cat);
     hostLocalPeek.auction = false;
     if (window.TurniejNet?.isHost()) {
+      activeControlTeamIdx = state.runtime.auctionLeaderIdx;
+      state.runtime.activeControlTeamIdx = state.runtime.auctionLeaderIdx;
       const dur = Number(state.config.meta.answerTimerSeconds || 30);
       const auto = state.config.meta.answerTimerAutoStart !== false;
       state.runtime.qTimer = { duration: dur, remaining: dur, running: auto, endAt: auto ? Date.now() + dur * 1000 : 0 };
@@ -2895,15 +5465,30 @@
       state.runtime.spotlight = { kind: "team", teamIdx: state.runtime.auctionLeaderIdx };
     }
     saveState();
+    renderScoreboardBar();
     renderAuction();
     if (autoZoomEnabled && window.TurniejNet?.isHost()) renderSpotlight();
   }
 
   function renderAuction() {
+    ensureAuctionWalletRuntime();
+    renderAuctionWalletBar();
     const stage = state.runtime.auctionStage || "pick";
-    $("#auction-stage-pick").classList.toggle("hidden", stage !== "pick");
-    $("#auction-stage-bidding").classList.toggle("hidden", stage !== "bidding");
-    $("#auction-stage-question").classList.toggle("hidden", stage !== "question");
+    const stageChanged = stage !== lastAuctionStageName;
+    lastAuctionStageName = stage;
+    const stageEls = {
+      pick: $("#auction-stage-pick"),
+      bidding: $("#auction-stage-bidding"),
+      question: $("#auction-stage-question")
+    };
+    stageEls.pick.classList.toggle("hidden", stage !== "pick");
+    stageEls.bidding.classList.toggle("hidden", stage !== "bidding");
+    stageEls.question.classList.toggle("hidden", stage !== "question");
+    if (stageChanged && stageEls[stage]) {
+      stageEls[stage].classList.remove("view-stage-enter");
+      void stageEls[stage].offsetWidth;
+      stageEls[stage].classList.add("view-stage-enter");
+    }
     $("#btn-auction-random").classList.toggle("hidden", stage !== "pick");
     $$("[data-astep]").forEach((p) => p.classList.toggle("active", p.dataset.astep === stage));
 
@@ -2939,7 +5524,17 @@
       }
       $("#auction-bidding-cat-ico").textContent = cat.icon || "🎯";
       $("#auction-bidding-cat-name").textContent = cat.name;
-      $("#auction-current-bid").textContent = `${state.runtime.auctionBid} PKT`;
+      const bidEl = $("#auction-current-bid");
+      bidEl.textContent = `${state.runtime.auctionBid} 🪙`;
+      const curPulseId = Number(state.runtime.auctionBidPulseId || 0);
+      if (curPulseId !== lastAnimatedBidPulseId) {
+        lastAnimatedBidPulseId = curPulseId;
+        if (state.runtime.auctionBid > 0) {
+          bidEl.classList.remove("pot-bump");
+          void bidEl.offsetWidth;
+          bidEl.classList.add("pot-bump");
+        }
+      }
 
       const leaderEl = $("#auction-leader-badge");
       if (state.runtime.auctionLeaderIdx === null) {
@@ -2951,30 +5546,63 @@
         leaderEl.style.color = leader.color;
       }
 
-      $("#btn-auction-lock").disabled = state.runtime.auctionLeaderIdx === null || state.runtime.auctionBid <= 0;
+      const lockBtn = $("#btn-auction-lock");
+      const hasLeader = state.runtime.auctionLeaderIdx !== null && state.runtime.auctionBid > 0;
+      const otherPassed = hasLeader && Boolean(state.runtime.auctionPassed?.[state.runtime.auctionLeaderIdx === 0 ? 1 : 0]);
+      if (lockBtn) {
+        lockBtn.disabled = !hasLeader;
+        lockBtn.classList.toggle("is-ready-gavel", otherPassed);
+        lockBtn.textContent = otherPassed ? "🔨 PRZYBIJ! (RYWAL PAS)" : "🔨 PRZYBIJ (SPRZEDANE!)";
+      }
+      syncAuctionTimerDOM();
+
+      const { amount: loanAmt, feePct, maxLoans } = getAuctionLoanConfig();
+      const repayAmt = Math.round(loanAmt * (1 + feePct / 100));
+      const isCaptain = Boolean(!isHost && window.TurniejNet?.isCaptain());
+      const myTeamIdx = isCaptain ? Number(window.TurniejNet?.getMySlot()?.teamIdx ?? -1) : -1;
 
       for (let idx = 0; idx < 2; idx++) {
         const team = state.config.teams[idx];
+        const wallet = getTeamAuctionWallet(idx);
         const ownEscrow = getTeamAuctionOwnEscrow(idx);
         const maxBudget = getTeamAuctionMax(idx);
+        const loansTaken = Number(state.runtime.auctionLoansTaken[idx] || 0);
+        const debt = Number(state.runtime.auctionLoanDebt[idx] || 0);
+        const passed = Boolean(state.runtime.auctionPassed?.[idx]);
+        const isLeading = state.runtime.auctionLeaderIdx === idx;
+        const canControlSide = isHost || (isCaptain && idx === myTeamIdx);
+        const canLoan = canControlSide && maxLoans > 0 && loansTaken < maxLoans && !state.runtime.auctionSettled;
+        const capSelfLocked = Boolean(!isHost && isCaptain && isLeading);
         const side = $(`#bid-side-${idx}`);
         side.style.setProperty("--tc", team.color);
-        side.classList.toggle("leading", state.runtime.auctionLeaderIdx === idx);
+        side.classList.toggle("leading", isLeading);
+        side.classList.toggle("is-passed", passed && !isLeading);
+        side.classList.toggle("is-captain-side", isCaptain && idx === myTeamIdx);
 
         const minNext = state.runtime.auctionBid + Number(state.config.auction.minBid || 5);
-        const canBidMin = maxBudget >= minNext;
+        const canBidMin = maxBudget >= minNext && !capSelfLocked;
 
         side.innerHTML = `
           <div class="bid-side-head">
-            <h3 style="color:${esc(team.color)};font-size:1.25rem">${esc(team.icon)} ${esc(team.name)}</h3>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="color:${esc(team.color)};font-size:1.25rem">${esc(team.icon)} ${esc(team.name)}</h3>
+              ${isCaptain && idx === myTeamIdx ? `<span class="bid-cap-badge">👑 STEROWANIE KAPITANA</span>` : ""}
+              ${passed && !isLeading ? `<span class="bid-pass-badge">✋ PAS</span>` : ""}
+            </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              ${ownEscrow > 0 ? `<span class="bid-escrow-pill">🔨 W puli: ${ownEscrow}</span>` : ""}
-              <span class="bid-available" title="Maksymalna oferta (konto ${team.score} + w puli ${ownEscrow})">💰 Maks: <strong>${maxBudget}</strong></span>
+              ${ownEscrow > 0 ? `<span class="bid-escrow-pill">🔨 W puli: ${ownEscrow} 🪙</span>` : ""}
+              <span class="bid-available" title="Portfel licytacji (${wallet} 🪙 + w puli ${ownEscrow} 🪙 — nie rusza głównych punktów!)">🪙 Maks: <strong>${maxBudget}</strong></span>
             </div>
           </div>
           ${
-            isHost
-              ? `
+            canControlSide
+              ? capSelfLocked
+                ? `
+            <div class="bid-leading-banner">
+              <strong>👑 PROWADZISZ LICYTACJĘ (${state.runtime.auctionBid} 🪙)!</strong>
+              <span class="muted">Czekasz na kontrofertę rywali albo młotek Hosta 🔨</span>
+            </div>`
+                : `
             <div class="bid-quick-grid">
               <button class="btn btn-sm btn-secondary" data-place-bid="${idx}:add:5" ${maxBudget < state.runtime.auctionBid + 5 ? "disabled" : ""}>+5</button>
               <button class="btn btn-sm btn-secondary" data-place-bid="${idx}:add:10" ${maxBudget < state.runtime.auctionBid + 10 ? "disabled" : ""}>+10</button>
@@ -2986,8 +5614,25 @@
             <div class="bid-custom-row">
               <input class="input" type="number" id="custom-bid-input-${idx}" min="${minNext}" max="${maxBudget}" placeholder="Min. ${minNext}" />
               <button class="btn btn-sm btn-primary" data-place-bid="${idx}:custom:0" ${!canBidMin ? "disabled" : ""}>Podbij</button>
-            </div>`
-              : `<div class="muted" style="text-align:center;padding:12px">Na koncie: <strong>${team.score} PKT</strong>${ownEscrow > 0 ? ` • W puli: <strong>${ownEscrow} PKT</strong>` : ""}</div>`
+              <button class="btn btn-sm ${passed ? "btn-warning" : "btn-ghost"}" data-auction-pass="${idx}" ${isLeading ? "disabled" : ""} title="Zasygnalizuj PAS w tej kategorii">${passed ? "✋ PAS ✓" : "✋ PAS"}</button>
+            </div>
+            ${
+              !canBidMin && canLoan
+                ? `<button type="button" class="btn btn-sm btn-warning" style="width:100%;margin-top:6px" data-auction-loan="${idx}">🏦 Brakuje żetonów? Weź pożyczkę +${loanAmt} 🪙 (spłata -${repayAmt} 🪙)</button>`
+                : debt > 0
+                ? `<div class="muted" style="font-size:0.74rem;text-align:center;margin-top:4px">🏦 Aktywny dług bankowy: <strong>-${debt} 🪙</strong> (rozliczy się na 🏆 Finał)</div>`
+                : ""
+            }`
+              : `<div class="bid-readonly-status">
+                  ${
+                    isLeading
+                      ? `<div class="bid-ro-pill is-lead">👑 PROWADZĄ (${state.runtime.auctionBid} 🪙)</div>`
+                      : passed
+                      ? `<div class="bid-ro-pill is-pass">✋ SPASOWALI</div>`
+                      : `<div class="muted">👑 Licytuje Kapitan drużyny</div>`
+                  }
+                  <div class="muted" style="font-size:0.84rem">Portfel: <strong>${wallet} 🪙</strong>${ownEscrow > 0 ? ` • W puli: <strong>${ownEscrow} 🪙</strong>` : ""}${debt > 0 ? ` • 🏦 Dług: <strong>-${debt} 🪙</strong>` : ""}</div>
+                </div>`
           }
         `;
       }
@@ -2996,7 +5641,9 @@
       const winnerIdx = state.runtime.auctionLeaderIdx ?? 0;
       const winner = state.config.teams[winnerIdx] || state.config.teams[0];
       const mult = getTeamMultiplier(winnerIdx);
-      const stake = state.runtime.auctionBid * mult;
+      const nextStreakMult = getStreakMultiplierForCount(getTeamStreak(winnerIdx) + 1);
+      const winStake = Math.round(state.runtime.auctionBid * mult * nextStreakMult);
+      const lossStake = Math.round(state.runtime.auctionBid * mult);
       if (!cat) {
         state.runtime.auctionStage = "pick";
         renderAuction();
@@ -3008,11 +5655,15 @@
       wp.textContent = `${winner.icon} ${winner.name}${mult === 2 ? " ⚡2×" : ""}`;
       wp.style.borderColor = winner.color;
       wp.style.color = winner.color;
-      $("#auction-stake-pill").textContent = `${stake} PKT`;
+      $("#auction-stake-pill").textContent = nextStreakMult > 1 ? `${lossStake} 🪙 (wygrana +${winStake} 🪙 🔥×${nextStreakMult})` : `${lossStake} 🪙`;
 
       $("#auction-q-text").textContent = cat.question || "Brak pytania.";
       const abcdMount = $("#auction-abcd-mount");
-      if (abcdMount) abcdMount.innerHTML = buildAbcdGridHtml(cat, Boolean(state.runtime.auctionAnswerShown));
+      const showAns = Boolean(state.runtime.auctionAnswerShown);
+      const omitDuplicateIds = state.runtime.spotlight?.kind === "team";
+      if (abcdMount) {
+        abcdMount.innerHTML = `${buildOrderBlocksHtml(cat, showAns, omitDuplicateIds)}${buildMatchPairsHtml(cat, showAns, omitDuplicateIds)}${buildEstimateHtml(cat, showAns, omitDuplicateIds)}${buildAbcdGridHtml(cat, showAns)}`;
+      }
       $("#auction-a-text").textContent = state.runtime.auctionAnswerShown ? (cat.answer || "Brak odpowiedzi.") : "";
       $("#auction-answer-box").classList.toggle("hidden", !state.runtime.auctionAnswerShown);
       if ($("#auction-peek-text")) $("#auction-peek-text").textContent = isHost ? (cat.answer || "Brak odpowiedzi.") : "";
@@ -3021,10 +5672,9 @@
       $("#auction-resolve-btns").innerHTML = `
         <div class="hotkey-inline-hint">
           <span style="color:${esc(winner.color)};font-weight:900">${esc(winner.icon)} ${esc(winner.name)}</span>
-          <span><kbd>Enter</kbd> +${stake}</span>
-          <span><kbd>Bksp</kbd> -${stake}</span>
+          <span><kbd>Enter</kbd> +${winStake} 🪙</span>
+          <span><kbd>Bksp</kbd> -${lossStake} 🪙</span>
           <span><kbd>K</kbd> podgląd</span>
-          <span><kbd>A</kbd> odpowiedź</span>
           <button class="btn btn-xs btn-ghost" data-auction-resolve="back-bid">↩ Licytacja</button>
         </div>
       `;
@@ -3033,12 +5683,13 @@
   }
 
   function runAuctionRoulette() {
+    cancelAuctionRoulette();
     const cards = $$(".auction-cat-card:not(.done)");
     if (!cards.length) return;
     if (cards.length === 1) return selectAuctionCategory(cards[0].dataset.auctionPickCat);
     let steps = 16 + Math.floor(Math.random() * 9);
     let idx = 0;
-    const interval = setInterval(() => {
+    auctionRouletteInterval = setInterval(() => {
       cards.forEach((c) => c.classList.remove("roulette-highlight"));
       const current = cards[idx % cards.length];
       current.classList.add("roulette-highlight");
@@ -3046,21 +5697,28 @@
       idx++;
       steps--;
       if (steps <= 0) {
-        clearInterval(interval);
+        clearInterval(auctionRouletteInterval);
+        auctionRouletteInterval = null;
         SoundFX.correct();
-        setTimeout(() => selectAuctionCategory(current.dataset.auctionPickCat), 600);
+        auctionRouletteTimeout = setTimeout(() => {
+          auctionRouletteTimeout = null;
+          selectAuctionCategory(current.dataset.auctionPickCat);
+        }, 600);
       }
     }, 90);
   }
 
   function selectAuctionCategory(catId) {
+    ensureAuctionWalletRuntime();
+    cancelAuctionRoulette();
+    if (state.runtime.auctionSettled) unsettleAuctionFromMatchScore(true);
     refundAuctionEscrow(true);
     state.runtime.auctionActiveCatId = catId;
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
+    state.runtime.auctionPassed = [false, false];
     state.runtime.auctionStage = "bidding";
     state.runtime.auctionAnswerShown = false;
-    state.runtime.abcdExpanded = false;
     state.runtime.abcdSelected = null;
     state.runtime.abcdEliminated = [];
     hostLocalPeek.auction = false;
@@ -3071,33 +5729,81 @@
     renderAuction();
   }
 
-  // -------------------- GRA 5: NUMERKI (LIMIT NA DRUŻYNĘ -> STÓŁ TARGOWANIA + TRWAŁE TAJNE PODGLĄDY DLA OBU DRUŻYN!) --------------------
+  // -------------------- GRA 5: NUMERKI (LIMIT NA DRUŻYNĘ -> STÓŁ TARGOWANIA + EXTRA RUCH + TAJNE PODGLĄDY!) --------------------
+  function getUnclaimedUnrevealedNumberIds() {
+    const claims = state.runtime.numbersClaims || {};
+    const rev = state.runtime.numbersRevealed || {};
+    const order = Array.isArray(state.runtime.numbersOrder) ? state.runtime.numbersOrder : [];
+    return order.filter((id) => !rev[id] && claims[id] === undefined);
+  }
+
+  function isJackpotNumberTile(tile) {
+    if (!tile) return false;
+    return (tile.type === "points" && Number(tile.value || 0) >= 250) || /jackpot/i.test(String(tile.label || ""));
+  }
+
   function renderNumbersActionBanner() {
     const ab = $("#numbers-action-banner");
     if (!ab) return;
-    if (!numbersActionMode || !window.TurniejNet?.isHost()) {
+    if (!window.TurniejNet?.isHost()) {
       ab.classList.add("hidden");
       return;
     }
-    const team = state.config.teams[numbersActionMode.teamIdx];
-    let msg = "";
-    if (numbersActionMode.kind === "lock") {
-      msg = `🔒 BLOKADA KARTY (${team.icon} ${team.name}): Kliknij dowolną zakrytą kartę tej drużyny, aby ją ZABLOKOWAĆ przed wymianą!`;
-    } else if (numbersActionMode.kind === "secret-peek") {
-      msg = `👁️ TAJNY PODGLĄD (${team.icon} ${team.name}): Kliknij dowolną zakrytą kartę, aby na stałe pokazać ją TYLKO tej drużynie!`;
-    } else if (numbersActionMode.kind === "force-swap") {
-      if (numbersActionMode.firstTileId === null) {
-        msg = `🔄 WYMUSZONA WYMIANA (${team.icon} ${team.name}): Kliknij 1. kartę, którą chcesz wymienić!`;
-      } else {
-        const n1 = state.runtime.numbersOrder.indexOf(numbersActionMode.firstTileId) + 1;
-        msg = `🔄 WYMUSZONA WYMIANA: Wybrano kartę #${n1} — teraz kliknij 2. kartę (niezablokowaną), z którą ją zamienić!`;
+    if (numbersActionMode) {
+      const team = state.config.teams[numbersActionMode.teamIdx];
+      let msg = "";
+      if (numbersActionMode.kind === "lock") {
+        msg = `🔒 BLOKADA KARTY (${team.icon} ${team.name}): Kliknij dowolną zakrytą kartę tej drużyny, aby ją ZABLOKOWAĆ przed wymianą!`;
+      } else if (numbersActionMode.kind === "secret-peek") {
+        msg = `👁️ TAJNY PODGLĄD (${team.icon} ${team.name}): Kliknij dowolną zakrytą kartę, aby na stałe pokazać ją TYLKO tej drużynie!`;
+      } else if (numbersActionMode.kind === "force-swap") {
+        if (numbersActionMode.firstTileId === null) {
+          msg = `🔄 WYMUSZONA WYMIANA (${team.icon} ${team.name}): Kliknij 1. kartę, którą chcesz wymienić!`;
+        } else {
+          const n1 = state.runtime.numbersOrder.indexOf(numbersActionMode.firstTileId) + 1;
+          msg = `🔄 WYMUSZONA WYMIANA: Wybrano kartę #${n1} — teraz kliknij 2. kartę (niezablokowaną), z którą ją zamienić!`;
+        }
       }
+      ab.classList.remove("hidden");
+      ab.innerHTML = `
+        <span>${esc(msg)}</span>
+        <button class="btn btn-xs btn-ghost" id="btn-cancel-num-action">✕ Anuluj</button>
+      `;
+      return;
     }
-    ab.classList.remove("hidden");
-    ab.innerHTML = `
-      <span>${esc(msg)}</span>
-      <button class="btn btn-xs btn-ghost" id="btn-cancel-num-action">✕ Anuluj</button>
-    `;
+
+    const extraQ = Array.isArray(state.runtime.numbersExtraPickQueue) ? state.runtime.numbersExtraPickQueue : [];
+    const freeCount = getUnclaimedUnrevealedNumberIds().length;
+    if (extraQ.length > 0 && freeCount > 0) {
+      const eIdx = extraQ[0];
+      const eTeam = state.config.teams[eIdx] || state.config.teams[0];
+      const inTrade = state.runtime.numbersPhase === "trade";
+      ab.classList.remove("hidden");
+      ab.innerHTML = inTrade
+        ? `
+          <span>🎲 EXTRA RUCH (${esc(eTeam.icon)} ${esc(eTeam.name)}): Zgarnęli dodatkowy wybór z planszy! (wolnych kart: ${freeCount}${extraQ.length > 1 ? ` • kolejka: ${extraQ.length}` : ""})</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-xs btn-gold" id="btn-extra-pick-goto-board">🎲 Otwórz planszę i dobierz kartę</button>
+            <button class="btn btn-xs btn-ghost" id="btn-cancel-extra-pick">✕ Pomiń</button>
+          </div>
+        `
+        : `
+          <span>🎲 EXTRA RUCH (${esc(eTeam.icon)} ${esc(eTeam.name)}): Kliknij dowolną WOLNĄ zakrytą kartę na planszy — od razu przypisze się i odsłoni dla ${esc(eTeam.name)}!</span>
+          <button class="btn btn-xs btn-ghost" id="btn-cancel-extra-pick">✕ Pomiń</button>
+        `;
+      return;
+    }
+
+    if (state.runtime.numbersExtraPickReturnToTrade && state.runtime.numbersPhase !== "trade") {
+      ab.classList.remove("hidden");
+      ab.innerHTML = `
+        <span>🎲 Extra Ruch rozliczony! Możesz wrócić do Stołu Targowania, aby odkrywać pozostałe karty.</span>
+        <button class="btn btn-xs btn-gold" id="btn-extra-pick-return-trade">🤝 Wróć do Stołu Targowania</button>
+      `;
+      return;
+    }
+
+    ab.classList.add("hidden");
   }
 
   function renderSecretPeekBanner() {
@@ -3187,6 +5893,9 @@
       <span class="bingo-stat-pill">🔓 ${revCount} / ${state.config.numbersGame.tiles.length}</span>
     `;
 
+    const extraQ = Array.isArray(state.runtime.numbersExtraPickQueue) ? state.runtime.numbersExtraPickQueue : [];
+    const hasExtraPickPending = extraQ.length > 0 && getUnclaimedUnrevealedNumberIds().length > 0;
+    const extraTeam = hasExtraPickPending ? state.config.teams[extraQ[0]] || state.config.teams[0] : null;
     const tips = {
       draft: `✋ Wybierzcie po ${limit} numerków — teraz wybiera: ${state.config.teams[state.runtime.numbersTurnIdx].icon} ${state.config.teams[state.runtime.numbersTurnIdx].name}`,
       trade:
@@ -3195,7 +5904,13 @@
           : `🤝 Stół Targowania — wymiany, blefy, tajny podgląd dla 1 drużyny i odsłanianie!`,
       reveal: `🔓 Pełna plansza — kliknij dowolną kartę, aby ją odsłonić i naliczyć punkty!`
     };
-    $("#numbers-phase-tip").textContent = tips[phase];
+    const tipEl = $("#numbers-phase-tip");
+    if (tipEl) {
+      tipEl.classList.toggle("is-extra-pick", hasExtraPickPending);
+      tipEl.textContent = hasExtraPickPending
+        ? `🎲 EXTRA RUCH dla ${extraTeam.icon} ${extraTeam.name}! Wybierają dodatkowy wolny numer z planszy!${extraQ.length > 1 ? ` (kolejka: ${extraQ.length})` : ""}`
+        : tips[phase];
+    }
 
     const tileMap = new Map(state.config.numbersGame.tiles.map((t) => [t.id, t]));
     const validOrder = state.runtime.numbersOrder.filter((id) => tileMap.has(id));
@@ -3209,6 +5924,7 @@
     $("#numbers-trade-table").classList.toggle("hidden", !isTradeTable);
 
     const isHost = window.TurniejNet?.isHost();
+    renderNumbersTradeTopupBar(isTradeTable && isHost);
     const myPeeks = !isHost ? (window.TurniejNet?.getSecretPeeksForMe() || []) : [];
     const hostPeeksByTeam = isHost ? (window.TurniejNet?.getHostSecretPeeks() || { 0: [], 1: [] }) : { 0: [], 1: [] };
 
@@ -3257,7 +5973,7 @@
                         : `<span class="num-owner-pill" style="--tc:${esc(team.color)}">${esc(team.icon)} ${esc(team.name)}</span>`
                     }
                   </div>
-                  <div class="num-face num-back type-${esc(tile.type || "points")}">
+                  <div class="num-face num-back type-${esc(tile.type || "points")} ${isJackpotNumberTile(tile) ? "is-jackpot" : ""}">
                     <span class="num-picker-tag" style="color:${esc(team.color)}">${esc(team.icon)} ${esc(team.name)}</span>
                     <div class="num-back-ico">${esc(tile.icon || "🎁")}</div>
                     <div class="num-back-label">${esc(tile.label)}</div>
@@ -3302,7 +6018,7 @@
           const isLocked = Array.isArray(state.runtime.numbersLockedTileIds) && state.runtime.numbersLockedTileIds.includes(tileId);
           const myPeek = myPeeks.find((x) => x.tileId === tileId);
           const hostPeekTag = getHostPeekTags(tileId);
-          const pickPulse = numbersActionMode && !isRev ? "pick-target-pulse" : "";
+          const pickPulse = (numbersActionMode && !isRev) || (hasExtraPickPending && !isRev && !hasOwner) ? "pick-target-pulse" : "";
           const sug = getSuggestionMeta("numbers", tileId);
 
           return `
@@ -3316,11 +6032,11 @@
                     ? `<div class="num-peek-hint" style="color:#a7f3d0">🕵️ ${esc(myPeek.icon)} ${esc(myPeek.label)}</div>`
                     : ownerTeam
                     ? `<span class="num-owner-pill" style="--tc:${esc(ownerTeam.color)}">${esc(ownerTeam.icon)} ${esc(ownerTeam.name)}</span>`
-                    : `<span class="muted" style="font-size:0.72rem">Wolne</span>`
+                    : `<span class="muted" style="font-size:0.72rem">${hasExtraPickPending ? "🎲 Dobierz!" : "Wolne"}</span>`
                 }
                 ${state.runtime.numbersPeek && isHost ? `<div class="num-peek-hint">🔒 ${esc(tile.icon)} ${esc(tile.label)}</div>` : hostPeekTag ? `<div class="num-peek-hint" style="color:#c4b5fd">${esc(hostPeekTag)}</div>` : ""}
               </div>
-              <div class="num-face num-back type-${esc(tile.type || "points")}">
+              <div class="num-face num-back type-${esc(tile.type || "points")} ${isJackpotNumberTile(tile) ? "is-jackpot" : ""}">
                 ${ownerTeam ? `<span class="num-picker-tag" style="color:${esc(ownerTeam.color)}">${esc(ownerTeam.icon)} ${esc(ownerTeam.name)}</span>` : `<span class="num-picker-tag">Wolne</span>`}
                 <div class="num-back-ico">${esc(tile.icon || "🎁")}</div>
                 <div class="num-back-label">${esc(tile.label)}</div>
@@ -3334,6 +6050,84 @@
     lastRevealedNumTileId = null;
   }
 
+  function renderNumbersTradeTopupBar(visible) {
+    const bar = $("#numbers-trade-topup-bar");
+    if (!bar) return;
+    if (!visible) {
+      bar.classList.add("hidden");
+      return;
+    }
+    const t0 = state.config.teams[0];
+    const t1 = state.config.teams[1];
+    const fromIdx = numbersTradeTopup.fromIdx === 1 ? 1 : 0;
+    const toIdx = fromIdx === 0 ? 1 : 0;
+    const fromTeam = state.config.teams[fromIdx];
+    const toTeam = state.config.teams[toIdx];
+    const amt = Math.max(0, Math.round(Number(numbersTradeTopup.amount || 0)));
+    numbersTradeTopup.amount = amt;
+
+    bar.classList.remove("hidden");
+    bar.innerHTML = `
+      <div class="trade-topup-main">
+        <span class="trade-topup-title">💵 Dopłata w targu:</span>
+        <div class="trade-topup-dir-group">
+          <button type="button" class="btn btn-xs ${fromIdx === 0 ? "btn-primary" : "btn-secondary"}" data-trade-topup-dir="0" style="${fromIdx === 0 ? `border-color:${esc(t0.color)}` : ""}">
+            ${esc(t0.icon)} ${esc(t0.name)} ➔ ${esc(t1.icon)} ${esc(t1.name)}
+          </button>
+          <button type="button" class="btn btn-xs ${fromIdx === 1 ? "btn-primary" : "btn-secondary"}" data-trade-topup-dir="1" style="${fromIdx === 1 ? `border-color:${esc(t1.color)}` : ""}">
+            ${esc(t1.icon)} ${esc(t1.name)} ➔ ${esc(t0.icon)} ${esc(t0.name)}
+          </button>
+        </div>
+        <div class="trade-topup-presets">
+          ${[0, 25, 50, 75, 100, 150]
+            .map(
+              (v) =>
+                `<button type="button" class="btn btn-xs ${amt === v ? "btn-gold" : "btn-secondary"}" data-trade-topup-val="${v}">${v === 0 ? "0 (brak)" : `${v} pkt`}</button>`
+            )
+            .join("")}
+          <input class="input trade-topup-input" type="number" id="input-trade-topup-amt" min="0" step="5" value="${amt}" title="Własna kwota dopłaty (PKT)" />
+        </div>
+        <button type="button" class="btn btn-xs btn-gold" id="btn-trade-topup-now" ${amt <= 0 ? "disabled" : ""} title="Przelej dopłatę od razu bez zamiany kart">
+          💸 Przelej teraz
+        </button>
+      </div>
+      <div class="trade-topup-hint ${amt > 0 ? "is-armed" : ""}">
+        ${
+          amt > 0
+            ? `⚡ UZBROJONA DOPŁATA: <strong>${esc(fromTeam.icon)} ${esc(fromTeam.name)} ➔ ${esc(toTeam.icon)} ${esc(toTeam.name)} (+${amt} PKT)</strong> — naliczy się automatycznie przy następnej zamianie kart albo po kliknięciu „Przelej teraz”.`
+            : `💡 Ustaw kwotę dopłaty, jeśli jedna drużyna dorzuca punkty do wymiany kart (albo chce odkupić kartę za punkty).`
+        }
+      </div>
+    `;
+  }
+
+  function applyNumbersTradeTopup(silentIfZero = false) {
+    if (!window.TurniejNet?.isHost()) return 0;
+    const amt = Math.max(0, Math.round(Number(numbersTradeTopup.amount || 0)));
+    if (amt <= 0) {
+      if (!silentIfZero) toast("Wpisz kwotę dopłaty większą niż 0!", "#ef4444");
+      return 0;
+    }
+    const fromIdx = numbersTradeTopup.fromIdx === 1 ? 1 : 0;
+    const toIdx = fromIdx === 0 ? 1 : 0;
+    const fromTeam = state.config.teams[fromIdx];
+    const toTeam = state.config.teams[toIdx];
+
+    numbersTradeTopup.amount = 0;
+    changeTeamScore(fromIdx, -amt, `DOPŁATA W TARGU ➔ ${toTeam.name.toUpperCase()}`, false, "numbers");
+    changeTeamScore(toIdx, amt, `DOPŁATA W TARGU OD ${fromTeam.name.toUpperCase()}`, true, "numbers");
+    return amt;
+  }
+
+  function recordBestNumbersHit(teamIdx, amount, label) {
+    const val = Number(amount || 0);
+    if (val <= 0 || (teamIdx !== 0 && teamIdx !== 1)) return;
+    const ms = ensureMatchStats();
+    if (!ms.bestNumbers || val > Number(ms.bestNumbers.amount || 0)) {
+      ms.bestNumbers = { teamIdx, amount: val, label: String(label || `+${val} PKT`) };
+    }
+  }
+
   function applyNumberTileEffect(tile, teamIdx) {
     const otherIdx = teamIdx === 0 ? 1 : 0;
     const team = state.config.teams[teamIdx];
@@ -3342,53 +6136,106 @@
 
     switch (tile.type) {
       case "points":
-        changeTeamScore(teamIdx, val, `NUMERKI: ${tile.label}`, true);
-        if (val >= 50) {
+        recordBestNumbersHit(teamIdx, val, `${tile.icon || "💎"} ${tile.label}`);
+        changeTeamScore(teamIdx, val, `NUMERKI: ${tile.label}`, true, "numbers");
+        if (val >= 150) {
           SoundFX.jackpot();
-          confetti.burst(110, [team.color, "#fbbf24"]);
+          confetti.burst(115, [team.color, "#fbbf24"]);
         } else SoundFX.correct();
         break;
       case "trap":
       case "impostor":
-        changeTeamScore(teamIdx, -Math.abs(val), tile.type === "impostor" ? "IMPOSTOR!" : "PUŁAPKA", true);
+        changeTeamScore(teamIdx, -Math.abs(val), tile.type === "impostor" ? "IMPOSTOR!" : "PUŁAPKA", true, "numbers");
         SoundFX.trap();
         break;
+      case "halve": {
+        const cur = Number(team.score || 0);
+        const pct = Math.max(10, Math.min(90, Math.abs(val || 50)));
+        const rawCut = cur > 0 ? Math.round((cur * pct) / 100) : 100;
+        const loss = Math.min(350, Math.max(100, rawCut));
+        changeTeamScore(teamIdx, -loss, `CIĘCIE -${pct}% WYNIKU!`, true, "numbers");
+        SoundFX.trap();
+        break;
+      }
       case "steal":
-        changeTeamScore(otherIdx, -Math.abs(val), "", false);
-        changeTeamScore(teamIdx, Math.abs(val), `KRADZIEŻ OD ${other.name.toUpperCase()}!`, true);
+        recordBestNumbersHit(teamIdx, Math.abs(val), `${tile.icon || "🦝"} ${tile.label}`);
+        changeTeamScore(otherIdx, -Math.abs(val), "KRADZIEŻ NUMERKI", false, "numbers");
+        changeTeamScore(teamIdx, Math.abs(val), `KRADZIEŻ OD ${other.name.toUpperCase()}!`, true, "numbers");
         SoundFX.lifeline();
-        confetti.burst(60, [team.color, "#8b5cf6"]);
+        confetti.burst(65, [team.color, "#8b5cf6"]);
         break;
       case "swap": {
-        const tmp = team.score;
-        team.score = other.score;
-        other.score = tmp;
+        const oldTeam = Number(team.score || 0);
+        const oldOther = Number(other.score || 0);
+        team.score = oldOther;
+        other.score = oldTeam;
+        const deltaTeam = team.score - oldTeam;
+        const deltaOther = other.score - oldOther;
+        if (deltaTeam !== 0) recordModePoints("numbers", teamIdx, deltaTeam);
+        if (deltaOther !== 0) recordModePoints("numbers", otherIdx, deltaOther);
+        if (deltaTeam > 0) recordBestNumbersHit(teamIdx, deltaTeam, `🔄 Zamiana wyników (+${deltaTeam})`);
+        if (deltaOther > 0) recordBestNumbersHit(otherIdx, deltaOther, `🔄 Zamiana wyników (+${deltaOther})`);
         saveState();
         renderScoreboardBar();
+        if (deltaTeam !== 0) spawnScoreShower(teamIdx, deltaTeam);
+        if (deltaOther !== 0) spawnScoreShower(otherIdx, deltaOther);
         renderLobby();
+        if (state.runtime.podiumOpen) renderPodiumModal(false);
         SoundFX.lifeline();
-        confetti.burst(90, [team.color, other.color, "#fbbf24"]);
-        toast(`🔄 ZAMIANA PUNKTÓW! ${team.name} (${team.score}) ⇄ ${other.name} (${other.score})`, "#8b5cf6");
+        confetti.burst(95, [team.color, other.color, "#fbbf24"]);
+        const swapMsg =
+          oldTeam === oldOther
+            ? `🔄 ZAMIANA PUNKTÓW! Remis (${team.score} = ${other.score}) — wynik bez zmian!`
+            : `🔄 ZAMIANA PUNKTÓW! ${team.icon} ${team.name}: ${team.score} ⇄ ${other.icon} ${other.name}: ${other.score}`;
+        showAnswerRevealSplash({
+          tag: "🔄 ZAMIANA PUNKTÓW!",
+          answerText: `${team.icon} ${team.name}: ${team.score} PKT  ⇄  ${other.icon} ${other.name}: ${other.score} PKT`,
+          subText: oldTeam === oldOther ? "Remis — identyczne wyniki!" : "Drużyny zamieniły się CAŁYMI wynikami!",
+          color: "#8b5cf6",
+          sound: "lifeline"
+        });
+        announceAll(swapMsg, "#8b5cf6");
         break;
       }
       case "double": {
-        const gain = team.score > 0 ? Math.min(team.score, 50) : 40;
-        changeTeamScore(teamIdx, gain, "MNOŻNIK x2", true);
+        const cur = Number(team.score || 0);
+        const gain = cur > 0 ? Math.min(400, Math.max(150, cur)) : 150;
+        recordBestNumbersHit(teamIdx, gain, `⚡ Mnożnik x2 (+${gain})`);
+        changeTeamScore(teamIdx, gain, "MNOŻNIK x2!", true, "numbers");
         SoundFX.jackpot();
-        confetti.burst(90, [team.color, "#fbbf24"]);
+        confetti.burst(110, [team.color, "#fbbf24"]);
         break;
       }
       case "gift":
-        changeTeamScore(otherIdx, Math.abs(val), `PREZENT OD ${team.name.toUpperCase()}!`, true);
+        recordBestNumbersHit(otherIdx, Math.abs(val), `🎁 Prezent (+${Math.abs(val)})`);
+        changeTeamScore(otherIdx, Math.abs(val), `PREZENT OD ${team.name.toUpperCase()}!`, true, "numbers");
         SoundFX.wrong();
         break;
-      case "extra":
-        changeTeamScore(teamIdx, val, "EXTRA BONUS", true);
-        SoundFX.correct();
+      case "extra": {
+        recordBestNumbersHit(teamIdx, val, `🎲 Extra Ruch (+${val})`);
+        changeTeamScore(teamIdx, val, "EXTRA RUCH!", true, "numbers");
+        SoundFX.jackpot();
+        confetti.burst(85, [team.color, "#fbbf24"]);
+        const freeLeft = getUnclaimedUnrevealedNumberIds().length;
+        if (freeLeft > 0) {
+          if (!Array.isArray(state.runtime.numbersExtraPickQueue)) state.runtime.numbersExtraPickQueue = [];
+          state.runtime.numbersExtraPickQueue.push(teamIdx);
+          if (state.runtime.numbersPhase === "trade") {
+            state.runtime.numbersExtraPickReturnToTrade = true;
+          }
+          announceAll(
+            `🎲 EXTRA RUCH! ${team.icon} ${team.name} zgarnia +${val} PKT i dobiera dodatkowy numer z planszy!`,
+            "#fbbf24",
+            "jackpot"
+          );
+        } else {
+          announceAll(`🎲 ${team.icon} ${team.name} zgarnia +${val} PKT (brak wolnych kart na Extra Ruch)!`, team.color, "correct");
+        }
         break;
+      }
       default:
         SoundFX.click();
-        toast(`${team.icon} ${team.name} — Pusto (0 pkt)`, "#94a3b8");
+        announceAll(`💨 ${team.icon} ${team.name} — Pusto (0 pkt)`, "#94a3b8", "click");
         break;
     }
   }
@@ -3424,10 +6271,10 @@
         const existingIdx = state.runtime.numbersLockedTileIds.indexOf(tileId);
         if (existingIdx >= 0) {
           state.runtime.numbersLockedTileIds.splice(existingIdx, 1);
-          toast(`🔓 Odblokowano kartę #${visNum} (${team.name})!`, "#10b981");
+          announceAll(`🔓 Odblokowano kartę #${visNum} (${team.name})!`, "#10b981", "click");
         } else {
           state.runtime.numbersLockedTileIds.push(tileId);
-          toast(`🔒 Karta #${visNum} (${team.name}) została ZABLOKOWANA!`, "#fbbf24");
+          announceAll(`🔒 Karta #${visNum} (${team.icon} ${team.name}) została ZABLOKOWANA!`, "#fbbf24", "lifeline");
         }
         numbersActionMode = null;
         SoundFX.lifeline();
@@ -3482,11 +6329,38 @@
         const numB = state.runtime.numbersOrder.indexOf(idB) + 1;
         numbersActionMode = null;
         SoundFX.swap();
-        toast(`🔄 Wymuszona wymiana: #${numA} ⇄ #${numB}!`, "#fbbf24");
+        announceAll(`🔄 Wymuszona wymiana: #${numA} ⇄ #${numB}!`, "#fbbf24", "swap");
         saveState();
         renderNumbersGame([idA, idB]);
         return;
       }
+    }
+
+    // OBSŁUGA AKTYWNEGO EXTRA RUCHU NA PEŁNEJ PLANSZY (przypisz wolną kartę drużynie z kolejki i natychmiast ją odsłoń!)
+    if (
+      phase !== "trade" &&
+      !isRev &&
+      state.runtime.numbersClaims[tileId] === undefined &&
+      Array.isArray(state.runtime.numbersExtraPickQueue) &&
+      state.runtime.numbersExtraPickQueue.length > 0
+    ) {
+      const tile = state.config.numbersGame.tiles.find((t) => t.id === tileId);
+      if (!tile) return;
+      const extraTeamIdx = state.runtime.numbersExtraPickQueue.shift();
+      state.runtime.numbersClaims[tileId] = extraTeamIdx;
+      state.runtime.numbersRevealed[tileId] = true;
+      if (numbersTradeFirstId === tileId) numbersTradeFirstId = null;
+      if (Array.isArray(state.runtime.numbersLockedTileIds)) {
+        state.runtime.numbersLockedTileIds = state.runtime.numbersLockedTileIds.filter((id) => id !== tileId);
+      }
+      lastRevealedNumTileId = tileId;
+      SoundFX.flip();
+      applyNumberTileEffect(tile, extraTeamIdx);
+      window.TurniejNet?.hostRemoveSecretPeekTile(0, tileId);
+      window.TurniejNet?.hostRemoveSecretPeekTile(1, tileId);
+      saveState();
+      renderNumbersGame([tileId]);
+      return;
     }
 
     if (phase === "draft") {
@@ -3546,6 +6420,12 @@
         const firstId = numbersTradeFirstId;
         const ownerA = state.runtime.numbersClaims[firstId];
         const ownerB = state.runtime.numbersClaims[tileId];
+        if (ownerA === ownerB) {
+          numbersTradeFirstId = null;
+          SoundFX.wrong();
+          renderNumbersGame();
+          return toast("🤝 Wybierz karty DWÓCH RÓŻNYCH drużyn, aby wykonać zamianę!", "#fbbf24");
+        }
         if (ownerB === undefined) delete state.runtime.numbersClaims[firstId];
         else state.runtime.numbersClaims[firstId] = ownerB;
         if (ownerA === undefined) delete state.runtime.numbersClaims[tileId];
@@ -3554,7 +6434,16 @@
         const numB = state.runtime.numbersOrder.indexOf(tileId) + 1;
         numbersTradeFirstId = null;
         SoundFX.swap();
-        toast(`🤝 Zamieniono karty #${numA} ⇄ #${numB}!`, "#fbbf24");
+        const topupFromIdx = numbersTradeTopup.fromIdx === 1 ? 1 : 0;
+        const topupToIdx = topupFromIdx === 0 ? 1 : 0;
+        const paidAmt = applyNumbersTradeTopup(true);
+        if (paidAmt > 0) {
+          const ft = state.config.teams[topupFromIdx];
+          const tt = state.config.teams[topupToIdx];
+          announceAll(`🤝 Zamieniono #${numA} ⇄ #${numB} + dopłata ${paidAmt} PKT (${ft.name} ➔ ${tt.name})!`, "#fbbf24", "swap");
+        } else {
+          announceAll(`🤝 Zamieniono karty #${numA} ⇄ #${numB}!`, "#fbbf24", "swap");
+        }
         saveState();
         renderNumbersGame([firstId, tileId]);
       }
@@ -3563,11 +6452,15 @@
       const tile = state.config.numbersGame.tiles.find((t) => t.id === tileId);
       if (!tile) return;
       state.runtime.numbersRevealed[tileId] = true;
+      if (numbersTradeFirstId === tileId) numbersTradeFirstId = null;
+      if (Array.isArray(state.runtime.numbersLockedTileIds)) {
+        state.runtime.numbersLockedTileIds = state.runtime.numbersLockedTileIds.filter((id) => id !== tileId);
+      }
       lastRevealedNumTileId = tileId;
       SoundFX.flip();
       const ownerIdx = state.runtime.numbersClaims[tileId];
       if (ownerIdx === 0 || ownerIdx === 1) applyNumberTileEffect(tile, ownerIdx);
-      else toast(`🔓 Wolne pole: ${tile.icon} ${tile.label}`, "#94a3b8");
+      else announceAll(`🔓 Wolne pole: ${tile.icon} ${tile.label}`, "#94a3b8", "click");
       window.TurniejNet?.hostRemoveSecretPeekTile(0, tileId);
       window.TurniejNet?.hostRemoveSecretPeekTile(1, tileId);
       saveState();
@@ -3579,10 +6472,18 @@
     if (numbersIsShuffling || !window.TurniejNet?.isHost()) return;
     numbersIsShuffling = true;
     numbersTradeFirstId = null;
+    numbersActionMode = null;
+    numbersTradeTopup = { fromIdx: 0, amount: 0 };
 
     state.runtime.numbersRevealed = {};
     state.runtime.numbersClaims = {};
+    state.runtime.numbersLockedTileIds = [];
+    state.runtime.numbersExtraPickQueue = [];
+    state.runtime.numbersExtraPickReturnToTrade = false;
+    state.runtime.numbersTurnIdx = 0;
     state.runtime.numbersPhase = "draft";
+    window.TurniejNet?.hostClearSecretPeek();
+    window.TurniejNet?.clearSuggestions();
     renderNumbersGame();
 
     const tiles = $$(".num-tile", $("#numbers-grid"));
@@ -3726,8 +6627,6 @@
               <select class="select" id="join-player-idx">
                 <option value="0">Slot #1 (Kapitan / Gracz 1)</option>
                 <option value="1">Slot #2 (Gracz 2)</option>
-                <option value="2">Slot #3 (Gracz 3)</option>
-                <option value="3">Slot #4 (Gracz 4)</option>
               </select>
             </div>
           </div>
@@ -4092,6 +6991,199 @@
     );
     $("#podium-scores").innerHTML = scoreCards.join("");
 
+    const analyticsEl = $("#podium-analytics");
+    if (analyticsEl) {
+      const ms = ensureMatchStats();
+      const fmtSigned = (n) => {
+        const v = Number(n || 0);
+        return v > 0 ? `+${v}` : String(v);
+      };
+
+      const modeRows = [
+        { key: "bingo", icon: "🎯", label: "Bingo 7×7" },
+        { key: "clues", icon: "🎬", label: "4 Materiały" },
+        { key: "auction", icon: "🔨", label: "Licytacja" },
+        { key: "numbers", icon: "🎲", label: "Numerki Skyen" },
+        { key: "other", icon: "✏️", label: "Korekty / Inne" }
+      ];
+
+      const maxAbsMode = Math.max(
+        10,
+        ...modeRows.flatMap((m) => [Math.abs(Number(ms.byMode[m.key]?.[0] || 0)), Math.abs(Number(ms.byMode[m.key]?.[1] || 0))])
+      );
+
+      const breakdownHtml = modeRows
+        .map((m) => {
+          const v0 = Number(ms.byMode[m.key]?.[0] || 0);
+          const v1 = Number(ms.byMode[m.key]?.[1] || 0);
+          if (m.key === "other" && v0 === 0 && v1 === 0) return "";
+          const w0 = Math.round((Math.abs(v0) / maxAbsMode) * 100);
+          const w1 = Math.round((Math.abs(v1) / maxAbsMode) * 100);
+          return `
+            <div class="podium-bd-row">
+              <div class="podium-bd-val left ${v0 < 0 ? "is-neg" : v0 > 0 ? "is-pos" : ""}" style="--tc:${esc(t0.color)}">
+                <span>${fmtSigned(v0)}</span>
+                <div class="podium-bd-bar-track left"><div class="podium-bd-bar-fill ${v0 < 0 ? "is-neg" : ""}" style="width:${w0}%"></div></div>
+              </div>
+              <div class="podium-bd-mode">${m.icon} ${esc(m.label)}</div>
+              <div class="podium-bd-val right ${v1 < 0 ? "is-neg" : v1 > 0 ? "is-pos" : ""}" style="--tc:${esc(t1.color)}">
+                <div class="podium-bd-bar-track right"><div class="podium-bd-bar-fill ${v1 < 0 ? "is-neg" : ""}" style="width:${w1}%"></div></div>
+                <span>${fmtSigned(v1)}</span>
+              </div>
+            </div>
+          `;
+        })
+        .filter(Boolean)
+        .join("");
+
+      // MVP wyróżnienia
+      const awards = [];
+
+      // 1. Najdłuższa seria (Streak)
+      const s0 = Number(ms.maxStreak?.[0] || 0);
+      const s1 = Number(ms.maxStreak?.[1] || 0);
+      if (s0 > 0 || s1 > 0) {
+        const bestTeam = s0 === s1 ? null : s0 > s1 ? t0 : t1;
+        const bestVal = Math.max(s0, s1);
+        awards.push({
+          icon: "🔥",
+          title: "Najdłuższa Seria",
+          who: bestTeam ? `${bestTeam.icon} ${bestTeam.name}` : "Remis obu drużyn",
+          value: `${bestVal} z rzędu`,
+          color: bestTeam ? bestTeam.color : "#fbbf24"
+        });
+      }
+
+      // 2. Celność odpowiedzi
+      const c0 = Number(ms.correctCount?.[0] || 0);
+      const w0 = Number(ms.wrongCount?.[0] || 0);
+      const c1 = Number(ms.correctCount?.[1] || 0);
+      const w1 = Number(ms.wrongCount?.[1] || 0);
+      if (c0 + w0 > 0 || c1 + w1 > 0) {
+        const acc0 = c0 + w0 > 0 ? Math.round((c0 / (c0 + w0)) * 100) : 0;
+        const acc1 = c1 + w1 > 0 ? Math.round((c1 / (c1 + w1)) * 100) : 0;
+        const bestTeam = acc0 === acc1 ? null : acc0 > acc1 ? t0 : t1;
+        awards.push({
+          icon: "🎯",
+          title: "Celność Odpowiedzi",
+          who: bestTeam ? `${bestTeam.icon} ${bestTeam.name}` : `${t0.icon} ${acc0}% • ${t1.icon} ${acc1}%`,
+          value: bestTeam ? `${Math.max(acc0, acc1)}% (${bestTeam === t0 ? `${c0}/${c0 + w0}` : `${c1}/${c1 + w1}`})` : `${acc0}%`,
+          color: bestTeam ? bestTeam.color : "#38bdf8"
+        });
+      }
+
+      // 3. Król Licytacji
+      if (ms.bestAuction && Number(ms.bestAuction.bid || 0) > 0) {
+        const bt = state.config.teams[ms.bestAuction.teamIdx] || t0;
+        awards.push({
+          icon: "🔨",
+          title: "Król Licytacji",
+          who: `${bt.icon} ${bt.name}`,
+          value: `+${ms.bestAuction.bid} 🪙 (${ms.bestAuction.catName})`,
+          color: bt.color
+        });
+      }
+
+      // 4. Największy hit w Numerkach
+      if (ms.bestNumbers && Number(ms.bestNumbers.amount || 0) > 0) {
+        const nt = state.config.teams[ms.bestNumbers.teamIdx] || t0;
+        awards.push({
+          icon: "🎲",
+          title: "Największy Fart",
+          who: `${nt.icon} ${nt.name}`,
+          value: `${ms.bestNumbers.label}`,
+          color: nt.color
+        });
+      }
+
+      // 5. Mistrz Buzzera
+      const buzzEntries = Object.entries(ms.buzzerWinsByPlayer || {}).sort((a, b) => (b[1]?.count || 0) - (a[1]?.count || 0));
+      if (buzzEntries.length > 0 && buzzEntries[0][1]?.count > 0) {
+        const [pName, pMeta] = buzzEntries[0];
+        const bt = state.config.teams[pMeta.teamIdx] || t0;
+        awards.push({
+          icon: "🔔",
+          title: "Mistrz Buzzera",
+          who: `${bt.icon} ${pName}`,
+          value: `${pMeta.count}× pierwszy`,
+          color: bt.color
+        });
+      }
+
+      const settleInfo = state.runtime.auctionSettlementInfo;
+      const settleHtml = settleInfo
+        ? `
+          <div class="podium-section-box podium-settle-box">
+            <div class="podium-section-head">
+              <span>🪙 AUTOMATYCZNE ROZLICZENIE PORTFELA LICYTACJI</span>
+              <span class="muted" style="font-size:0.74rem">Przelicznik: ${settleInfo.ratio === 1 ? "1 🪙 = 1 PKT" : settleInfo.ratio === 0.5 ? "2 🪙 = 1 PKT" : settleInfo.ratio === 0.25 ? "4 🪙 = 1 PKT" : `×${settleInfo.ratio}`}</span>
+            </div>
+            <div class="podium-settle-grid">
+              ${[0, 1]
+                .map((ti) => {
+                  const tm = state.config.teams[ti];
+                  const rc = Number(settleInfo.rawChips?.[ti] || 0);
+                  const db = Number(settleInfo.debt?.[ti] || 0);
+                  const ap = Number(settleInfo.appliedPts?.[ti] || 0);
+                  return `
+                    <div class="podium-settle-card" style="--tc:${esc(tm.color)}">
+                      <strong style="color:${esc(tm.color)}">${esc(tm.icon)} ${esc(tm.name)}</strong>
+                      <div class="podium-settle-math">
+                        <span>Portfel: <strong>${rc} 🪙</strong></span>
+                        ${db > 0 ? `<span class="is-debt">− Pożyczki: <strong>-${db} 🪙</strong></span>` : `<span class="muted">Pożyczki: 0</span>`}
+                        <span class="podium-settle-res ${ap < 0 ? "is-neg" : "is-pos"}">= ${fmtSigned(ap)} PKT</span>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+          </div>
+        `
+        : "";
+
+      analyticsEl.innerHTML = `
+        ${settleHtml}
+        <div class="podium-section-box">
+          <div class="podium-section-head">
+            <span>📊 BILANS PUNKTÓW WG GIER</span>
+            <div class="podium-bd-legend">
+              <span style="color:${esc(t0.color)}">${esc(t0.icon)} ${esc(t0.name)}</span>
+              <span class="muted">vs</span>
+              <span style="color:${esc(t1.color)}">${esc(t1.icon)} ${esc(t1.name)}</span>
+            </div>
+          </div>
+          <div class="podium-bd-list">${breakdownHtml}</div>
+        </div>
+        ${
+          awards.length
+            ? `
+          <div class="podium-section-box">
+            <div class="podium-section-head"><span>🏅 WYRÓŻNIENIA MVP MECZU</span></div>
+            <div class="podium-mvp-grid">
+              ${awards
+                .map(
+                  (a) => `
+                <div class="podium-mvp-card" style="--tc:${esc(a.color)}">
+                  <div class="podium-mvp-ico">${a.icon}</div>
+                  <div class="podium-mvp-meta">
+                    <div class="podium-mvp-title">${esc(a.title)}</div>
+                    <div class="podium-mvp-who">${esc(a.who)}</div>
+                    <div class="podium-mvp-val">${esc(a.value)}</div>
+                  </div>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+            : ""
+        }
+      `;
+      analyticsEl.classList.remove("hidden");
+    }
+
     modal.classList.remove("hidden");
     window.TurniejNet?.attachStreamsToDOM();
 
@@ -4103,6 +7195,12 @@
 
   function openPodiumModal() {
     if (!window.TurniejNet?.isHost()) return;
+    if (!state.runtime.auctionSettled && hasAuctionActivity()) {
+      const didSettle = settleAuctionToMatchScore(true);
+      if (didSettle) {
+        toast("🪙 Automatycznie rozliczono Portfel Licytacji na punkty końcowe!", "#fbbf24");
+      }
+    }
     state.runtime.podiumOpen = true;
     saveState();
     renderPodiumModal(true);
@@ -4147,7 +7245,7 @@
               <label>Automatyzacja</label>
               <div style="display:flex;flex-direction:column;gap:6px">
                 <label class="toggle-chip" style="padding:5px 10px"><input type="checkbox" id="chk-qtimer-autostart" ${state.config.meta.answerTimerAutoStart !== false ? "checked" : ""} /><span>▶ Auto-start licznika</span></label>
-                <label class="toggle-chip" style="padding:5px 10px"><input type="checkbox" id="chk-qtimer-autofail" ${state.config.meta.answerTimerAutoFail !== false ? "checked" : ""} /><span>⏱️ Auto-porażka i przejście dalej po 0s</span></label>
+                <label class="toggle-chip" style="padding:5px 10px"><input type="checkbox" id="chk-qtimer-autofail" ${state.config.meta.answerTimerAutoFail !== false ? "checked" : ""} /><span>⏱️ Auto-sprawdzenie / porażka po 0s</span></label>
                 <label class="toggle-chip" style="padding:5px 10px"><input type="checkbox" id="chk-auto-zoom" ${autoZoomEnabled ? "checked" : ""} /><span>⚡ Auto-Zoom przy pytaniu/buzzerze</span></label>
               </div>
             </div>
@@ -4233,10 +7331,10 @@
           <h3>⚙️ Kategorie i Auto-Bonusy Bingo</h3>
           <div class="field"><label>7 Kategorii (oddzielone przecinkiem)</label><input class="input" id="ed-bingo-cats" value="${esc(cats.join(", "))}" /></div>
           <div class="ed-grid-4">
-            <div class="field"><label>Auto-bonus co ile pól</label><input class="input" type="number" id="input-bingo-every" min="1" max="49" value="${state.config.bingo.bonusEveryCells || 5}" /></div>
-            <div class="field"><label>Punkty bonusu za pola</label><input class="input" type="number" id="input-bingo-bonus-pts" min="0" max="500" value="${state.config.bingo.bingoCellBonus ?? 25}" /></div>
-            <div class="field"><label>Bonus za linię BINGO</label><input class="input" type="number" id="ed-bingo-bonus" value="${state.config.bingo.bingoLineBonus}" /></div>
-            <div class="field"><label>🦊 Maks. Kradzieży (Steal)</label><input class="input" type="number" id="ed-bingo-max-steals" min="0" max="20" value="${getMaxStealsPerTeam()}" /></div>
+            <div class="field"><label>Bonus: ile pól obok siebie (2–7)</label><input class="input" type="number" id="input-bingo-every" min="2" max="7" value="${getBingoBonusRequiredLength()}" /></div>
+            <div class="field"><label>PKT za bonus (obok siebie)</label><input class="input" type="number" id="input-bingo-bonus-pts" min="0" max="500" value="${state.config.bingo.bingoCellBonus ?? 25}" /></div>
+            <div class="field"><label>Bonus za pełną linię 7/7</label><input class="input" type="number" id="ed-bingo-bonus" value="${state.config.bingo.bingoLineBonus}" /></div>
+            <div class="field"><label>🦊 Maks. Kradzieży / ⚡ Ukryte mod.</label><div style="display:flex;gap:6px"><input class="input" type="number" id="ed-bingo-max-steals" min="0" max="20" value="${getMaxStealsPerTeam()}" title="Maks. Kradzieży na drużynę" /><input class="input" type="number" id="ed-bingo-hidden-mods" min="0" max="5" value="${state.config.bingo.hiddenModifiersCount ?? 3}" title="Liczba ukrytych modyfikatorów na planszy (0–5)" /></div></div>
           </div>
         </div>
         <div class="ed-section">
@@ -4287,9 +7385,100 @@
                   </select>
                 </div>
                 <div class="muted" style="font-size:0.8rem;margin-top:8px">
-                  💡 Opcje wyboru są od razu widoczne przy pytaniu — a koło <strong>Podpowiedź 50/50</strong> wykreśla połowę błędnych (także przy 5, 6, 8+ opcjach).
+                  💡 Zostaw puste dla prostych pytań otwartych. Wypełnij dla trudnych pytań — koło <strong>Podpowiedź 50/50</strong> wykreśla połowę błędnych!
                 </div>
               </div>
+            </div>
+            <div class="ed-section" style="background:rgba(14,165,233,0.08);margin-top:8px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+                <h4 style="margin:0;color:#7dd3fc">🔢 Pytanie kolejnościowe (Bloczki do ułożenia — wpisz w POPRAWNEJ kolejności!)</h4>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-xs btn-primary" data-ed-bingo-add-order="1">+ Dodaj bloczek</button>
+                  ${Array.isArray(cell.orderItems) && cell.orderItems.length ? `<button class="btn btn-xs btn-ghost" data-ed-bingo-clear-order="1" title="Usuń wszystkie bloczki">✕ Wyczyść</button>` : ""}
+                </div>
+              </div>
+              <div class="field" style="margin-bottom:8px">
+                <label>Wskazówka kolejności (np. „Od najstarszego do najnowszego”)</label>
+                <input class="input" data-ed-bingo-cell="orderHint" value="${esc(cell.orderHint || "")}" placeholder="np. Od najstarszego do najnowszego..." />
+              </div>
+              <div>
+                ${(() => {
+                  const oArr = Array.isArray(cell.orderItems) ? cell.orderItems : [];
+                  if (!oArr.length) {
+                    return `<p class="muted" style="font-size:0.8rem;margin:0">Brak bloczków — kliknij <strong>+ Dodaj bloczek</strong>, jeśli to ma być pytanie z układaniem kolejności (gra sama je potasuje!).</p>`;
+                  }
+                  return oArr
+                    .map(
+                      (val, oIdx) => `
+                      <div class="ed-abcd-opt-row">
+                        <span class="ed-abcd-opt-badge" style="background:rgba(56,189,248,0.22);color:#7dd3fc">#${oIdx + 1}</span>
+                        <input class="input" style="flex:1" data-ed-bingo-order="${oIdx}" value="${esc(val || "")}" placeholder="Bloczek #${oIdx + 1} (poprawna pozycja)..." />
+                        <button class="btn btn-xs btn-danger" data-ed-bingo-del-order="${oIdx}" title="Usuń bloczek">✕</button>
+                      </div>`
+                    )
+                    .join("");
+                })()}
+              </div>
+            </div>
+            ${
+              sr <= 2
+                ? `<div class="ed-section" style="background:rgba(16,185,129,0.08);margin-top:8px">
+                    <div class="ed-grid-2" style="align-items:center">
+                      <div class="field">
+                        <label>✅/❌ Prawda / Fałsz (dostępne tylko dla pytań prostych 5–15 pkt)</label>
+                        <select class="select" data-ed-bingo-cell="tfAnswer">
+                          <option value="" ${!cell.tfAnswer ? "selected" : ""}>Wyłączone (zwykłe otwarte)</option>
+                          <option value="true" ${cell.tfAnswer === "true" ? "selected" : ""}>✅ PRAWDA</option>
+                          <option value="false" ${cell.tfAnswer === "false" ? "selected" : ""}>❌ FAŁSZ</option>
+                        </select>
+                      </div>
+                      <div class="muted" style="font-size:0.78rem">💡 Koło 50/50 automatycznie chroni przed zmarnowaniem na P/F.</div>
+                    </div>
+                  </div>`
+                : ""
+            }
+            <div class="ed-section" style="background:rgba(244,114,182,0.08);margin-top:8px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+                <h4 style="margin:0;color:#f9a8d4">🔗 Połącz w pary (wpisz poprawne pary — prawa kolumna sama się potasuje!)</h4>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-xs btn-primary" data-ed-bingo-add-pair="1">+ Dodaj parę</button>
+                  ${Array.isArray(cell.matchPairs) && cell.matchPairs.length ? `<button class="btn btn-xs btn-ghost" data-ed-bingo-clear-pairs="1">✕ Wyczyść</button>` : ""}
+                </div>
+              </div>
+              <div>
+                ${(() => {
+                  const pArr = Array.isArray(cell.matchPairs) ? cell.matchPairs : [];
+                  if (!pArr.length) return `<p class="muted" style="font-size:0.8rem;margin:0">Brak par — kliknij <strong>+ Dodaj parę</strong>, aby ustawić pytanie typu Połącz w pary.</p>`;
+                  return pArr
+                    .map(
+                      (p, pIdx) => `
+                      <div class="ed-abcd-opt-row">
+                        <span class="ed-abcd-opt-badge" style="background:rgba(244,114,182,0.22);color:#f9a8d4">${pIdx + 1}</span>
+                        <input class="input" style="flex:1" data-ed-bingo-pair-l="${pIdx}" value="${esc(p?.left || "")}" placeholder="Lewa strona..." />
+                        <span class="muted">⇄</span>
+                        <input class="input" style="flex:1" data-ed-bingo-pair-r="${pIdx}" value="${esc(p?.right || "")}" placeholder="Prawa strona..." />
+                        <button class="btn btn-xs btn-danger" data-ed-bingo-del-pair="${pIdx}">✕</button>
+                      </div>`
+                    )
+                    .join("");
+                })()}
+              </div>
+            </div>
+            <div class="ed-section" style="background:rgba(251,191,36,0.08);margin-top:8px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+                <h4 style="margin:0;color:#fde68a">🎯 Strzał najbliżej prawdy (1 drużyna — tolerancja na osi liczbowej)</h4>
+                <button class="btn btn-xs ${hasEstimateQuestion(cell) ? "btn-danger" : "btn-primary"}" data-ed-bingo-toggle-est="1">${hasEstimateQuestion(cell) ? "✕ Wyłącz strzał" : "+ Włącz strzał w cel"}</button>
+              </div>
+              ${
+                hasEstimateQuestion(cell)
+                  ? `<div class="ed-grid-4">
+                      <div class="field"><label>Dokładny cel</label><input class="input" type="number" data-ed-bingo-est="target" value="${cell.estimate.target ?? 100}" /></div>
+                      <div class="field"><label>Margines (±)</label><input class="input" type="number" data-ed-bingo-est="tolerance" min="1" value="${cell.estimate.tolerance ?? 15}" /></div>
+                      <div class="field"><label>Jednostka</label><input class="input" data-ed-bingo-est="unit" value="${esc(cell.estimate.unit || "")}" placeholder="np. min, km, s" /></div>
+                      <div class="field"><label>Skala (min / max)</label><div style="display:flex;gap:4px"><input class="input" type="number" data-ed-bingo-est="min" value="${cell.estimate.min ?? 0}" /><input class="input" type="number" data-ed-bingo-est="max" value="${cell.estimate.max ?? 200}" /></div></div>
+                    </div>`
+                  : `<p class="muted" style="font-size:0.8rem;margin:0">Wyłączone — włącz dla pytań liczbowych z oszacowaniem i osią wyników.</p>`
+              }
             </div>
             <div class="ed-grid-3">
               <div class="field"><label>Materiał</label><select class="select" data-ed-bingo-cell="mediaType"><option value="none" ${cell.mediaType === "none" ? "selected" : ""}>Brak</option><option value="image" ${cell.mediaType === "image" ? "selected" : ""}>Obrazek</option><option value="video" ${cell.mediaType === "video" ? "selected" : ""}>Wideo</option><option value="audio" ${cell.mediaType === "audio" ? "selected" : ""}>Audio</option><option value="youtube" ${cell.mediaType === "youtube" ? "selected" : ""}>YouTube</option></select></div>
@@ -4301,7 +7490,25 @@
       `;
     } else if (editorTab === "clues") {
       const rounds = state.config.fourClues.rounds;
+      const penPct = Math.round(getFourCluesWrongPenaltyRatio() * 100);
+      const ptsLadder = state.config.fourClues.pointsByRevealed || [40, 30, 20, 10];
+      const penLadder = ptsLadder.map((p) => getFourCluesWrongPenalty(p, 1));
       body.innerHTML = `
+        <div class="ed-section">
+          <h3>⚙️ Balans „4 Materiały”</h3>
+          <div class="ed-grid-2">
+            <div class="field">
+              <label>Kara za błędną odpowiedź (% stawki)</label>
+              <input class="input" type="number" id="ed-clues-penalty-pct" min="0" max="100" step="5" value="${penPct}" />
+            </div>
+            <div class="field">
+              <label>Aktualna drabinka (1→4 materiały)</label>
+              <div class="muted" style="font-size:0.82rem;padding:8px 2px">
+                Trafienie: <strong>+${ptsLadder.join(" / +")}</strong> PKT &nbsp;•&nbsp; Błąd: <strong>-${penLadder.join(" / -")}</strong> PKT
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="ed-section">
           <h3><span>🎬 Rundy „4 Materiały” (${rounds.length})</span><button class="btn btn-sm btn-primary" id="ed-add-clue-round">+ Runda</button></h3>
           ${rounds
@@ -4337,16 +7544,31 @@
         </div>
       `;
     } else if (editorTab === "auction") {
+      ensureAuctionWalletRuntime();
       const a = state.config.auction;
+      const curRatio = Number(a.chipsToPtsRate ?? 1);
       body.innerHTML = `
         <div class="ed-section">
-          <h3>⚙️ Ustawienia Licytacji</h3>
-          <div class="ed-grid-3">
+          <h3>⚙️ Ustawienia Licytacji &amp; Portfela Żetonów</h3>
+          <div class="ed-grid-4">
             <div class="field"><label>Timer młotka (s)</label><input class="input" type="number" id="ed-auction-timer" value="${a.timerSeconds}" /></div>
-            <div class="field"><label>Min. podbicie</label><input class="input" type="number" id="ed-auction-minbid" value="${a.minBid}" /></div>
-            <div class="field"><label>Kredyt przy 0 pkt</label><input class="input" type="number" id="ed-auction-credit" value="${a.baseCreditIfZero}" /></div>
+            <div class="field"><label>Min. podbicie (🪙)</label><input class="input" type="number" id="ed-auction-minbid" value="${a.minBid}" /></div>
+            <div class="field"><label>Startowe żetony (🪙)</label><input class="input" type="number" id="ed-auction-start-chips" min="0" step="10" value="${a.startingChips ?? 200}" /></div>
+            <div class="field">
+              <label>Przelicznik na PKT</label>
+              <select class="input" id="ed-auction-ratio">
+                <option value="1" ${curRatio === 1 ? "selected" : ""}>1 🪙 = 1 PKT (100%)</option>
+                <option value="0.5" ${curRatio === 0.5 ? "selected" : ""}>2 🪙 = 1 PKT (50%)</option>
+                <option value="0.25" ${curRatio === 0.25 ? "selected" : ""}>4 🪙 = 1 PKT (25%)</option>
+              </select>
+            </div>
           </div>
-          <label class="toggle-chip"><input type="checkbox" id="ed-auction-allow-credit" ${a.allowNegativeCredit ? "checked" : ""} /><span>Pozwól licytować na kredyt gdy wynik ≤ 0</span></label>
+          <div class="ed-grid-3" style="margin-top:8px">
+            <div class="field"><label>🏦 Pożyczka Bankowa (🪙)</label><input class="input" type="number" id="ed-auction-loan-amt" min="10" step="10" value="${a.loanAmount ?? 100}" /></div>
+            <div class="field"><label>Prowizja Banku (%)</label><input class="input" type="number" id="ed-auction-loan-fee" min="0" max="100" step="5" value="${a.loanFeePct ?? 15}" /></div>
+            <div class="field"><label>Limit pożyczek / drużynę</label><input class="input" type="number" id="ed-auction-max-loans" min="0" max="10" value="${a.maxLoansPerTeam ?? 2}" /></div>
+          </div>
+          <p class="muted" style="font-size:0.78rem;margin-top:6px">💡 Drużyny licytują osobnymi żetonami (nie da się przypadkiem zejść na minus głównym wynikiem; ryzyko minusa ma tylko koło ⚡2×). Portfel minus pożyczki automatycznie przelicza się na PKT po kliknięciu „Rozlicz” lub na 🏆 Finale!</p>
         </div>
         <div class="ed-section">
           <h3><span>🔨 Kategorie (${a.categories.length})</span><button class="btn btn-sm btn-primary" id="ed-add-auction-cat">+ Kategoria</button></h3>
@@ -4428,6 +7650,7 @@
                 <option value="swap" ${t.type === "swap" ? "selected" : ""}>🔄 Zamiana</option>
                 <option value="gift" ${t.type === "gift" ? "selected" : ""}>🎁 Prezent</option>
                 <option value="impostor" ${t.type === "impostor" ? "selected" : ""}>ඞ IMPOSTOR</option>
+                <option value="halve" ${t.type === "halve" ? "selected" : ""}>✂️ Cięcie -50%</option>
                 <option value="extra" ${t.type === "extra" ? "selected" : ""}>🎲 Extra</option>
                 <option value="empty" ${t.type === "empty" ? "selected" : ""}>💨 Pusto</option>
               </select>
@@ -4464,9 +7687,21 @@
   // -------------------- NAWIGACJA & RENDER ALL --------------------
   function switchView(viewName, fromSync = false) {
     stopAllActiveMedia($("#stage"));
+    cancelAuctionRoulette();
+    if (viewName !== "auction") stopAuctionTimer();
+    const viewChanged = viewName !== lastActiveViewName;
+    lastActiveViewName = viewName;
     state.runtime.view = viewName;
     $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${viewName}`));
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
+    if (viewChanged) {
+      const activeViewEl = $(`#view-${viewName}`);
+      if (activeViewEl) {
+        activeViewEl.classList.remove("view-stage-enter");
+        void activeViewEl.offsetWidth;
+        activeViewEl.classList.add("view-stage-enter");
+      }
+    }
     if (!fromSync) {
       autoResetTimerIfIdle();
       saveState();
@@ -4482,19 +7717,43 @@
 
   function resetMatchProgress() {
     if (!confirm("Zresetować punkty, koła i stan plansz?")) return;
+    stopAuctionTimer();
+    cancelAuctionRoulette();
+    cancelToolsTimers();
+    if (bingoBonusHighlightTimer) {
+      clearTimeout(bingoBonusHighlightTimer);
+      bingoBonusHighlightTimer = null;
+    }
     state.config.teams.forEach((t, tIdx) => {
       t.score = 0;
       const byMode = ensureTeamLifelinesByMode(t, tIdx);
-      Object.values(byMode).forEach((arr) => arr.forEach((l) => (l.used = false)));
+      Object.values(byMode).forEach((arr) =>
+        arr.forEach((l) => {
+          l.used = false;
+          l.charges = 1;
+        })
+      );
     });
     const currentView = state.runtime.view;
     state.runtime = buildFreshRuntime(state.config);
     state.runtime.view = currentView;
+    for (let i = 0; i < 2; i++) {
+      if (scoreRollRafs[i]) {
+        cancelAnimationFrame(scoreRollRafs[i]);
+        scoreRollRafs[i] = null;
+      }
+      displayedTeamScores[i] = Number(state.config.teams[i]?.score || 0);
+    }
+    lastAnimatedBidPulseId = 0;
+    lastAnimatedLifelinePulseId = 0;
+    activeControlTeamIdx = 0;
+    auctionTimeLeft = state.config.auction.timerSeconds || 30;
     hostLocalPeek.bingo = false;
     hostLocalPeek.clues = false;
     hostLocalPeek.auction = false;
     numbersActionMode = null;
     numbersTradeFirstId = null;
+    numbersTradeTopup = { fromIdx: 0, amount: 0 };
     window.TurniejNet?.hostClearSecretPeek();
     window.TurniejNet?.hostClearSecretClues();
     window.TurniejNet?.resetBuzzer();
@@ -4512,23 +7771,80 @@
     if (exitBtn) exitBtn.classList.toggle("hidden", !active || !window.TurniejNet?.isHost());
   }
 
+  let spotlightCloseTimer = null;
+  let spotlightSwitchTimer = null;
+  let lastSpotlightKey = "";
+
+  function getSpotlightKey(sp) {
+    if (!sp || typeof sp !== "object") return "";
+    return `${sp.kind || ""}:${sp.teamIdx ?? ""}:${sp.playerIdx ?? ""}:${sp.clueIdx ?? ""}`;
+  }
+
+  function triggerSpotlightSwitchAnim(box) {
+    if (!box) return;
+    if (spotlightSwitchTimer) {
+      clearTimeout(spotlightSwitchTimer);
+      spotlightSwitchTimer = null;
+    }
+    box.classList.remove("is-switching");
+    void box.offsetWidth;
+    box.classList.add("is-switching");
+    spotlightSwitchTimer = setTimeout(() => {
+      box.classList.remove("is-switching");
+      spotlightSwitchTimer = null;
+    }, 300);
+  }
+
   async function renderSpotlight() {
+    const seq = ++spotlightRenderSeq;
     const sp = state.runtime.spotlight;
     const modal = $("#spotlight-modal");
     const box = $("#spotlight-content");
     if (!sp) {
       stopAllActiveMedia(modal);
-      modal.classList.add("hidden");
+      lastSpotlightKey = "";
+      if (spotlightSwitchTimer) {
+        clearTimeout(spotlightSwitchTimer);
+        spotlightSwitchTimer = null;
+      }
+      box.classList.remove("is-switching");
       modal.classList.remove("just-opened");
-      box.innerHTML = "";
+      if (modal.classList.contains("hidden")) {
+        modal.classList.remove("is-closing");
+        box.innerHTML = "";
+        return;
+      }
+      if (!modal.classList.contains("is-closing")) {
+        modal.classList.add("is-closing");
+        if (spotlightCloseTimer) clearTimeout(spotlightCloseTimer);
+        spotlightCloseTimer = setTimeout(() => {
+          spotlightCloseTimer = null;
+          if (!state.runtime.spotlight) {
+            modal.classList.add("hidden");
+            modal.classList.remove("is-closing");
+            box.innerHTML = "";
+          }
+        }, 220);
+      }
       return;
     }
 
-    const wasHidden = modal.classList.contains("hidden");
-    modal.classList.remove("hidden");
-    if (wasHidden) {
+    if (spotlightCloseTimer) {
+      clearTimeout(spotlightCloseTimer);
+      spotlightCloseTimer = null;
+    }
+    const wasHiddenOrClosing = modal.classList.contains("hidden") || modal.classList.contains("is-closing");
+    modal.classList.remove("is-closing", "hidden");
+
+    const nextKey = getSpotlightKey(sp);
+    const didSwitchTarget = !wasHiddenOrClosing && Boolean(lastSpotlightKey) && lastSpotlightKey !== nextKey;
+    lastSpotlightKey = nextKey;
+
+    if (wasHiddenOrClosing) {
+      modal.classList.remove("just-opened");
+      void modal.offsetWidth;
       modal.classList.add("just-opened");
-      setTimeout(() => modal.classList.remove("just-opened"), 260);
+      setTimeout(() => modal.classList.remove("just-opened"), 280);
     }
     if (sp.kind === "host") {
       const host = state.config.meta.host || { name: "Gospodarz", icon: "🎙️", avatar: "" };
@@ -4540,6 +7856,7 @@
         const res = await resolveMediaUrl(host.avatar);
         if (res) fallbackHtml = `<img class="avatar-fallback-img" src="${esc(res)}" alt="${esc(host.name)}" />`;
       }
+      if (seq !== spotlightRenderSeq) return;
       box.innerHTML = `
         <div class="spotlight-solo-stage">
           <div class="section-pill">🎙️ GOSPODARZ NA ŻYWO</div>
@@ -4560,6 +7877,7 @@
           }
         </div>
       `;
+      if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
       window.TurniejNet?.attachStreamsToDOM();
     } else if (sp.kind === "player") {
       const team = state.config.teams[sp.teamIdx];
@@ -4571,6 +7889,7 @@
         const res = await resolveMediaUrl(p.avatar);
         if (res) fallbackHtml = `<img class="avatar-fallback-img" src="${esc(res)}" alt="${esc(p.name)}" />`;
       }
+      if (seq !== spotlightRenderSeq) return;
       box.innerHTML = `
         <div class="spotlight-solo-stage">
           <div class="section-pill" style="border-color:${esc(team.color)};color:${esc(team.color)}">${esc(team.icon)} ${esc(team.name)}</div>
@@ -4582,12 +7901,14 @@
           <div class="spotlight-title" style="--tc:${esc(team.color)}">${esc(p.name)}</div>
         </div>
       `;
+      if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
       window.TurniejNet?.attachStreamsToDOM();
     } else if (sp.kind === "clue") {
       const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
       const clue = round?.clues[sp.clueIdx];
       if (!clue) return;
       const resolved = await resolveMediaUrl(clue.mediaUrl || "");
+      if (seq !== spotlightRenderSeq) return;
       let mediaHtml = "";
       if (clue.type === "image" && resolved) mediaHtml = `<div class="spotlight-clue-media"><img src="${esc(resolved)}" alt="" /></div>`;
       else if (clue.type === "video" && resolved) mediaHtml = `<div class="spotlight-clue-media"><video controls autoplay src="${esc(resolved)}"></video></div>`;
@@ -4601,6 +7922,7 @@
           ${clue.content ? `<div class="spotlight-clue-text">${esc(clue.content)}</div>` : ""}
         </div>
       `;
+      if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
     } else if (sp.kind === "team") {
       // ZUNIFIKOWANE OKNO STUDIO: Wyróżniony Gospodarz NA GÓRZE (w zoomie 1 drużyny) + Aktywne Pytanie + Steal Banner!
       const isBoth = sp.teamIdx === "both";
@@ -4644,13 +7966,16 @@
         activeBingoCellKey = state.runtime.bingoActiveKey;
         const [r, c] = state.runtime.bingoActiveKey.split("-").map(Number);
         const cell = state.config.bingo.cells[state.runtime.bingoActiveKey] || {};
-        bingoBasePts = cell.isFree ? 20 : Number(state.config.bingo.pointTiers[r] ?? 5);
-        activeQBadge = `🎯 BINGO • ${state.config.bingo.categories[c] || ""} • ${cell.isFree ? "FREE" : bingoBasePts + " PKT"}`;
+        const hiddenMod = state.runtime.bingoHiddenModifiers?.[state.runtime.bingoActiveKey];
+        const hasHiddenDouble = Boolean(hiddenMod && !hiddenMod.triggered && hiddenMod.type === "double");
+        const rawPts = cell.isFree ? 20 : Number(state.config.bingo.pointTiers[r] ?? 5);
+        bingoBasePts = hasHiddenDouble ? rawPts * 2 : rawPts;
+        activeQBadge = `🎯 BINGO • ${state.config.bingo.categories[c] || ""} • ${cell.isFree ? "FREE" : hasHiddenDouble ? `${rawPts} ×2 = ${bingoBasePts} PKT` : bingoBasePts + " PKT"}`;
         activeQText = cell.question || "Brak treści pytania.";
         activeAText = cell.answer || "Brak odpowiedzi.";
         showAns = Boolean(state.runtime.bingoAnswerShown);
         showHostPeek = Boolean(isHost && hostLocalPeek.bingo);
-        activeAbcdHtml = buildAbcdGridHtml(cell, showAns);
+        activeAbcdHtml = `${buildLuckGameHtml(cell)}${buildTrueFalseHtml(cell, showAns)}${buildOrderBlocksHtml(cell, showAns)}${buildMatchPairsHtml(cell, showAns)}${buildEstimateHtml(cell, showAns)}${buildAbcdGridHtml(cell, showAns)}`;
         activeAbcdCount = hasVisibleAbcd(cell) ? getItemOptionsList(cell).length : 0;
 
         if (cell.mediaType && cell.mediaType !== "none" && cell.mediaUrl) {
@@ -4665,12 +7990,12 @@
       } else if (state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId) {
         const cat = state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId);
         if (cat) {
-          activeQBadge = `🔨 LICYTACJA • ${cat.icon || ""} ${cat.name} (${state.runtime.auctionBid} PKT)`;
+          activeQBadge = `🔨 LICYTACJA • ${cat.icon || ""} ${cat.name} (${state.runtime.auctionBid} 🪙)`;
           activeQText = cat.question || "";
           activeAText = cat.answer || "";
           showAns = Boolean(state.runtime.auctionAnswerShown);
           showHostPeek = Boolean(isHost && hostLocalPeek.auction);
-          activeAbcdHtml = buildAbcdGridHtml(cat, showAns);
+          activeAbcdHtml = `${buildOrderBlocksHtml(cat, showAns)}${buildMatchPairsHtml(cat, showAns)}${buildEstimateHtml(cat, showAns)}${buildAbcdGridHtml(cat, showAns)}`;
           activeAbcdCount = hasVisibleAbcd(cat) ? getItemOptionsList(cat).length : 0;
         }
       } else if (state.runtime.view === "clues") {
@@ -4760,8 +8085,8 @@
       const renderOneTeamCol = async (tIdx) => {
         const team = state.config.teams[tIdx];
         if (!team) return "";
-        const has2x = state.runtime.activeDoubleTeamIdx === tIdx;
-        const hasShield = state.runtime.activeShieldTeamIdx === tIdx;
+        const has2x = hasTeamDouble(tIdx);
+        const hasShield = hasTeamShield(tIdx);
         const streak = getTeamStreak(tIdx);
         const streakMult = getStreakMultiplierForCount(streak);
         const isActiveCtrl = isHost && activeControlTeamIdx === tIdx;
@@ -4790,15 +8115,29 @@
 
         const modeLL = getTeamLifelines(team, llMode);
         const qActiveNow = isQuestionActive();
+        const mySlotSpot = window.TurniejNet?.getMySlot();
+        const isMySpotTeam = !isHost && mySlotSpot && Number(mySlotSpot.teamIdx) === tIdx;
+        const inPlayableMode = ["bingo", "clues", "auction", "numbers"].includes(state.runtime.view);
         const lifelinesHtml = modeLL
           .map((l, lIdx) => {
             const sug = getSuggestionMeta("lifeline", l.id);
             const timing = getLifelineTiming(l);
             const recNow = (qActiveNow && timing === "during") || (!qActiveNow && timing === "before");
+            const canPlayerClick = Boolean(isMySpotTeam && inPlayableMode && !l.used && getLifelineCharges(l) > 0);
+            const lockForPlayer = !isHost && !canPlayerClick;
+            const justAct = isLifelineJustActivated(tIdx, llMode, lIdx);
+            const tip = canPlayerClick
+              ? `Kliknij, aby AKTYWOWAĆ (bez możliwości cofnięcia!): ${l.desc || l.name}`
+              : l.used && !isHost
+              ? `Zużyte koło ratunkowe (nie można cofnąć)`
+              : !inPlayableMode && isMySpotTeam && !isHost
+              ? `Koła ratunkowe możesz aktywować podczas rozgrywki!`
+              : l.desc || l.name;
             return `
-              <button class="lifeline-pill ll-${timing} ${recNow ? "is-recommended-now" : ""} ${l.used ? "used" : ""} ${sug.cls}" data-toggle-lifeline="${tIdx}:${llMode}:${lIdx}" title="${esc(l.desc || l.name)}">
+              <button class="lifeline-pill ll-${timing} ${recNow ? "is-recommended-now" : ""} ${l.used ? "used" : ""} ${canPlayerClick ? "is-player-usable" : ""} ${justAct ? "just-activated" : ""} ${sug.cls}" data-toggle-lifeline="${tIdx}:${llMode}:${lIdx}" ${lockForPlayer ? "disabled" : ""} title="${esc(tip)}">
                 <span>${esc(l.icon || "⭐")}</span>
                 <span>${esc(l.name)}</span>
+                ${getLifelineCharges(l) > 1 ? `<span class="ll-charge-badge">×${getLifelineCharges(l)}</span>` : ""}
                 ${sug.matches.length ? `<span class="lifeline-suggest-tag" style="background:${esc(team.color)};color:${tIdx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>` : getLifelineTimingTag(l, llMode)}
               </button>
             `;
@@ -4868,12 +8207,24 @@
       }
 
       // Ultra-cienki pasek sterowania skrótami Hosta
-      const actIdx = stealOffer?.phase === "answering" ? stealOffer.rivalTeamIdx : activeControlTeamIdx;
+      const isAuctionQ = !isBingoQ && state.runtime.view === "auction" && state.runtime.auctionStage === "question" && Boolean(state.runtime.auctionActiveCatId);
+      const isCluesQ = !isBingoQ && !isAuctionQ && state.runtime.view === "clues";
+      const actIdx = stealOffer?.phase === "answering"
+        ? stealOffer.rivalTeamIdx
+        : isAuctionQ && state.runtime.auctionLeaderIdx !== null
+        ? state.runtime.auctionLeaderIdx
+        : activeControlTeamIdx;
       const actTeam = state.config.teams[actIdx] || state.config.teams[0];
+      const actMult = getTeamMultiplier(actIdx);
       const nextStreakMult = getStreakMultiplierForCount(getTeamStreak(actIdx) + 1);
-      const actPts = Math.round(bingoBasePts * getTeamMultiplier(actIdx) * nextStreakMult);
-      const actLossPts = stealOffer?.phase === "answering" ? 0 : Math.round(bingoBasePts * getTeamMultiplier(actIdx));
-      const act2x = getTeamMultiplier(actIdx) === 2 ? " ⚡2×" : "";
+      const actPts = Math.round(bingoBasePts * actMult * nextStreakMult);
+      const auctionWinPts = isAuctionQ ? Math.round(Number(state.runtime.auctionBid || 0) * actMult * nextStreakMult) : 0;
+      const auctionLossPts = isAuctionQ ? Math.round(Number(state.runtime.auctionBid || 0) * actMult) : 0;
+      const cluesRevCount = Math.max(1, (state.runtime.cluesRevealed || []).filter(Boolean).length);
+      const cluesBasePts = (state.config.fourClues.pointsByRevealed || [40, 30, 20, 10])[Math.max(0, Math.min(3, cluesRevCount - 1))] ?? 10;
+      const cluesWinPts = Math.round(cluesBasePts * actMult * nextStreakMult);
+      const cluesLossPts = getFourCluesWrongPenalty(cluesBasePts, actMult);
+      const act2x = actMult === 2 ? " ⚡2×" : "";
       const hintBadge = state.runtime.activeHintUsed
         ? `<span class="spotlight-hint-pill">💡 ${esc(state.runtime.activeHintUsed.label)}</span>`
         : "";
@@ -4900,10 +8251,14 @@
                   ? `<span><kbd>Enter</kbd> 🦊 Zaliczone (+${actPts})</span><span><kbd>Bksp</kbd> Nieudana (0 kary!)</span>`
                   : isBingoQ
                   ? `<span><kbd>Enter</kbd> +${actPts}</span><span><kbd>Bksp</kbd> Błąd / Steal</span><span><kbd>X</kbd> Nikt</span>`
+                  : isAuctionQ
+                  ? `<span><kbd>Enter</kbd> +${auctionWinPts} 🪙</span><span><kbd>Bksp</kbd> -${auctionLossPts} 🪙</span>`
+                  : isCluesQ
+                  ? `<span><kbd>Enter</kbd> +${cluesWinPts}</span><span><kbd>Bksp</kbd> -${cluesLossPts}</span>`
                   : ""
               }
-              ${activeAbcdHtml ? `<span><kbd>1</kbd>–<kbd>${Math.min(9, activeAbcdCount)}</kbd> Opcje</span>` : ""}
-              ${activeAText ? `<span><kbd>K</kbd> Podgląd</span><span><kbd>A</kbd> Odsłoń</span>` : ""}
+              ${activeAbcdCount > 0 ? `<span><kbd>1</kbd>–<kbd>${Math.min(9, activeAbcdCount)}</kbd> Opcje</span>` : ""}
+              ${activeAText ? `<span><kbd>K</kbd> Podgląd</span>` : ""}
               <span><kbd>T</kbd> Losuj</span>
               <span><kbd>H</kbd> Skróty</span>
             </div>
@@ -4911,24 +8266,39 @@
         `
         : "";
 
+      const activeMod = isBingoQ && state.runtime.bingoActiveModifier ? state.runtime.bingoActiveModifier : null;
+      const activeModMeta = activeMod ? getHiddenModifierMeta(activeMod.type) : null;
+      const hiddenModBannerHtml = activeModMeta
+        ? `<div class="hidden-mod-banner mod-${esc(activeMod.type)}">
+            <span class="hidden-mod-banner-ico">${activeModMeta.icon}</span>
+            <div class="hidden-mod-banner-body">
+              <strong>${esc(activeModMeta.title)}</strong>
+              <span>${esc(activeModMeta.reward)}</span>
+            </div>
+            <span class="hidden-mod-short-pill">${esc(activeModMeta.short)}</span>
+          </div>`
+        : "";
+
+      if (seq !== spotlightRenderSeq) return;
       box.innerHTML = `
         <div class="spotlight-team-stage ${activeAbcdHtml ? "has-abcd" : ""} ${activeCluesStripHtml ? "has-clues" : ""} ${!activeQText && !activeCluesStripHtml ? "is-pure-zoom" : ""}" style="--tc:${esc(accentColor)}">
           ${
             activeQText || activeCluesStripHtml
-              ? `<div class="spotlight-question-banner" style="--tc:${esc(accentColor)}">
+              ? `<div class="spotlight-question-banner ${activeMod ? `has-hidden-mod mod-${esc(activeMod.type)}` : ""}" style="--tc:${esc(accentColor)}">
                   <div class="spotlight-q-head">
                     <span class="section-pill" style="margin-bottom:0">${esc(activeQBadge)}</span>
                     ${isBingoQ && (state.runtime.bingoStealMode || stealOffer) ? `<span class="steal-badge">🦊 KRADZIEŻ</span>` : ""}
                     ${hintBadge}
                   </div>
+                  ${hiddenModBannerHtml}
                   <div class="qtimer-mount" id="spotlight-qtimer">${buildQTimerHtml()}</div>
                   ${stealBannerHtml}
                   ${activeQText && !activeCluesStripHtml ? `<div class="big-question-text">${esc(activeQText)}</div>` : ""}
                   ${activeCluesStripHtml}
                   ${activeAbcdHtml}
                   ${activeMediaHtml}
-                  ${showHostPeek && activeAText ? `<div class="host-peek-answer-box host-only" id="sp-peek-box"><span class="peek-tag">🔒 TYLKO HOST</span><strong>${esc(activeAText)}</strong></div>` : ""}
-                  ${showAns && activeAText ? `<div class="answer-reveal-box" id="sp-answer-box"><strong>${esc(activeAText)}</strong></div>` : ""}
+                  ${showHostPeek && activeAText ? `<div class="host-peek-answer-box host-only" id="sp-peek-box"><span class="peek-tag">🔒 TYLKO HOST</span><div class="answer-formatted-wrap">${formatAnswerDisplayHtml(activeAText)}</div></div>` : ""}
+                  ${showAns && activeAText ? `<div class="answer-reveal-box" id="sp-answer-box"><div class="answer-formatted-wrap">${formatAnswerDisplayHtml(activeAText)}</div></div>` : ""}
                 </div>`
               : ""
           }
@@ -4936,6 +8306,7 @@
           ${hostDockHtml}
         </div>
       `;
+      if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
       window.TurniejNet?.attachStreamsToDOM();
     }
   }
@@ -4960,7 +8331,9 @@
     window.TurniejNet.init({
       getPublicState: buildPublicState,
       getTeamsMeta: () => state.config.teams.map((t) => ({ name: t.name, icon: t.icon, color: t.color })),
+      isBuzzerAllowed: () => state.runtime.view === "clues",
       onToast: (m, c) => toast(m, c),
+      onRemoteToast: (m, c) => toast(m, c),
       onMicLevel: (pct) => {
         const meter = $("#gate-mic-meter");
         if (meter) meter.style.width = `${pct}%`;
@@ -5033,6 +8406,12 @@
       onSuggestionUpdate: () => {
         applySuggestionsToDOM();
       },
+      onCaptainAuctionAction: (teamIdx, playerName, payload) => {
+        handleCaptainAuctionAction(teamIdx, playerName, payload);
+      },
+      onPlayerUseLifeline: (teamIdx, playerName, mode, lIdx) => {
+        executeLifelineToggle(teamIdx, mode, lIdx, { fromPlayer: true, actorName: playerName });
+      },
       onRemoteSplash: ({ teamIdx, delta, reason }) => showScoreSplash(teamIdx, delta, reason, false),
       onRemoteAnswerSplash: (payload) => showAnswerRevealSplash({ ...payload, broadcast: false }),
       onRemoteFx: ({ count, colors, fxType }) => confetti.burst(count, colors, fxType, false),
@@ -5044,10 +8423,20 @@
         const wasPodiumOpen = Boolean(state?.runtime?.podiumOpen);
 
         state = pubState;
+        ensureActiveBoostArrays(state.runtime);
+        if (!Array.isArray(state.runtime.numbersExtraPickQueue)) state.runtime.numbersExtraPickQueue = [];
+        if (!state.runtime.auctionBidPulseId) lastAnimatedBidPulseId = 0;
+        if (!state.runtime.lastLifelinePulse) lastAnimatedLifelinePulseId = 0;
         activeBingoCellKey = state.runtime.bingoActiveKey || null;
         if (state.runtime.activeControlTeamIdx === 0 || state.runtime.activeControlTeamIdx === 1) {
           activeControlTeamIdx = state.runtime.activeControlTeamIdx;
         }
+        const remQ = getQTimerRemainingSec();
+        if (remQ > 0.5 || !state.runtime.qTimer?.running) qTimerExpiredNotified = false;
+        lastQTimerWholeSec = Math.ceil(remQ);
+        const remA = getAuctionTimerRemainingSec();
+        if (remA > 0.5 || !state.runtime.auctionTimer?.running) auctionTimerExpiredNotified = false;
+        lastAuctionTimerWholeSec = Math.ceil(remA);
 
         // Wykryj nowo odsłonięte elementy, żeby u graczy też zagrały animacje!
         Object.keys(state.runtime.bingoOwners || {}).forEach((k) => {
@@ -5069,6 +8458,7 @@
         renderPodiumModal(Boolean(state.runtime.podiumOpen && !wasPodiumOpen));
         syncToolsFromState();
         renderAllQTimers();
+        syncAuctionTimerDOM();
         syncPlayerFocusNow();
 
         // Sypanie się punktów u graczy przy zmianie wyniku!
@@ -5160,6 +8550,415 @@
     }
   }
 
+  function executeLifelineToggle(tIdx, mode, lIdx, { fromPlayer = false, actorName = null } = {}) {
+    if (!window.TurniejNet?.isHost()) return false;
+    const team = state.config.teams[tIdx];
+    const resolvedMode = mode || getActiveLifelineMode();
+    const ll = team ? getTeamLifelines(team, resolvedMode)[lIdx] : null;
+    if (!ll) return false;
+
+    const prevCharges = getLifelineCharges(ll);
+    const notifyReject = (msg) => {
+      SoundFX.wrong();
+      if (fromPlayer) announceTeam(tIdx, msg, "#fbbf24", "wrong");
+      else toast(msg, "#fbbf24");
+    };
+    if (fromPlayer) {
+      // Gracz może aktywować TYLKO podczas gry, TYLKO aktualny tryb i NIGDY nie może odklikać zużytego koła!
+      if (!["bingo", "clues", "auction", "numbers"].includes(state.runtime.view)) return false;
+      if (resolvedMode !== getActiveLifelineMode()) return false;
+      if (ll.used || prevCharges <= 0) return false;
+      if (isDoubleLifeline(ll) && getTeamMultiplier(tIdx) === 2) {
+        notifyReject(`⚡ ${team.name}: Mnożnik 2× jest już aktywny!`);
+        return false;
+      }
+      if (isShieldLifeline(ll) && hasTeamShield(tIdx)) {
+        notifyReject(`🛡️ ${team.name}: Tarcza jest już aktywna!`);
+        return false;
+      }
+    }
+
+    let wasActivated = false;
+    if (ll.used) {
+      if (fromPlayer) return false;
+      if (!confirm(`Przywrócić zużyte koło ratunkowe „${ll.name}” dla ${team.name}?`)) return false;
+      ll.used = false;
+      ll.charges = 1;
+      wasActivated = false;
+    } else if (prevCharges > 1) {
+      ll.charges = prevCharges - 1;
+      ll.used = false;
+      wasActivated = true;
+    } else {
+      ll.charges = 0;
+      ll.used = true;
+      wasActivated = true;
+    }
+
+    const whoLabel = actorName ? `${actorName} (${team.icon} ${team.name})` : `${team.icon} ${team.name}`;
+    let announcedPublic = false;
+    const refundLifelineCharge = () => {
+      ll.used = false;
+      ll.charges = Math.max(1, prevCharges);
+      wasActivated = false;
+    };
+
+    // 1. ⚡ Punkty x2 — automatyczne podwojenie najbliższych punktów (niezależnie per drużyna!)
+    if (isDoubleLifeline(ll)) {
+      if (wasActivated) {
+        setTeamDouble(tIdx, true);
+        announceAll(`⚡ ${whoLabel}: Mnożnik 2× PKT AKTYWNY!`, "#fbbf24", "lifeline");
+        announcedPublic = true;
+      } else {
+        setTeamDouble(tIdx, false);
+      }
+    }
+
+    // 2. 🛡️ Druga Szansa / Bezpieczny Zakład — automatyczna Tarcza chroniąca przed ujemnymi punktami (per drużyna!)
+    if (isShieldLifeline(ll)) {
+      if (wasActivated) {
+        setTeamShield(tIdx, true);
+        announceAll(`🛡️ ${whoLabel}: TARCZA AKTYWNA (brak minusa przy błędzie)!`, "#38bdf8", "lifeline");
+        announcedPublic = true;
+      } else {
+        setTeamShield(tIdx, false);
+      }
+    }
+
+    // 3. ⏱️ +15s Czasu — automatycznie dodaje 15 sekund (z ochroną przed użyciem poza pytaniem lub przez rywala w Licytacji!)
+    if (isExtraTimeLifeline(ll) && wasActivated) {
+      if (!isQuestionActive()) {
+        refundLifelineCharge();
+        notifyReject("⏱️ +15s Czasu można użyć tylko podczas aktywnego pytania — koło NIE zostało zużyte!");
+      } else if (
+        fromPlayer &&
+        state.runtime.view === "auction" &&
+        state.runtime.auctionStage === "question" &&
+        state.runtime.auctionLeaderIdx !== null &&
+        state.runtime.auctionLeaderIdx !== tIdx
+      ) {
+        refundLifelineCharge();
+        notifyReject("⏱️ +15s może dodać tylko drużyna odpowiadająca na wylicytowane pytanie — koło NIE zostało zużyte!");
+      } else {
+        addQuestionTimerSeconds(15, true);
+        announceAll(`⏱️ ${whoLabel} dodał +15s czasu!`, "#38bdf8", "lifeline");
+        announcedPublic = true;
+      }
+    }
+
+    // 4. 💡 Podpowiedź 50/50 — inteligentna obsługa ABCD, Bloczki, Pary, Strzał w cel + ochrona przed zmarnowaniem na P/F, Kradzieży i otwartych!
+    if (isHintLifeline(ll)) {
+      const activeItem = state.runtime.bingoActiveKey
+        ? state.config.bingo.cells[state.runtime.bingoActiveKey]
+        : state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId
+        ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
+        : null;
+      if (wasActivated) {
+        const validOpts = getItemOptionsList(activeItem);
+        const validOrder = getItemOrderList(activeItem);
+        const validPairs = getItemMatchPairs(activeItem);
+        if (state.runtime.bingoStealOffer?.phase === "offer") {
+          refundLifelineCharge();
+          notifyReject("💡 Najpierw zdecydujcie o Kradzieży — 50/50 NIE zostało zużyte!");
+        } else if (fromPlayer && state.runtime.bingoStealOffer?.phase === "answering" && state.runtime.bingoStealOffer.rivalTeamIdx !== tIdx) {
+          refundLifelineCharge();
+          notifyReject("💡 Podczas próby Kradzieży 50/50 może użyć tylko drużyna kradnąca — koło NIE zostało zużyte!");
+        } else if (
+          fromPlayer &&
+          state.runtime.view === "auction" &&
+          state.runtime.auctionStage === "question" &&
+          state.runtime.auctionLeaderIdx !== null &&
+          state.runtime.auctionLeaderIdx !== tIdx
+        ) {
+          refundLifelineCharge();
+          notifyReject("💡 50/50 może użyć tylko drużyna odpowiadająca na wylicytowane pytanie — koło NIE zostało zużyte!");
+        } else if (activeItem && hasTrueFalse(activeItem)) {
+          refundLifelineCharge();
+          notifyReject("💡 50/50 nie działa na Prawda/Fałsz (są tylko 2 opcje) — koło NIE zostało zużyte!");
+        } else if (activeItem && hasLuckGame(activeItem)) {
+          const ls = state.runtime.luckState;
+          if (ls && !ls.resolved && (ls.kind === "chests3" || ls.kind === "vaults4") && Array.isArray(ls.items)) {
+            const trapIdx = ls.items.findIndex((it) => !it.eliminated && (it.win === false || Number(it.pts || 0) < 0));
+            if (trapIdx >= 0) {
+              state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${whoLabel}: ${ll.name}` };
+              ls.items[trapIdx].eliminated = true;
+              announceAll(`💡 ${whoLabel}: wyeliminowano pułapkę (#${trapIdx + 1})!`, "#fbbf24", "lifeline");
+              announcedPublic = true;
+            } else {
+              refundLifelineCharge();
+              notifyReject("💡 Nie ma już pułapek do wykreślenia — koło NIE zostało zużyte!");
+            }
+          } else {
+            refundLifelineCharge();
+            notifyReject("💡 50/50 nie działa w tej mini-grze Szczęścia — koło NIE zostało zużyte!");
+          }
+        } else if (activeItem && validOrder.length >= 2 && Array.isArray(state.runtime.orderBlocks) && state.runtime.orderBlocks.length === validOrder.length) {
+          const unlockedOrderCount = state.runtime.orderBlocks.filter((b) => !b.locked).length;
+          if (unlockedOrderCount <= 1) {
+            refundLifelineCharge();
+            notifyReject("💡 Kolejność jest już prawie całkowicie odsłonięta — 50/50 NIE zostało zużyte!");
+          } else {
+            state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${whoLabel}: ${ll.name}` };
+            const n = validOrder.length;
+            const alreadyLockedIdx = new Set(state.runtime.orderBlocks.map((b, i) => (b.locked ? i : -1)).filter((i) => i >= 0));
+            const lockCount = Math.max(1, Math.floor(n / 2));
+            const candidateOrder = [0, n - 1, ...Array.from({ length: Math.max(0, n - 2) }, (_, k) => k + 1)];
+            const newlyPicked = [];
+            for (const idx of candidateOrder) {
+              if (!alreadyLockedIdx.has(idx) && newlyPicked.length < lockCount && alreadyLockedIdx.size + newlyPicked.length < n - 1) {
+                newlyPicked.push(idx);
+              }
+            }
+            const lockedSet = new Set([...alreadyLockedIdx, ...newlyPicked]);
+            const lockedTexts = new Set([...lockedSet].map((ti) => validOrder[ti]));
+            const remainingBlocks = state.runtime.orderBlocks.filter((b) => !lockedTexts.has(b.text)).map((b) => ({ text: b.text, locked: false }));
+            const nextBlocks = new Array(n);
+            let rCursor = 0;
+            for (let i = 0; i < n; i++) {
+              if (lockedSet.has(i)) {
+                nextBlocks[i] = { text: validOrder[i], locked: true };
+              } else {
+                nextBlocks[i] = remainingBlocks[rCursor++] || { text: validOrder[i], locked: false };
+              }
+            }
+            state.runtime.orderBlocks = nextBlocks;
+            state.runtime.orderCheckResult = null;
+            orderSelectedIdx = null;
+            announceAll(`💡 ${whoLabel}: ustawiono i zablokowano ${newlyPicked.length} bloczki!`, "#fbbf24", "lifeline");
+            announcedPublic = true;
+          }
+        } else if (activeItem && validPairs.length >= 2 && Array.isArray(state.runtime.pairRightOrder) && state.runtime.pairRightOrder.length === validPairs.length) {
+          const n = validPairs.length;
+          const lockCount = Math.max(1, Math.floor(n / 2));
+          const alreadyLocked = new Set(state.runtime.pairLockedLefts || []);
+          const unlocked = Array.from({ length: n }, (_, i) => i).filter((i) => !alreadyLocked.has(i));
+          const toLock = unlocked.slice(0, Math.min(lockCount, Math.max(0, unlocked.length - 1)));
+          if (toLock.length === 0) {
+            refundLifelineCharge();
+            notifyReject("💡 Pary są już podpowiedziane — 50/50 NIE zostało zużyte!");
+          } else {
+            state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${whoLabel}: ${ll.name}` };
+            const links = { ...(state.runtime.pairLinks || {}) };
+            toLock.forEach((pIdx) => {
+              const targetR = state.runtime.pairRightOrder.indexOf(validPairs[pIdx].right);
+              if (targetR >= 0) {
+                Object.keys(links).forEach((k) => {
+                  if (Number(links[k]) === targetR && Number(k) !== pIdx) delete links[k];
+                });
+                links[pIdx] = targetR;
+                alreadyLocked.add(pIdx);
+              }
+            });
+            state.runtime.pairLinks = links;
+            state.runtime.pairLockedLefts = [...alreadyLocked];
+            state.runtime.pairCheckResult = null;
+            pairSelectedLeft = null;
+            announceAll(`💡 ${whoLabel}: połączono i zablokowano ${toLock.length} pewne pary!`, "#fbbf24", "lifeline");
+            announcedPublic = true;
+          }
+        } else if (activeItem && hasEstimateQuestion(activeItem)) {
+          if (state.runtime.estimateHintUsed) {
+            refundLifelineCharge();
+            notifyReject("💡 50/50 zostało już użyte w tym pytaniu — koło NIE zostało zużyte!");
+          } else {
+            state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${whoLabel}: ${ll.name}` };
+            state.runtime.estimateHintUsed = true;
+            const est = activeItem.estimate;
+            const target = Number(est.target);
+            const baseTol = Math.abs(Number(est.tolerance || 10));
+            const spread = Math.max(baseTol * 2, Math.round(Math.abs(target) * 0.18));
+            const offset = Math.round((Math.random() * 0.5 + 0.25) * spread);
+            const low = Math.round(target - offset);
+            const high = Math.round(low + spread * 1.45);
+            state.runtime.estimateHintRange = [low, high];
+            announceAll(`💡 ${whoLabel}: margines błędu ×2 (±${baseTol * 2}) + zakres (${low}–${high})!`, "#fbbf24", "lifeline");
+            announcedPublic = true;
+          }
+        } else if (activeItem && validOpts.length >= 2) {
+          const cor = String(activeItem.correctOption || "").toUpperCase();
+          const alreadyElim = new Set(state.runtime.abcdEliminated || []);
+          const remaining = validOpts.filter((o) => !alreadyElim.has(o.letter));
+          const wrongs = remaining.filter((o) => !cor || o.letter !== cor).map((o) => o.letter);
+          if (wrongs.length === 0) {
+            refundLifelineCharge();
+            notifyReject("💡 Brak błędnych opcji do wykreślenia — 50/50 NIE zostało zużyte!");
+          } else {
+            state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${whoLabel}: ${ll.name}` };
+            for (let i = wrongs.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [wrongs[i], wrongs[j]] = [wrongs[j], wrongs[i]];
+            }
+            const toElimCount = Math.max(1, Math.min(wrongs.length, Math.floor(remaining.length / 2)));
+            const newlyElim = wrongs.slice(0, toElimCount);
+            state.runtime.abcdEliminated = [...alreadyElim, ...newlyElim];
+            if (state.runtime.abcdEliminated.includes(state.runtime.abcdSelected)) {
+              state.runtime.abcdSelected = null;
+            }
+            announceAll(`💡 ${whoLabel}: wykreślono połowę błędnych opcji (${newlyElim.length})!`, "#fbbf24", "lifeline");
+            announcedPublic = true;
+          }
+        } else {
+          refundLifelineCharge();
+          notifyReject("💡 50/50 nie działa na pytaniach otwartych bez opcji — koło NIE zostało zużyte!");
+        }
+      } else {
+        if (state.runtime.activeHintUsed?.teamIdx === tIdx) state.runtime.activeHintUsed = null;
+        state.runtime.abcdEliminated = [];
+        if (Array.isArray(state.runtime.orderBlocks)) {
+          state.runtime.orderBlocks = state.runtime.orderBlocks.map((b) => ({ ...b, locked: false }));
+        }
+        state.runtime.pairLockedLefts = [];
+        state.runtime.estimateHintUsed = false;
+        state.runtime.estimateHintRange = null;
+      }
+    }
+
+    // 5. 🔄 Zmiana Pytania (Bingo) — automatycznie losuje inne wolne pole za te same (lub najbliższe) punkty!
+    if (isSwapQuestionLifeline(ll) && wasActivated) {
+      if (!state.runtime.bingoActiveKey) {
+        refundLifelineCharge();
+        notifyReject("🔄 Zmiana Pytania wymaga otwartego pola Bingo — koło NIE zostało zużyte!");
+      } else if (state.runtime.bingoStealOffer) {
+        refundLifelineCharge();
+        notifyReject("🔄 Nie można zmienić pytania podczas Kradzieży — koło NIE zostało zużyte!");
+      } else {
+        const curKey = state.runtime.bingoActiveKey;
+        const [curR] = curKey.split("-").map(Number);
+        const sameRowFree = [];
+        const anyFree = [];
+        for (let r = 0; r < 7; r++) {
+          for (let c = 0; c < 7; c++) {
+            const k = `${r}-${c}`;
+            if (k !== curKey && !state.runtime.bingoOwners[k] && !state.config.bingo.cells[k]?.isFree) {
+              if (r === curR) sameRowFree.push(k);
+              anyFree.push(k);
+            }
+          }
+        }
+        const pool = sameRowFree.length ? sameRowFree : anyFree;
+        if (pool.length) {
+          const nextKey = pool[Math.floor(Math.random() * pool.length)];
+          openBingoModal(nextKey);
+          announceAll(`🔄 ${whoLabel} wylosował nowe pytanie Bingo!`, team.color, "lifeline");
+          announcedPublic = true;
+        } else {
+          refundLifelineCharge();
+          notifyReject("🔄 Brak wolnych pól Bingo do zamiany — koło NIE zostało zużyte!");
+        }
+      }
+    }
+
+    // 6. 🔍 Ekstra Materiał (4 Materiały) — odsłania następny materiał TAJNIE TYLKO drużynie, która go użyła!
+    if (isExtraClueLifeline(ll)) {
+      const hostClues = window.TurniejNet?.getHostSecretClues() || { 0: [], 1: [] };
+      if (wasActivated) {
+        if (state.runtime.view !== "clues") {
+          refundLifelineCharge();
+          notifyReject("🔍 Ekstra Materiał działa tylko w trybie „4 Materiały” — koło NIE zostało zużyte!");
+        } else {
+          const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
+          const alreadyForTeam = new Set((hostClues[tIdx] || []).map((x) => x.clueIdx));
+          const nextHiddenIdx = [0, 1, 2, 3].find((i) => !state.runtime.cluesRevealed[i] && !alreadyForTeam.has(i));
+          if (round && nextHiddenIdx !== undefined) {
+            lastUnblurredClueIdx = nextHiddenIdx;
+            window.TurniejNet?.hostAddSecretClue(tIdx, nextHiddenIdx, round.clues[nextHiddenIdx]);
+            announceAll(`🔍 ${whoLabel} odsłonił tajny Ekstra Materiał (#${nextHiddenIdx + 1})!`, team.color, "lifeline");
+            announcedPublic = true;
+          } else {
+            refundLifelineCharge();
+            notifyReject("🔍 Wszystkie materiały w tej rundzie są już odsłonięte — koło NIE zostało zużyte!");
+          }
+        }
+      } else {
+        const teamList = hostClues[tIdx] || [];
+        if (teamList.length) {
+          const lastItem = teamList[teamList.length - 1];
+          window.TurniejNet?.hostRemoveSecretClue(tIdx, lastItem.clueIdx);
+          toast(`🙈 Cofnięto tajny materiał #${lastItem.clueIdx + 1} dla ${team.name}!`, "#94a3b8");
+        }
+      }
+    }
+
+    // 7. 👁️ Tajny Podgląd (Numerki)
+    if (isSecretPeekLifeline(ll) && wasActivated) {
+      if (state.runtime.view !== "numbers") {
+        refundLifelineCharge();
+        notifyReject("👁️ Tajny Podgląd działa tylko w trybie „Numerki” — koło NIE zostało zużyte!");
+      } else if (!state.config.numbersGame.tiles.some((t) => !state.runtime.numbersRevealed[t.id])) {
+        refundLifelineCharge();
+        notifyReject("👁️ Wszystkie karty Numerków są już odkryte — koło NIE zostało zużyte!");
+      } else {
+        numbersActionMode = { kind: "secret-peek", teamIdx: tIdx, firstTileId: null };
+        announceAll(`👁️ ${whoLabel} aktywował Tajny Podgląd — Gospodarz klika kartę!`, team.color, "lifeline");
+        announcedPublic = true;
+      }
+    }
+
+    // 8. 🔒 Blokada Karty (Numerki)
+    if (isLockCardLifeline(ll) && wasActivated) {
+      const lockedSet = new Set(state.runtime.numbersLockedTileIds || []);
+      const hasOwnUnlockable = state.config.numbersGame.tiles.some(
+        (t) => !state.runtime.numbersRevealed[t.id] && state.runtime.numbersClaims[t.id] === tIdx && !lockedSet.has(t.id)
+      );
+      if (state.runtime.view !== "numbers") {
+        refundLifelineCharge();
+        notifyReject("🔒 Blokada Karty działa tylko w trybie „Numerki” — koło NIE zostało zużyte!");
+      } else if (!hasOwnUnlockable) {
+        refundLifelineCharge();
+        notifyReject(`🔒 ${team.name} nie ma zakrytej własnej karty do zablokowania — koło NIE zostało zużyte!`);
+      } else {
+        numbersActionMode = { kind: "lock", teamIdx: tIdx, firstTileId: null };
+        announceAll(`🔒 ${whoLabel} aktywował Blokadę Karty — Gospodarz klika kartę ${team.name}!`, "#fbbf24", "lifeline");
+        announcedPublic = true;
+      }
+    }
+
+    // 9. 🔄 Wymuszona Wymiana (Numerki)
+    if (isForceSwapLifeline(ll) && wasActivated) {
+      const lockedSet = new Set(state.runtime.numbersLockedTileIds || []);
+      const swappableCount = state.config.numbersGame.tiles.filter(
+        (t) => !state.runtime.numbersRevealed[t.id] && !lockedSet.has(t.id)
+      ).length;
+      if (state.runtime.view !== "numbers") {
+        refundLifelineCharge();
+        notifyReject("🔄 Wymuszona Wymiana działa tylko w trybie „Numerki” — koło NIE zostało zużyte!");
+      } else if (swappableCount < 2) {
+        refundLifelineCharge();
+        notifyReject("🔄 Za mało zakrytych, niezablokowanych kart do wymiany — koło NIE zostało zużyte!");
+      } else {
+        numbersActionMode = { kind: "force-swap", teamIdx: tIdx, firstTileId: null };
+        announceAll(`🔄 ${whoLabel} aktywował Wymuszoną Wymianę — Gospodarz klika 2 karty!`, "#fbbf24", "lifeline");
+        announcedPublic = true;
+      }
+    }
+
+    if (wasActivated) {
+      if (!announcedPublic) {
+        announceAll(`${ll.icon || "⭐"} ${whoLabel} aktywował koło: ${ll.name}!`, team.color, "lifeline");
+      }
+      state.runtime.lastLifelinePulse = {
+        id: Number(state.runtime.lastLifelinePulse?.id || 0) + 1,
+        teamIdx: tIdx,
+        mode: resolvedMode,
+        lIdx
+      };
+    }
+
+    saveState();
+    renderScoreboardBar();
+    renderPlayersDocks();
+    renderLobby();
+    if (state.runtime.view === "clues") renderFourClues();
+    if (state.runtime.view === "auction") renderAuction();
+    if (state.runtime.view === "numbers") renderNumbersGame();
+    if (state.runtime.spotlight?.kind === "team") renderSpotlight();
+    if (wasActivated) {
+      SoundFX.lifeline();
+      confetti.burst(55, [team.color, "#fbbf24"]);
+    } else SoundFX.click();
+    return wasActivated;
+  }
+
   function showEntryGate(tab = "player", prefillRoom = "") {
     gateRoomProbeInfo = null;
     populateEntryGate();
@@ -5208,6 +9007,8 @@
     $("#entry-gate").classList.add("hidden");
     window.TurniejNet?.unlockHostRole();
     state = loadState();
+    activeControlTeamIdx = Number(state.runtime?.activeControlTeamIdx || 0);
+    auctionTimeLeft = state.config.auction.timerSeconds || 30;
     renderAll();
     switchView(state.runtime.view || "lobby", true);
     SoundFX.correct();
@@ -5222,7 +9023,7 @@
     }
 
     const target = e.target.closest(
-      "button, [data-bingo-cell], [data-clue-reveal], [data-auction-pick-cat], [data-num-tile], [data-toggle-lifeline], [data-zoom-media], [data-goto], [data-score-custom], [data-select-active-team], [data-abcd-pick], [data-direct-edit-avatar], [data-direct-edit-logo], [data-edit-steals], [data-score-nudge]"
+      "button, [data-bingo-cell], [data-clue-reveal], [data-auction-pick-cat], [data-num-tile], [data-toggle-lifeline], [data-zoom-media], [data-goto], [data-score-custom], [data-select-active-team], [data-abcd-pick], [data-order-slot], [data-direct-edit-avatar], [data-direct-edit-logo], [data-edit-steals], [data-score-nudge]"
     );
     if (!target) return;
     // Zawsze zdejmuj fokus z klikniętych przycisków, żeby skróty (Enter/Tab/Spacja) działały OD RAZU!
@@ -5309,13 +9110,27 @@
       return;
     }
 
-    // Wybór odpowiedzi A / B / C / D (Host zaznacza, Kapitan sugeruje!)
+    // Wybór odpowiedzi A / B / C / D (1. klik = zaznacz, 2. klik na zaznaczoną = AUTO-SPRAWDŹ I ROZSTRZYGNIJ!)
     if (target.dataset.abcdPick) {
       const lt = target.dataset.abcdPick;
+      if ((state.runtime.abcdEliminated || []).includes(lt)) return;
       if (!window.TurniejNet?.isHost()) {
         if (window.TurniejNet?.isCaptain()) {
           window.TurniejNet.sendCaptainSuggestion("abcd", lt, `Odpowiedź ${lt}`);
         }
+        return;
+      }
+      if (state.runtime.bingoStealOffer?.phase === "offer") return;
+      const activeItem = state.runtime.bingoActiveKey
+        ? state.config.bingo.cells[state.runtime.bingoActiveKey]
+        : state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId
+        ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
+        : null;
+      const cor = String(activeItem?.correctOption || "").toUpperCase();
+      if (state.runtime.abcdSelected === lt && cor) {
+        // Drugie kliknięcie tej samej zaznaczonej opcji = automatyczne sprawdzenie i rozstrzygnięcie!
+        const isCorrect = lt.toUpperCase() === cor;
+        resolveActiveTeamOutcome(isCorrect, false);
         return;
       }
       state.runtime.abcdSelected = state.runtime.abcdSelected === lt ? null : lt;
@@ -5360,10 +9175,15 @@
     if (target.dataset.qtimerAct) {
       if (!window.TurniejNet?.isHost()) return;
       const act = target.dataset.qtimerAct;
-      if (act === "toggle") toggleQuestionTimer();
-      else if (act === "add15") addQuestionTimerSeconds(15);
-      else if (act === "reset") resetQuestionTimer(null, false);
-      SoundFX.click();
+      if (act === "toggle") {
+        toggleQuestionTimer();
+        SoundFX.click();
+      } else if (act === "add15") {
+        addQuestionTimerSeconds(15);
+      } else if (act === "reset") {
+        resetQuestionTimer(null, false);
+        SoundFX.click();
+      }
       return;
     }
 
@@ -5374,48 +9194,6 @@
       $("#tools-modal")?.classList.toggle("dock-left-side", Boolean(ts.dockLeft));
       SoundFX.click();
       saveState();
-      return;
-    }
-
-    if (target.dataset.spOpenTools) {
-      if (!window.TurniejNet?.isHost()) return;
-      const ts = getToolsState();
-      if (ts.open) closeToolsModal();
-      else openToolsModal();
-      return;
-    }
-
-    if (target.dataset.spAct) {
-      if (!window.TurniejNet?.isHost()) return;
-      const act = target.dataset.spAct;
-      if (act === "peek") {
-        if (state.runtime.bingoActiveKey) hostLocalPeek.bingo = !hostLocalPeek.bingo;
-        else if (state.runtime.view === "auction") hostLocalPeek.auction = !hostLocalPeek.auction;
-        else if (state.runtime.view === "clues") hostLocalPeek.clues = !hostLocalPeek.clues;
-        SoundFX.click();
-        renderSpotlight();
-      } else if (act === "reveal") {
-        if (state.runtime.bingoActiveKey) state.runtime.bingoAnswerShown = !state.runtime.bingoAnswerShown;
-        else if (state.runtime.view === "auction") state.runtime.auctionAnswerShown = !state.runtime.auctionAnswerShown;
-        else if (state.runtime.view === "clues") state.runtime.cluesAnswerShown = !state.runtime.cluesAnswerShown;
-        SoundFX.click();
-        saveState();
-        renderSpotlight();
-        if (state.runtime.view === "auction") renderAuction();
-        if (state.runtime.view === "clues") renderFourClues();
-      }
-      return;
-    }
-
-    if (target.dataset.spPaint && state.runtime.bingoActiveKey) {
-      if (!window.TurniejNet?.isHost()) return;
-      const p = target.dataset.spPaint;
-      if (p === "none") delete state.runtime.bingoOwners[state.runtime.bingoActiveKey];
-      else state.runtime.bingoOwners[state.runtime.bingoActiveKey] = p;
-      if (p === "team1" || p === "team2") checkAndCelebrateNewBingo();
-      else SoundFX.click();
-      closeBingoModal();
-      renderBingo();
       return;
     }
 
@@ -5441,10 +9219,6 @@
       return;
     }
     if (target.dataset.close) {
-      if (target.dataset.close === "bingo-modal") {
-        closeBingoModal();
-        return;
-      }
       const modal = $(`#${target.dataset.close}`);
       if (modal) {
         stopAllActiveMedia(modal);
@@ -5471,23 +9245,6 @@
     if (target.id === "btn-gate-av") {
       await window.TurniejNet?.toggleCameraAndMic();
       updateGateMediaButtons();
-      return;
-    }
-    if (target.id === "btn-edit-rules-inline") {
-      $("#inline-rules-textarea").value = state.config.meta.rules.join("\n");
-      $("#inline-rules-editor").classList.toggle("hidden");
-      return;
-    }
-    if (target.id === "btn-cancel-rules-inline") {
-      $("#inline-rules-editor").classList.add("hidden");
-      return;
-    }
-    if (target.id === "btn-save-rules-inline") {
-      state.config.meta.rules = $("#inline-rules-textarea").value.split("\n").map((s) => s.trim()).filter(Boolean);
-      $("#inline-rules-editor").classList.add("hidden");
-      saveState();
-      renderLobby();
-      toast("💾 Regulamin zaktualizowany!", "#10b981");
       return;
     }
     if (target.dataset.modMute) {
@@ -5583,6 +9340,38 @@
       renderNumbersGame();
       return;
     }
+    if (target.id === "btn-extra-pick-goto-board") {
+      if (!window.TurniejNet?.isHost()) return;
+      state.runtime.numbersPhase = "reveal";
+      numbersTradeFirstId = null;
+      SoundFX.click();
+      saveState();
+      renderNumbersGame();
+      return;
+    }
+    if (target.id === "btn-cancel-extra-pick") {
+      if (!window.TurniejNet?.isHost()) return;
+      if (Array.isArray(state.runtime.numbersExtraPickQueue) && state.runtime.numbersExtraPickQueue.length > 0) {
+        state.runtime.numbersExtraPickQueue.shift();
+      }
+      if (!state.runtime.numbersExtraPickQueue?.length) {
+        state.runtime.numbersExtraPickReturnToTrade = false;
+      }
+      SoundFX.click();
+      saveState();
+      renderNumbersGame();
+      return;
+    }
+    if (target.id === "btn-extra-pick-return-trade") {
+      if (!window.TurniejNet?.isHost()) return;
+      state.runtime.numbersExtraPickReturnToTrade = false;
+      state.runtime.numbersPhase = "trade";
+      numbersTradeFirstId = null;
+      SoundFX.click();
+      saveState();
+      renderNumbersGame();
+      return;
+    }
     // Akceptacja / Odrzucenie oferty Kradzieży (Steal Offer) z banera w Spotlight!
     if (target.dataset.stealDecision === "accept") {
       acceptBingoStealOffer();
@@ -5619,6 +9408,10 @@
       const tile = state.config.numbersGame.tiles.find((t) => t.id === tileId);
       if (!tile) return;
       state.runtime.numbersRevealed[tileId] = true;
+      if (numbersTradeFirstId === tileId) numbersTradeFirstId = null;
+      if (Array.isArray(state.runtime.numbersLockedTileIds)) {
+        state.runtime.numbersLockedTileIds = state.runtime.numbersLockedTileIds.filter((id) => id !== tileId);
+      }
       lastRevealedNumTileId = tileId;
       SoundFX.flip();
       const ownerIdx = state.runtime.numbersClaims[tileId];
@@ -5730,28 +9523,6 @@
       return;
     }
 
-    // Buzzer
-    if (target.id === "btn-clues-buzz" || target.id === "btn-player-quick-buzz") {
-      window.TurniejNet?.pressBuzzer();
-      return;
-    }
-    if (target.id === "btn-buzzer-reset" || target.id === "btn-global-buzzer-reset") {
-      SoundFX.click();
-      window.TurniejNet?.resetBuzzer();
-      return;
-    }
-    if (target.id === "btn-buzzer-lock") {
-      SoundFX.click();
-      window.TurniejNet?.toggleBuzzerLock();
-      return;
-    }
-
-    // Sugestie Kapitana — czyszczenie przez Hosta
-    if (target.id === "btn-clear-suggestions") {
-      window.TurniejNet?.clearSuggestions();
-      return;
-    }
-
     // Modal Sieciowy (🌐 Online — tylko Host)
     if (target.dataset.netTab) {
       if (target.dataset.netTab === "host" && !window.TurniejNet?.isHost()) return;
@@ -5810,7 +9581,7 @@
       return;
     }
 
-    // Koła ratunkowe per tryb gry — 100% ZAUTOMATYZOWANE!
+    // Koła ratunkowe per tryb gry — gracze mogą sami kliknąć i aktywować (BEZ możliwości odklikania!)
     if (target.dataset.toggleLifeline) {
       const parts = target.dataset.toggleLifeline.split(":");
       const tIdx = Number(parts[0]);
@@ -5819,158 +9590,23 @@
       const team = state.config.teams[tIdx];
       const ll = team ? getTeamLifelines(team, mode)[lIdx] : null;
       if (!ll) return;
-      if (!window.TurniejNet?.isHost()) {
-        if (window.TurniejNet?.isCaptain() && window.TurniejNet.getMySlot().teamIdx === tIdx && !ll.used) {
-          window.TurniejNet.sendCaptainSuggestion("lifeline", ll.id, `Koło: ${ll.icon} ${ll.name}`);
+      if (window.TurniejNet?.isHost()) {
+        executeLifelineToggle(tIdx, mode, lIdx, { fromPlayer: false });
+      } else {
+        const mySlot = window.TurniejNet?.getMySlot();
+        if (!mySlot || Number(mySlot.teamIdx) !== tIdx) return;
+        // Zużytego koła gracz NIGDY nie może odklikać!
+        if (ll.used || getLifelineCharges(ll) <= 0) return;
+        if (!["bingo", "clues", "auction", "numbers"].includes(state.runtime.view)) {
+          toast("Koła ratunkowe możesz aktywować podczas rozgrywki!", "#fbbf24");
+          return;
         }
-        return;
+        window.TurniejNet.sendPlayerUseLifeline(mode, lIdx);
       }
-      ll.used = !ll.used;
-
-      // 1. ⚡ Punkty x2 — automatyczne podwojenie najbliższych punktów!
-      if (isDoubleLifeline(ll)) {
-        if (ll.used) {
-          state.runtime.activeDoubleTeamIdx = tIdx;
-          toast(`⚡ ${team.name}: Mnożnik 2× PKT AKTYWNY!`, "#fbbf24");
-        } else if (state.runtime.activeDoubleTeamIdx === tIdx) {
-          state.runtime.activeDoubleTeamIdx = null;
-        }
-      }
-
-      // 2. 🛡️ Druga Szansa / Bezpieczny Zakład — automatyczna Tarcza chroniąca przed ujemnymi punktami!
-      if (isShieldLifeline(ll)) {
-        if (ll.used) {
-          state.runtime.activeShieldTeamIdx = tIdx;
-          toast(`🛡️ ${team.name}: TARCZA AKTYWNA (brak minusa przy błędzie)!`, "#38bdf8");
-        } else if (state.runtime.activeShieldTeamIdx === tIdx) {
-          state.runtime.activeShieldTeamIdx = null;
-        }
-      }
-
-      // 3. ⏱️ +15s Czasu — automatycznie dodaje 15 sekund!
-      if (isExtraTimeLifeline(ll) && ll.used) {
-        addQuestionTimerSeconds(15);
-      }
-
-      // 4. 💡 Podpowiedź 50/50 — ZAWSZE wykreśla POŁOWĘ błędnych opcji (działa dla 4, 5, 6, 8+ odpowiedzi!)
-      if (isHintLifeline(ll)) {
-        const activeItem = state.runtime.bingoActiveKey
-          ? state.config.bingo.cells[state.runtime.bingoActiveKey]
-          : state.runtime.view === "auction" && state.runtime.auctionActiveCatId
-          ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
-          : null;
-        if (ll.used) {
-          state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${team.icon} ${team.name}: ${ll.name}` };
-          const validOpts = getItemOptionsList(activeItem);
-          if (activeItem && validOpts.length >= 2) {
-            const cor = String(activeItem.correctOption || "").toUpperCase();
-            const alreadyElim = new Set(state.runtime.abcdEliminated || []);
-            const remaining = validOpts.filter((o) => !alreadyElim.has(o.letter));
-            const wrongs = remaining.filter((o) => !cor || o.letter !== cor).map((o) => o.letter);
-            for (let i = wrongs.length - 1; i > 0; i--) {
-              const j = Math.floor(Math.random() * (i + 1));
-              [wrongs[i], wrongs[j]] = [wrongs[j], wrongs[i]];
-            }
-            const toElimCount = Math.max(1, Math.min(wrongs.length, Math.floor(remaining.length / 2)));
-            const newlyElim = wrongs.slice(0, toElimCount);
-            state.runtime.abcdEliminated = [...alreadyElim, ...newlyElim];
-            if (state.runtime.abcdEliminated.includes(state.runtime.abcdSelected)) {
-              state.runtime.abcdSelected = null;
-            }
-            toast(`💡 50/50 — wykreślono połowę błędnych opcji (${newlyElim.length})!`, "#fbbf24");
-          }
-        } else {
-          if (state.runtime.activeHintUsed?.teamIdx === tIdx) state.runtime.activeHintUsed = null;
-          state.runtime.abcdEliminated = [];
-        }
-      }
-
-      // 5. 🔄 Zmiana Pytania (Bingo) — automatycznie losuje inne wolne pole za te same (lub najbliższe) punkty!
-      if (isSwapQuestionLifeline(ll) && ll.used && state.runtime.bingoActiveKey) {
-        const curKey = state.runtime.bingoActiveKey;
-        const [curR] = curKey.split("-").map(Number);
-        const sameRowFree = [];
-        const anyFree = [];
-        for (let r = 0; r < 7; r++) {
-          for (let c = 0; c < 7; c++) {
-            const k = `${r}-${c}`;
-            if (k !== curKey && !state.runtime.bingoOwners[k]) {
-              if (r === curR) sameRowFree.push(k);
-              anyFree.push(k);
-            }
-          }
-        }
-        const pool = sameRowFree.length ? sameRowFree : anyFree;
-        if (pool.length) {
-          const nextKey = pool[Math.floor(Math.random() * pool.length)];
-          openBingoModal(nextKey);
-          toast(`🔄 Wylosowano nowe pytanie Bingo!`, team.color);
-        }
-      }
-
-      // 6. 🔍 Ekstra Materiał (4 Materiały) — odsłania następny materiał TAJNIE TYLKO drużynie, która go użyła! (odklikanie cofa!)
-      if (isExtraClueLifeline(ll) && state.runtime.view === "clues") {
-        const hostClues = window.TurniejNet?.getHostSecretClues() || { 0: [], 1: [] };
-        if (ll.used) {
-          const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
-          const alreadyForTeam = new Set((hostClues[tIdx] || []).map((x) => x.clueIdx));
-          const nextHiddenIdx = [0, 1, 2, 3].find((i) => !state.runtime.cluesRevealed[i] && !alreadyForTeam.has(i));
-          if (round && nextHiddenIdx !== undefined) {
-            lastUnblurredClueIdx = nextHiddenIdx;
-            window.TurniejNet?.hostAddSecretClue(tIdx, nextHiddenIdx, round.clues[nextHiddenIdx]);
-            toast(`🔍 Materiał #${nextHiddenIdx + 1} odsłonięty TAJNIE TYLKO dla ${team.name}!`, team.color);
-          }
-        } else {
-          const teamList = hostClues[tIdx] || [];
-          if (teamList.length) {
-            const lastItem = teamList[teamList.length - 1];
-            window.TurniejNet?.hostRemoveSecretClue(tIdx, lastItem.clueIdx);
-            toast(`🙈 Cofnięto tajny materiał #${lastItem.clueIdx + 1} dla ${team.name}!`, "#94a3b8");
-          }
-        }
-      }
-
-      // 7. 👁️ Tajny Podgląd (Numerki) — Host fizycznie wybiera kartę (widoczną na stałe dla tej drużyny!)
-      if (isSecretPeekLifeline(ll) && ll.used && state.runtime.view === "numbers") {
-        numbersActionMode = { kind: "secret-peek", teamIdx: tIdx, firstTileId: null };
-        toast(`👁️ Kliknij kartę na planszy/stole, aby pokazać ją TAJNIE dla ${team.name}!`, team.color);
-      }
-
-      // 8. 🔒 Blokada Karty (Numerki) — Host fizycznie wybiera, którą kartę zablokować!
-      if (isLockCardLifeline(ll) && ll.used && state.runtime.view === "numbers") {
-        numbersActionMode = { kind: "lock", teamIdx: tIdx, firstTileId: null };
-        toast(`🔒 Kliknij kartę ${team.name}, którą chcesz ZABLOKOWAĆ!`, "#fbbf24");
-      }
-
-      // 9. 🔄 Wymuszona Wymiana (Numerki) — Host fizycznie wybiera 2 karty do zamiany!
-      if (isForceSwapLifeline(ll) && ll.used && state.runtime.view === "numbers") {
-        numbersActionMode = { kind: "force-swap", teamIdx: tIdx, firstTileId: null };
-        toast(`🔄 Kliknij 2 karty, aby wykonać Wymuszoną Wymianę!`, "#fbbf24");
-      }
-
-      saveState();
-      renderScoreboardBar();
-      renderPlayersDocks();
-      renderLobby();
-      if (state.runtime.view === "clues") renderFourClues();
-      if (state.runtime.view === "auction") renderAuction();
-      if (state.runtime.view === "numbers") renderNumbersGame();
-      if (state.runtime.spotlight?.kind === "team") renderSpotlight();
-      if (ll.used) {
-        SoundFX.lifeline();
-        confetti.burst(55, [team.color, "#fbbf24"]);
-      } else SoundFX.click();
       return;
     }
 
-    // Szybkie punkty (Host only)
-    if (target.dataset.scoreDelta) {
-      if (!window.TurniejNet?.isHost()) return;
-      const [tIdx, delta] = target.dataset.scoreDelta.split(":").map(Number);
-      SoundFX.click();
-      changeTeamScore(tIdx, delta, "", false);
-      return;
-    }
+    // Ręczna moderacja punktów (Host only)
     if (target.dataset.scoreCustom !== undefined) {
       if (!window.TurniejNet?.isHost()) return;
       openScoreEditModal(Number(target.dataset.scoreCustom));
@@ -5990,14 +9626,6 @@
         return;
       }
       openBingoModal(key);
-      return;
-    }
-
-    // BINGO MODAL rozstrzygnięcie
-    if (target.dataset.bmResolve) {
-      if (!window.TurniejNet?.isHost()) return;
-      const [tIdxStr, outcome] = target.dataset.bmResolve.split(":");
-      resolveBingoForTeam(Number(tIdxStr), outcome === "win");
       return;
     }
 
@@ -6023,21 +9651,9 @@
       if (!window.TurniejNet?.isHost()) return;
       stopAllActiveMedia($("#view-clues"));
       state.runtime.cluesRevealed[Number(target.dataset.clueHide)] = false;
+      autoResetTimerIfIdle();
       SoundFX.click();
       saveState();
-      renderFourClues();
-      return;
-    }
-    if (target.dataset.cluesAward) {
-      if (!window.TurniejNet?.isHost()) return;
-      const [tIdx, pts] = target.dataset.cluesAward.split(":").map(Number);
-      const was2x = getTeamMultiplier(tIdx) === 2;
-      consumeTeamMultiplier(tIdx);
-      if (pts > 0) {
-        SoundFX.correct();
-        confetti.burst(55, [state.config.teams[tIdx].color, "#fbbf24"]);
-      } else SoundFX.wrong();
-      changeTeamScore(tIdx, pts, was2x ? "4 MATERIAŁY ⚡2×" : "4 MATERIAŁY", true);
       renderFourClues();
       return;
     }
@@ -6048,42 +9664,66 @@
       return;
     }
 
-    // LICYTACJA — REAL-TIME ESCROW (punkty schodzą z konta od razu, a przebity rywal dostaje zwrot!)
-    if (target.dataset.placeBid) {
+    // LICYTACJA — PORTFEL ŻETONÓW + POŻYCZKA BANKOWA + STEROWANIE KAPITANÓW + REAL-TIME ESCROW
+    if (target.dataset.auctionLoan !== undefined) {
+      const idx = Number(target.dataset.auctionLoan);
+      if (window.TurniejNet?.isHost()) {
+        takeAuctionBankLoan(idx);
+      } else if (window.TurniejNet?.isCaptain() && Number(window.TurniejNet.getMySlot()?.teamIdx) === idx) {
+        window.TurniejNet.sendCaptainAuctionAction({ kind: "loan" });
+      }
+      return;
+    }
+    if (target.dataset.auctionPass !== undefined) {
+      const idx = Number(target.dataset.auctionPass);
+      if (window.TurniejNet?.isHost()) {
+        toggleAuctionPass(idx);
+      } else if (window.TurniejNet?.isCaptain() && Number(window.TurniejNet.getMySlot()?.teamIdx) === idx) {
+        window.TurniejNet.sendCaptainAuctionAction({ kind: "pass" });
+      }
+      return;
+    }
+    if (target.id === "btn-auction-settle") {
       if (!window.TurniejNet?.isHost()) return;
+      if (settleAuctionToMatchScore(false)) {
+        toast("🪙 Rozliczono Portfele Licytacji na punkty turniejowe!", "#fbbf24");
+      }
+      return;
+    }
+    if (target.id === "btn-auction-unsettle") {
+      if (!window.TurniejNet?.isHost()) return;
+      unsettleAuctionFromMatchScore(false);
+      return;
+    }
+    if (target.dataset.placeBid) {
       const [idxStr, action, amtStr] = target.dataset.placeBid.split(":");
       const idx = Number(idxStr);
-      const maxBudget = getTeamAuctionMax(idx);
-      let nextBid = state.runtime.auctionBid;
-      if (action === "add") nextBid += Number(amtStr);
-      else if (action === "allin") nextBid = maxBudget;
-      else if (action === "custom") nextBid = Number($(`#custom-bid-input-${idx}`)?.value || 0);
-      if (nextBid <= state.runtime.auctionBid) return toast("Oferta musi być wyższa!", "#ef4444");
-      if (nextBid > maxBudget) return toast(`Maksymalny budżet to ${maxBudget} pkt!`, "#ef4444");
-
-      const prevEsc = state.runtime.auctionEscrow || { teamIdx: null, amount: 0 };
-      if (prevEsc.teamIdx === idx) {
-        const diff = nextBid - Number(prevEsc.amount || 0);
-        state.config.teams[idx].score = Number(state.config.teams[idx].score || 0) - diff;
-        spawnScoreShower(idx, -diff);
-      } else {
-        if (prevEsc.teamIdx !== null && Number(prevEsc.amount || 0) > 0 && state.config.teams[prevEsc.teamIdx]) {
-          state.config.teams[prevEsc.teamIdx].score = Number(state.config.teams[prevEsc.teamIdx].score || 0) + Number(prevEsc.amount);
-          spawnScoreShower(prevEsc.teamIdx, Number(prevEsc.amount));
+      const val = action === "custom" ? Number($(`#custom-bid-input-${idx}`)?.value || 0) : Number(amtStr || 0);
+      if (window.TurniejNet?.isHost()) {
+        executeAuctionBid(idx, action, val, null);
+      } else if (window.TurniejNet?.isCaptain() && Number(window.TurniejNet.getMySlot()?.teamIdx) === idx) {
+        if (state.runtime.auctionLeaderIdx === idx) return;
+        const maxBudget = getTeamAuctionMax(idx);
+        const curBid = Number(state.runtime.auctionBid || 0);
+        const minStep = Math.max(1, Number(state.config.auction.minBid || 5));
+        let previewBid = curBid;
+        if (action === "add") previewBid += val;
+        else if (action === "allin") previewBid = maxBudget;
+        else if (action === "custom") previewBid = Math.round(val);
+        if (!Number.isFinite(previewBid) || previewBid <= curBid) {
+          SoundFX.wrong();
+          return toast("Oferta musi być wyższa!", "#ef4444");
         }
-        state.config.teams[idx].score = Number(state.config.teams[idx].score || 0) - nextBid;
-        spawnScoreShower(idx, -nextBid);
+        if (action !== "allin" && previewBid - curBid < minStep) {
+          SoundFX.wrong();
+          return toast(`Minimalne podbicie to +${minStep} 🪙 (min. ${curBid + minStep} 🪙)!`, "#ef4444");
+        }
+        if (previewBid > maxBudget) {
+          SoundFX.wrong();
+          return toast(`Maksymalny portfel to ${maxBudget} 🪙!`, "#ef4444");
+        }
+        window.TurniejNet.sendCaptainAuctionAction({ kind: "bid", mode: action, amount: val });
       }
-
-      state.runtime.auctionEscrow = { teamIdx: idx, amount: nextBid };
-      state.runtime.auctionBid = nextBid;
-      state.runtime.auctionLeaderIdx = idx;
-      SoundFX.bid();
-      resetAuctionTimer();
-      saveState();
-      renderScoreboardBar(idx);
-      renderLobby();
-      renderAuction();
       return;
     }
 
@@ -6100,6 +9740,11 @@
       const action = target.dataset.auctionResolve;
       if (action === "back-bid") {
         state.runtime.auctionStage = "bidding";
+        state.runtime.auctionPassed = [false, false];
+        if (state.runtime.spotlight) {
+          state.runtime.spotlight = null;
+          renderSpotlight();
+        }
         resetAuctionTimer();
         autoResetTimerIfIdle();
         saveState();
@@ -6111,10 +9756,40 @@
     }
 
     // NUMERKI
+    if (target.dataset.tradeTopupDir !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      numbersTradeTopup.fromIdx = Number(target.dataset.tradeTopupDir) === 1 ? 1 : 0;
+      SoundFX.click();
+      renderNumbersTradeTopupBar(state.runtime.numbersPhase === "trade");
+      return;
+    }
+    if (target.dataset.tradeTopupVal !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      numbersTradeTopup.amount = Math.max(0, Number(target.dataset.tradeTopupVal || 0));
+      SoundFX.click();
+      renderNumbersTradeTopupBar(state.runtime.numbersPhase === "trade");
+      return;
+    }
+    if (target.id === "btn-trade-topup-now") {
+      if (!window.TurniejNet?.isHost()) return;
+      const fromIdx = numbersTradeTopup.fromIdx === 1 ? 1 : 0;
+      const toIdx = fromIdx === 0 ? 1 : 0;
+      const paid = applyNumbersTradeTopup(false);
+      if (paid > 0) {
+        SoundFX.bid();
+        toast(`💵 Dopłata: ${state.config.teams[fromIdx].name} ➔ ${state.config.teams[toIdx].name} (+${paid} PKT)!`, "#fbbf24");
+        renderNumbersTradeTopupBar(state.runtime.numbersPhase === "trade");
+      }
+      return;
+    }
     if (target.dataset.numPhase) {
       if (!window.TurniejNet?.isHost()) return;
       state.runtime.numbersPhase = target.dataset.numPhase;
+      if (target.dataset.numPhase === "trade") {
+        state.runtime.numbersExtraPickReturnToTrade = false;
+      }
       numbersTradeFirstId = null;
+      numbersTradeTopup.amount = 0;
       SoundFX.click();
       saveState();
       renderNumbersGame();
@@ -6145,6 +9820,10 @@
     }
     if (target.id === "btn-tool-flip-coin") {
       if (!window.TurniejNet?.isHost()) return;
+      if (toolCoinTimeout) {
+        clearTimeout(toolCoinTimeout);
+        toolCoinTimeout = null;
+      }
       const ts = getToolsState();
       const side = Math.random() < 0.5 ? "orzel" : "reszka";
       const resLabel = side === "orzel" ? "🦅 ORZEŁ" : "👑 RESZKA";
@@ -6154,7 +9833,8 @@
       SoundFX.coin();
       renderToolsModal();
       saveState();
-      setTimeout(() => {
+      toolCoinTimeout = setTimeout(() => {
+        toolCoinTimeout = null;
         ts.coinText = resLabel;
         const el = $("#tool-coin-text");
         if (el) el.textContent = resLabel;
@@ -6166,21 +9846,28 @@
     }
     if (target.dataset.rollDie) {
       if (!window.TurniejNet?.isHost()) return;
+      if (toolDiceInterval) {
+        clearInterval(toolDiceInterval);
+        toolDiceInterval = null;
+      }
       const ts = getToolsState();
       const sides = Number(target.dataset.rollDie);
       const box = $("#tool-dice-result");
-      box.classList.remove("rolling");
-      void box.offsetWidth;
-      box.classList.add("rolling");
+      if (box) {
+        box.classList.remove("rolling");
+        void box.offsetWidth;
+        box.classList.add("rolling");
+      }
       SoundFX.shuffle();
       let ticks = 8;
-      const iv = setInterval(() => {
+      toolDiceInterval = setInterval(() => {
         const v = String(Math.floor(Math.random() * sides) + 1);
         ts.diceText = v;
         if ($("#tool-dice-result")) $("#tool-dice-result").textContent = v;
         ticks--;
         if (ticks <= 0) {
-          clearInterval(iv);
+          clearInterval(toolDiceInterval);
+          toolDiceInterval = null;
           const finalV = `${Math.floor(Math.random() * sides) + 1}`;
           ts.diceText = finalV;
           if ($("#tool-dice-result")) $("#tool-dice-result").textContent = finalV;
@@ -6192,20 +9879,27 @@
     }
     if (target.id === "btn-tool-roll-num") {
       if (!window.TurniejNet?.isHost()) return;
+      if (toolNumInterval) {
+        clearInterval(toolNumInterval);
+        toolNumInterval = null;
+      }
       const ts = getToolsState();
-      const min = Number($("#tool-num-min").value || 1);
-      const max = Number($("#tool-num-max").value || 100);
+      const rawMin = Number($("#tool-num-min")?.value);
+      const rawMax = Number($("#tool-num-max")?.value);
+      const min = Number.isFinite(rawMin) ? rawMin : 1;
+      const max = Number.isFinite(rawMax) ? rawMax : 100;
       const lo = Math.min(min, max);
       const hi = Math.max(min, max);
       SoundFX.shuffle();
       let ticks = 10;
-      const iv = setInterval(() => {
+      toolNumInterval = setInterval(() => {
         const v = String(Math.floor(Math.random() * (hi - lo + 1)) + lo);
         ts.numText = v;
         if ($("#tool-rand-num")) $("#tool-rand-num").textContent = v;
         ticks--;
         if (ticks <= 0) {
-          clearInterval(iv);
+          clearInterval(toolNumInterval);
+          toolNumInterval = null;
           SoundFX.correct();
           saveState();
         }
@@ -6293,42 +9987,6 @@
       saveState();
       return;
     }
-    if (target.dataset.setToolTimer) {
-      if (!window.TurniejNet?.isHost()) return;
-      const ts = getToolsState();
-      if (toolTimerHandle) clearInterval(toolTimerHandle);
-      toolTimerHandle = null;
-      toolTimerLeft = Number(target.dataset.setToolTimer);
-      ts.timerLeft = toolTimerLeft;
-      if ($("#tool-timer-display")) $("#tool-timer-display").textContent = `${toolTimerLeft}s`;
-      saveState();
-      return;
-    }
-    if (target.id === "btn-tool-timer-start") {
-      if (!window.TurniejNet?.isHost()) return;
-      const ts = getToolsState();
-      if (toolTimerHandle) clearInterval(toolTimerHandle);
-      if (toolTimerLeft <= 0) toolTimerLeft = 10;
-      toolTimerHandle = setInterval(() => {
-        toolTimerLeft--;
-        ts.timerLeft = Math.max(0, toolTimerLeft);
-        if ($("#tool-timer-display")) $("#tool-timer-display").textContent = `${ts.timerLeft}s`;
-        saveState();
-        if (toolTimerLeft > 0) SoundFX.tick();
-        else {
-          clearInterval(toolTimerHandle);
-          toolTimerHandle = null;
-          SoundFX.gavel();
-          toast("⏱️ CZAS MINĄŁ!", "#ef4444");
-        }
-      }, 1000);
-      return;
-    }
-    if (target.id === "btn-tool-timer-stop") {
-      if (toolTimerHandle) clearInterval(toolTimerHandle);
-      toolTimerHandle = null;
-      return;
-    }
 
     // EDYTOR
     if (target.dataset.edTab) {
@@ -6341,6 +9999,299 @@
       renderEditor();
       return;
     }
+    // INTERAKTYWNE MINI-GRY SZCZĘŚCIA + 1-KLIKOWE ZATWIERDZENIE WYNIKU
+    if (target.dataset.luckAct) {
+      playLuckGameAction(target.dataset.luckAct);
+      return;
+    }
+    if (target.dataset.autoFinishBingo) {
+      if (!window.TurniejNet?.isHost()) return;
+      resolveActiveTeamOutcome(target.dataset.autoFinishBingo === "win", false);
+      return;
+    }
+
+    // PRAWDA / FAŁSZ (1. klik = zaznacz, 2. klik = AUTO-SPRAWDŹ!), POŁĄCZ W PARY, STRZAŁ W CEL (BINGO)
+    if (target.dataset.tfPick) {
+      if (!window.TurniejNet?.isHost()) return;
+      if (state.runtime.bingoStealOffer?.phase === "offer") return;
+      const val = target.dataset.tfPick;
+      const cell = state.runtime.bingoActiveKey ? state.config.bingo.cells[state.runtime.bingoActiveKey] : null;
+      const cor = String(cell?.tfAnswer || "").toLowerCase();
+      if (state.runtime.tfSelected === val && (cor === "true" || cor === "false")) {
+        resolveActiveTeamOutcome(val === cor, false);
+        return;
+      }
+      state.runtime.tfSelected = state.runtime.tfSelected === val ? null : val;
+      SoundFX.click();
+      saveState();
+      renderSpotlight();
+      return;
+    }
+    if (target.dataset.pairLeft !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      const lIdx = Number(target.dataset.pairLeft);
+      const lockedSet = new Set(state.runtime.pairLockedLefts || []);
+      if (lockedSet.has(lIdx)) {
+        SoundFX.wrong();
+        return toast("🔒 Ta para jest zablokowana podpowiedzią 50/50!", "#fbbf24");
+      }
+      if (state.runtime.pairLinks && state.runtime.pairLinks[lIdx] !== undefined && pairSelectedLeft === null) {
+        delete state.runtime.pairLinks[lIdx];
+        state.runtime.pairCheckResult = null;
+        SoundFX.click();
+        saveState();
+        rerenderActiveQuestionViews();
+        return;
+      }
+      pairSelectedLeft = pairSelectedLeft === lIdx ? null : lIdx;
+      SoundFX.click();
+      rerenderActiveQuestionViews();
+      return;
+    }
+    if (target.dataset.pairRight !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      const rIdx = Number(target.dataset.pairRight);
+      const links = state.runtime.pairLinks || {};
+      const lockedSet = new Set(state.runtime.pairLockedLefts || []);
+      const existingLeft = Object.keys(links).find((k) => Number(links[k]) === rIdx);
+      if (existingLeft !== undefined && lockedSet.has(Number(existingLeft))) {
+        SoundFX.wrong();
+        return toast("🔒 Ta para jest zablokowana podpowiedzią 50/50!", "#fbbf24");
+      }
+      if (pairSelectedLeft !== null) {
+        if (existingLeft !== undefined) delete links[existingLeft];
+        links[pairSelectedLeft] = rIdx;
+        state.runtime.pairLinks = links;
+        state.runtime.pairCheckResult = null;
+        pairSelectedLeft = null;
+        SoundFX.swap();
+        saveState();
+        rerenderActiveQuestionViews();
+      } else if (existingLeft !== undefined) {
+        delete links[existingLeft];
+        state.runtime.pairLinks = links;
+        state.runtime.pairCheckResult = null;
+        SoundFX.click();
+        saveState();
+        rerenderActiveQuestionViews();
+      } else {
+        toast("💡 Najpierw kliknij element w LEWEJ kolumnie!", "#38bdf8");
+      }
+      return;
+    }
+    if (target.id === "btn-pairs-check" || target.dataset.pairsCheck) {
+      const activeItem = getActiveInteractiveQuestionItem();
+      if (!window.TurniejNet?.isHost() || !activeItem) return;
+      if (state.runtime.bingoStealOffer?.phase === "offer") return;
+      const isBingo = Boolean(state.runtime.bingoActiveKey);
+      const pairs = getItemMatchPairs(activeItem);
+      const rightOrder = Array.isArray(state.runtime.pairRightOrder) ? state.runtime.pairRightOrder : [];
+      const links = state.runtime.pairLinks || {};
+      let okCount = 0;
+      pairs.forEach((p, lIdx) => {
+        const rIdx = links[lIdx];
+        if (rIdx !== undefined && rIdx !== null && rightOrder[rIdx] === p.right) okCount++;
+      });
+      const isPerfect = pairs.length >= 2 && okCount === pairs.length;
+      if (isBingo && !isPerfect && canRivalStealActiveBingo()) {
+        state.runtime.pairCheckResult = null;
+        SoundFX.wrong();
+        toast(`❌ Błędne połączenie par (${okCount}/${pairs.length}) — szansa na KRADZIEŻ!`, "#f97316");
+        resolveBingoForTeam(activeControlTeamIdx, false);
+        return;
+      }
+      pauseQuestionTimer(true);
+      evaluateMatchPairs(activeItem, false);
+      saveState();
+      rerenderActiveQuestionViews();
+      return;
+    }
+    if (target.id === "btn-pairs-clear" || target.dataset.pairsClear) {
+      if (!window.TurniejNet?.isHost()) return;
+      const lockedSet = new Set(state.runtime.pairLockedLefts || []);
+      const nextLinks = {};
+      Object.entries(state.runtime.pairLinks || {}).forEach(([k, v]) => {
+        if (lockedSet.has(Number(k))) nextLinks[k] = v;
+      });
+      state.runtime.pairLinks = nextLinks;
+      state.runtime.pairCheckResult = null;
+      pairSelectedLeft = null;
+      SoundFX.click();
+      saveState();
+      rerenderActiveQuestionViews();
+      return;
+    }
+    if (target.id === "btn-estimate-check" || target.dataset.estimateCheck) {
+      const activeItem = getActiveInteractiveQuestionItem();
+      if (!window.TurniejNet?.isHost() || !activeItem) return;
+      if (state.runtime.bingoStealOffer?.phase === "offer") return;
+      const isBingo = Boolean(state.runtime.bingoActiveKey);
+      const inp =
+        target.closest(".est-puzzle-box")?.querySelector("[data-estimate-input], #input-estimate-guess") ||
+        $("#spotlight-modal:not(.hidden) [data-estimate-input]") ||
+        $("[data-estimate-input], #input-estimate-guess");
+      if (inp && inp.value !== "") state.runtime.estimateGuess = Number(inp.value);
+      if (hasEstimateQuestion(activeItem)) {
+        const est = activeItem.estimate;
+        const targetVal = Number(est.target);
+        const baseTol = Math.abs(Number(est.tolerance || 10));
+        const effTol = state.runtime.estimateHintUsed ? Math.round(baseTol * 2) : baseTol;
+        const g = state.runtime.estimateGuess;
+        const hasG = g !== null && g !== "" && Number.isFinite(Number(g));
+        const isHit = hasG && Math.abs(Number(g) - targetVal) <= effTol;
+        if (isBingo && !isHit && canRivalStealActiveBingo()) {
+          state.runtime.estimateChecked = false;
+          state.runtime.estimateReveal = null;
+          SoundFX.wrong();
+          toast(`❌ Strzał (${hasG ? g : "brak"}) poza strefą — szansa na KRADZIEŻ!`, "#f97316");
+          resolveBingoForTeam(activeControlTeamIdx, false);
+          return;
+        }
+      }
+      pauseQuestionTimer(true);
+      evaluateEstimate(activeItem, false);
+      saveState();
+      rerenderActiveQuestionViews();
+      return;
+    }
+
+    if (target.dataset.edBingoAddPair) {
+      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "" };
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (!Array.isArray(cell.matchPairs)) cell.matchPairs = [];
+      if (cell.matchPairs.length >= 6) return toast("Maksymalnie 6 par!", "#fbbf24");
+      if (cell.matchPairs.length === 0) cell.matchPairs.push({ left: "", right: "" }, { left: "", right: "" }, { left: "", right: "" }, { left: "", right: "" });
+      else cell.matchPairs.push({ left: "", right: "" });
+      saveState();
+      renderEditor();
+      return;
+    }
+    if (target.dataset.edBingoDelPair !== undefined) {
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (cell && Array.isArray(cell.matchPairs)) {
+        cell.matchPairs.splice(Number(target.dataset.edBingoDelPair), 1);
+        saveState();
+        renderEditor();
+      }
+      return;
+    }
+    if (target.dataset.edBingoClearPairs) {
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (cell) {
+        cell.matchPairs = [];
+        saveState();
+        renderEditor();
+      }
+      return;
+    }
+    if (target.dataset.edBingoToggleEst) {
+      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "" };
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (hasEstimateQuestion(cell)) delete cell.estimate;
+      else cell.estimate = { target: 100, tolerance: 15, unit: "", min: 0, max: 200 };
+      saveState();
+      renderEditor();
+      return;
+    }
+
+    // BLOCZKI KOLEJNOŚCIOWE (BINGO + LICYTACJA)
+    if (target.id === "btn-order-check" || target.dataset.orderCheck) {
+      const activeItem = getActiveInteractiveQuestionItem();
+      if (!window.TurniejNet?.isHost() || !activeItem) return;
+      if (state.runtime.bingoStealOffer?.phase === "offer") return;
+      const isBingo = Boolean(state.runtime.bingoActiveKey);
+      const sol = getItemOrderList(activeItem);
+      const blks = Array.isArray(state.runtime.orderBlocks) ? state.runtime.orderBlocks : [];
+      let okCount = 0;
+      blks.forEach((b, i) => {
+        if (b.text === sol[i]) okCount++;
+      });
+      const isPerfect = sol.length >= 2 && blks.length === sol.length && okCount === sol.length;
+      if (isBingo && !isPerfect && canRivalStealActiveBingo()) {
+        state.runtime.orderCheckResult = null;
+        SoundFX.wrong();
+        toast(`❌ Błędna kolejność (${okCount}/${sol.length}) — szansa na KRADZIEŻ!`, "#f97316");
+        resolveBingoForTeam(activeControlTeamIdx, false);
+        return;
+      }
+      pauseQuestionTimer(true);
+      evaluateOrderBlocks(activeItem, false);
+      saveState();
+      rerenderActiveQuestionViews();
+      return;
+    }
+    if (target.id === "btn-order-reshuffle" || target.dataset.orderReshuffle) {
+      const activeItem = getActiveInteractiveQuestionItem();
+      if (!window.TurniejNet?.isHost() || !activeItem) return;
+      initOrderBlocksForItem(activeItem);
+      SoundFX.shuffle();
+      saveState();
+      rerenderActiveQuestionViews();
+      return;
+    }
+    if (target.dataset.orderMove) {
+      if (!window.TurniejNet?.isHost()) return;
+      const [idxStr, dirStr] = target.dataset.orderMove.split(":");
+      moveOrderBlock(Number(idxStr), Number(dirStr));
+      return;
+    }
+    if (target.dataset.orderSlot !== undefined && !target.closest(".order-move-btns")) {
+      if (!window.TurniejNet?.isHost()) return;
+      const idx = Number(target.dataset.orderSlot);
+      const blk = state.runtime.orderBlocks?.[idx];
+      if (!blk) return;
+      if (blk.locked) {
+        SoundFX.wrong();
+        return toast("🔒 Ten bloczek jest już ustawiony na właściwym miejscu!", "#fbbf24");
+      }
+      if (orderSelectedIdx === null) {
+        orderSelectedIdx = idx;
+        SoundFX.click();
+        rerenderActiveQuestionViews();
+      } else if (orderSelectedIdx === idx) {
+        orderSelectedIdx = null;
+        SoundFX.click();
+        rerenderActiveQuestionViews();
+      } else {
+        swapOrderBlocks(orderSelectedIdx, idx);
+      }
+      return;
+    }
+
+    if (target.dataset.edBingoAddOrder) {
+      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "" };
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (!Array.isArray(cell.orderItems)) cell.orderItems = [];
+      if (cell.orderItems.length >= 8) return toast("Maksymalnie 8 bloczków!", "#fbbf24");
+      if (cell.orderItems.length === 0) cell.orderItems.push("", "", "", "");
+      else cell.orderItems.push("");
+      saveState();
+      renderBingo();
+      renderEditor();
+      return;
+    }
+    if (target.dataset.edBingoDelOrder !== undefined) {
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (cell && Array.isArray(cell.orderItems)) {
+        cell.orderItems.splice(Number(target.dataset.edBingoDelOrder), 1);
+        saveState();
+        renderBingo();
+        renderEditor();
+      }
+      return;
+    }
+    if (target.dataset.edBingoClearOrder) {
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (cell) {
+        cell.orderItems = [];
+        cell.orderHint = "";
+        saveState();
+        renderBingo();
+        renderEditor();
+      }
+      return;
+    }
+
     if (target.dataset.edBingoAddOpt) {
       if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "" };
       const cell = state.config.bingo.cells[editorSelectedBingoKey];
@@ -6356,8 +10307,15 @@
     }
     if (target.dataset.edBingoDelOpt !== undefined) {
       const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      const delIdx = Number(target.dataset.edBingoDelOpt);
       if (cell && Array.isArray(cell.options) && cell.options.length > 2) {
-        cell.options.splice(Number(target.dataset.edBingoDelOpt), 1);
+        cell.options.splice(delIdx, 1);
+        const curCor = String(cell.correctOption || "").toUpperCase();
+        if (curCor) {
+          const corIdx = curCor.charCodeAt(0) - 65;
+          if (corIdx === delIdx) cell.correctOption = "";
+          else if (corIdx > delIdx) cell.correctOption = getOptionLetter(corIdx - 1);
+        }
         saveState();
         renderEditor();
       }
@@ -6388,6 +10346,12 @@
       const cat = state.config.auction.categories[cIdx];
       if (cat && Array.isArray(cat.options) && cat.options.length > 2) {
         cat.options.splice(oIdx, 1);
+        const curCor = String(cat.correctOption || "").toUpperCase();
+        if (curCor) {
+          const corIdx = curCor.charCodeAt(0) - 65;
+          if (corIdx === oIdx) cat.correctOption = "";
+          else if (corIdx > oIdx) cat.correctOption = getOptionLetter(corIdx - 1);
+        }
         saveState();
         renderEditor();
       }
@@ -6491,6 +10455,9 @@
       const removed = state.config.numbersGame.tiles.splice(Number(target.dataset.edDelNum), 1)[0];
       if (removed) {
         state.runtime.numbersOrder = state.runtime.numbersOrder.filter((id) => id !== removed.id);
+        if (Array.isArray(state.runtime.numbersLockedTileIds)) {
+          state.runtime.numbersLockedTileIds = state.runtime.numbersLockedTileIds.filter((id) => id !== removed.id);
+        }
         delete state.runtime.numbersRevealed[removed.id];
         delete state.runtime.numbersClaims[removed.id];
       }
@@ -6501,31 +10468,79 @@
     }
     if (target.id === "btn-export-json") {
       const blob = new Blob([JSON.stringify(state.config, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = "turniej-konfiguracja.json";
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
       return;
     }
     if (target.id === "btn-export-datajs") {
       const content = `// Wygenerowano z Edytora Turnieju o Grach\nwindow.DEFAULT_TOURNAMENT_DATA = ${JSON.stringify(state.config, null, 2)};\n`;
       const blob = new Blob([content], { type: "application/javascript" });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = "data.js";
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
       return;
     }
     if (target.id === "btn-ed-reset-progress") return resetMatchProgress();
-    if (target.id === "btn-ed-factory-reset") {
-      if (confirm("Przywrócić WSZYSTKO do ustawień fabrycznych?")) {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem("turniej_o_grach_state_v1");
-        state = loadState();
-        renderAll();
-        renderEditor();
-      }
+    if (target.id === "btn-ed-factory-reset") return factoryResetToBasic();
+  });
+
+  // -------------------- DRAG & DROP DLA BLOCZKÓW KOLEJNOŚCIOWYCH (BINGO) --------------------
+  document.addEventListener("dragstart", (e) => {
+    const row = e.target.closest("[data-order-drag]");
+    if (!row || !window.TurniejNet?.isHost()) return;
+    orderDragIdx = Number(row.dataset.orderDrag);
+    row.classList.add("is-dragging");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(orderDragIdx));
     }
+  });
+
+  document.addEventListener("dragover", (e) => {
+    if (orderDragIdx === null) return;
+    const row = e.target.closest("[data-order-slot]");
+    if (!row) return;
+    const toIdx = Number(row.dataset.orderSlot);
+    if (state.runtime.orderBlocks?.[toIdx]?.locked) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    $$(".order-block-row.is-drag-over").forEach((el) => {
+      if (el !== row) el.classList.remove("is-drag-over");
+    });
+    row.classList.add("is-drag-over");
+  });
+
+  document.addEventListener("dragleave", (e) => {
+    const row = e.target.closest("[data-order-slot]");
+    if (row && !row.contains(e.relatedTarget)) row.classList.remove("is-drag-over");
+  });
+
+  document.addEventListener("drop", (e) => {
+    if (orderDragIdx === null) return;
+    const row = e.target.closest("[data-order-slot]");
+    $$(".order-block-row.is-drag-over, .order-block-row.is-dragging").forEach((el) => {
+      el.classList.remove("is-drag-over", "is-dragging");
+    });
+    const fromIdx = orderDragIdx;
+    orderDragIdx = null;
+    if (!row || !window.TurniejNet?.isHost()) return;
+    e.preventDefault();
+    const toIdx = Number(row.dataset.orderSlot);
+    if (fromIdx !== toIdx) swapOrderBlocks(fromIdx, toIdx);
+  });
+
+  document.addEventListener("dragend", () => {
+    orderDragIdx = null;
+    $$(".order-block-row.is-drag-over, .order-block-row.is-dragging").forEach((el) => {
+      el.classList.remove("is-drag-over", "is-dragging");
+    });
   });
 
   // -------------------- INPUT / CHANGE --------------------
@@ -6540,7 +10555,7 @@
       return;
     }
     if (el.id === "input-bingo-every") {
-      state.config.bingo.bonusEveryCells = Math.max(1, Number(el.value || 5));
+      state.config.bingo.bonusEveryCells = Math.max(2, Math.min(7, Math.round(Number(el.value || 5))));
       saveState();
       renderBingo();
       return;
@@ -6549,6 +10564,47 @@
       state.config.bingo.bingoCellBonus = Math.max(0, Number(el.value || 0));
       saveState();
       renderBingo();
+      return;
+    }
+    if (el.id === "input-estimate-guess" || el.dataset.estimateInput) {
+      state.runtime.estimateGuess = el.value === "" ? null : Number(el.value);
+      $$("[data-estimate-input], #input-estimate-guess").forEach((other) => {
+        if (other !== el) other.value = el.value;
+      });
+      saveState();
+      return;
+    }
+    if (el.id === "ed-clues-penalty-pct") {
+      state.config.fourClues.wrongPenaltyRatio = Math.max(0, Math.min(100, Number(el.value || 0))) / 100;
+      saveState();
+      renderFourClues();
+      if (state.runtime.spotlight?.kind === "team") renderSpotlight();
+      return;
+    }
+    if (el.id === "ed-bingo-hidden-mods") {
+      state.config.bingo.hiddenModifiersCount = Math.max(0, Math.min(5, Number(el.value || 0)));
+      if (Object.keys(state.runtime.bingoOwners || {}).length === 0) {
+        state.runtime.bingoHiddenModifiers = generateBingoHiddenModifiers(state.config);
+      }
+      saveState();
+      return;
+    }
+    if (el.id === "input-trade-topup-amt") {
+      numbersTradeTopup.amount = Math.max(0, Math.round(Number(el.value || 0)));
+      const btnNow = $("#btn-trade-topup-now");
+      if (btnNow) btnNow.disabled = numbersTradeTopup.amount <= 0;
+      const fromIdx = numbersTradeTopup.fromIdx === 1 ? 1 : 0;
+      const toIdx = fromIdx === 0 ? 1 : 0;
+      const fromTeam = state.config.teams[fromIdx];
+      const toTeam = state.config.teams[toIdx];
+      const hint = $(".trade-topup-hint", $("#numbers-trade-topup-bar"));
+      if (hint) {
+        hint.classList.toggle("is-armed", numbersTradeTopup.amount > 0);
+        hint.innerHTML =
+          numbersTradeTopup.amount > 0
+            ? `⚡ UZBROJONA DOPŁATA: <strong>${esc(fromTeam.icon)} ${esc(fromTeam.name)} ➔ ${esc(toTeam.icon)} ${esc(toTeam.name)} (+${numbersTradeTopup.amount} PKT)</strong> — naliczy się automatycznie przy następnej zamianie kart albo po kliknięciu „Przelej teraz”.`
+            : `💡 Ustaw kwotę dopłaty, jeśli jedna drużyna dorzuca punkty do wymiany kart (albo chce odkupić kartę za punkty).`;
+      }
       return;
     }
     if (el.id === "input-num-picks-limit") {
@@ -6586,8 +10642,17 @@
       saveState();
       renderLobby();
     } else if (el.dataset.teamField) {
-      const [tIdx, field] = el.dataset.teamField.split(":");
-      state.config.teams[Number(tIdx)][field] = field === "score" ? Number(el.value || 0) : el.value;
+      const [tIdxStr, field] = el.dataset.teamField.split(":");
+      const tIdx = Number(tIdxStr);
+      if (field === "score") {
+        const nextVal = Number(el.value || 0);
+        const prevVal = Number(state.config.teams[tIdx].score || 0);
+        const diff = nextVal - prevVal;
+        state.config.teams[tIdx].score = nextVal;
+        if (diff !== 0) recordModePoints("other", tIdx, diff);
+      } else {
+        state.config.teams[tIdx][field] = el.value;
+      }
       saveState();
       renderAll();
     } else if (el.dataset.playerField) {
@@ -6629,6 +10694,32 @@
       saveState();
       renderScoreboardBar();
       renderBingo();
+    } else if (el.dataset.edBingoPairL !== undefined || el.dataset.edBingoPairR !== undefined) {
+      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "", mediaType: "none", mediaUrl: "" };
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (!Array.isArray(cell.matchPairs)) cell.matchPairs = [];
+      const isL = el.dataset.edBingoPairL !== undefined;
+      const pIdx = Number(isL ? el.dataset.edBingoPairL : el.dataset.edBingoPairR);
+      while (cell.matchPairs.length <= pIdx) cell.matchPairs.push({ left: "", right: "" });
+      if (isL) cell.matchPairs[pIdx].left = el.value;
+      else cell.matchPairs[pIdx].right = el.value;
+      saveState();
+    } else if (el.dataset.edBingoEst) {
+      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "", mediaType: "none", mediaUrl: "" };
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      if (!cell.estimate) cell.estimate = { target: 100, tolerance: 15, unit: "", min: 0, max: 200 };
+      const field = el.dataset.edBingoEst;
+      cell.estimate[field] = field === "unit" ? el.value : Number(el.value || 0);
+      saveState();
+    } else if (el.dataset.edBingoOrder !== undefined) {
+      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "", mediaType: "none", mediaUrl: "" };
+      const cell = state.config.bingo.cells[editorSelectedBingoKey];
+      const oIdx = Number(el.dataset.edBingoOrder);
+      if (!Array.isArray(cell.orderItems)) cell.orderItems = [];
+      while (cell.orderItems.length <= oIdx) cell.orderItems.push("");
+      cell.orderItems[oIdx] = el.value;
+      saveState();
+      renderBingo();
     } else if (el.dataset.edBingoOpt !== undefined) {
       if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "", mediaType: "none", mediaUrl: "" };
       const cell = state.config.bingo.cells[editorSelectedBingoKey];
@@ -6662,14 +10753,38 @@
       saveState();
       renderFourClues();
     } else if (el.id === "ed-auction-timer") {
-      state.config.auction.timerSeconds = Math.max(3, Number(el.value || 10));
+      state.config.auction.timerSeconds = Math.max(5, Number(el.value || 30));
       saveState();
     } else if (el.id === "ed-auction-minbid") {
       state.config.auction.minBid = Math.max(1, Number(el.value || 5));
       saveState();
-    } else if (el.id === "ed-auction-credit") {
-      state.config.auction.baseCreditIfZero = Math.max(0, Number(el.value || 50));
+    } else if (el.id === "ed-auction-start-chips") {
+      const oldStart = getAuctionStartingChips();
+      const newStart = Math.max(0, Number(el.value || 0));
+      state.config.auction.startingChips = newStart;
+      ensureAuctionWalletRuntime();
+      if (
+        !state.runtime.auctionSettled &&
+        Object.keys(state.runtime.auctionDone || {}).length === 0 &&
+        state.runtime.auctionWallets[0] === oldStart &&
+        state.runtime.auctionWallets[1] === oldStart
+      ) {
+        state.runtime.auctionWallets = [newStart, newStart];
+      }
       saveState();
+      renderAuction();
+    } else if (el.id === "ed-auction-loan-amt") {
+      state.config.auction.loanAmount = Math.max(10, Number(el.value || 100));
+      saveState();
+      renderAuction();
+    } else if (el.id === "ed-auction-loan-fee") {
+      state.config.auction.loanFeePct = Math.max(0, Math.min(100, Number(el.value || 0)));
+      saveState();
+      renderAuction();
+    } else if (el.id === "ed-auction-max-loans") {
+      state.config.auction.maxLoansPerTeam = Math.max(0, Math.min(10, Number(el.value || 0)));
+      saveState();
+      renderAuction();
     } else if (el.dataset.auctionField) {
       const [idx, field] = el.dataset.auctionField.split(":");
       state.config.auction.categories[Number(idx)][field] = el.value;
@@ -6702,29 +10817,10 @@
       toast(el.checked ? "⏱️ Auto-porażka po końcu czasu WŁĄCZONA" : "⏱️ Auto-porażka wyłączona", "#00e5ff");
       return;
     }
-    if (el.id === "sp-steal-mode") {
-      state.runtime.bingoStealMode = el.checked;
+    if (el.id === "ed-auction-ratio") {
+      state.config.auction.chipsToPtsRate = Math.max(0.1, Number(el.value || 1));
       saveState();
-      renderSpotlight();
-      return;
-    }
-    if (el.id === "ed-auction-allow-credit") {
-      state.config.auction.allowNegativeCredit = el.checked;
-      saveState();
-      return;
-    }
-    if (el.matches("[data-ed-bingo-auto-abcd]")) {
-      if (!state.config.bingo.cells[editorSelectedBingoKey]) state.config.bingo.cells[editorSelectedBingoKey] = { question: "", answer: "" };
-      state.config.bingo.cells[editorSelectedBingoKey].hideOptionsUntilHint = !el.checked;
-      saveState();
-      return;
-    }
-    if (el.dataset.edAuctionAutoAbcd !== undefined) {
-      const cat = state.config.auction.categories[Number(el.dataset.edAuctionAutoAbcd)];
-      if (cat) {
-        cat.hideOptionsUntilHint = !el.checked;
-        saveState();
-      }
+      renderAuction();
       return;
     }
     if (el.matches("[data-ed-bingo-free]")) {
@@ -6904,8 +11000,37 @@
       try {
         const imported = JSON.parse(await el.files[0].text());
         if (!imported.teams || !imported.bingo) throw new Error("Zły plik JSON.");
-        state.config = imported;
+        stopAuctionTimer();
+        cancelAuctionRoulette();
+        cancelToolsTimers();
+        if (bingoBonusHighlightTimer) {
+          clearTimeout(bingoBonusHighlightTimer);
+          bingoBonusHighlightTimer = null;
+        }
+        const { config: normCfg } = normalizeConfig(imported, false);
+        state.config = normCfg;
         state.runtime = buildFreshRuntime(state.config);
+        for (let i = 0; i < 2; i++) {
+          if (scoreRollRafs[i]) {
+            cancelAnimationFrame(scoreRollRafs[i]);
+            scoreRollRafs[i] = null;
+          }
+          displayedTeamScores[i] = Number(state.config.teams[i]?.score || 0);
+        }
+        lastAnimatedBidPulseId = 0;
+        lastAnimatedLifelinePulseId = 0;
+        activeControlTeamIdx = 0;
+        auctionTimeLeft = state.config.auction.timerSeconds || 30;
+        hostLocalPeek.bingo = false;
+        hostLocalPeek.clues = false;
+        hostLocalPeek.auction = false;
+        numbersActionMode = null;
+        numbersTradeFirstId = null;
+        numbersTradeTopup = { fromIdx: 0, amount: 0 };
+        window.TurniejNet?.hostClearSecretPeek();
+        window.TurniejNet?.hostClearSecretClues();
+        window.TurniejNet?.resetBuzzer();
+        window.TurniejNet?.clearSuggestions();
         saveState();
         renderAll();
         renderEditor();
@@ -6945,13 +11070,27 @@
 
   // Bingo
   $("#btn-bingo-reset").addEventListener("click", () => {
-    if (!confirm("Wyczyścić planszę Bingo?")) return;
+    if (!confirm("Wyczyścić planszę Bingo i wylosować nowe ukryte modyfikatory?")) return;
+    if (bingoBonusHighlightTimer) {
+      clearTimeout(bingoBonusHighlightTimer);
+      bingoBonusHighlightTimer = null;
+    }
     const maxS = getMaxStealsPerTeam();
+    activeBingoCellKey = null;
+    state.runtime.bingoActiveKey = null;
+    state.runtime.bingoAnswerShown = false;
+    state.runtime.bingoStealMode = false;
+    state.runtime.bingoStealOffer = null;
     state.runtime.bingoOwners = {};
     state.runtime.bingoAwardedLines = [];
+    state.runtime.bingoAwardedRuns = [];
     state.runtime.bingoCellBonusCount = { team1: 0, team2: 0 };
     state.runtime.bingoBonusHighlight = null;
+    state.runtime.bingoHiddenModifiers = generateBingoHiddenModifiers(state.config);
+    state.runtime.bingoActiveModifier = null;
     state.runtime.teamStealsLeft = [maxS, maxS];
+    window.TurniejNet?.clearSuggestions();
+    autoResetTimerIfIdle();
     saveState();
     renderScoreboardBar();
     renderBingo();
@@ -6962,54 +11101,66 @@
     stopAllActiveMedia($("#view-clues"));
     state.runtime.cluesRoundIndex--;
     state.runtime.cluesRevealed = [false, false, false, false];
-    state.runtime.cluesFreeRevealBonus = 0;
     state.runtime.cluesAnswerShown = false;
     hostLocalPeek.clues = false;
+    if (state.runtime.spotlight?.kind === "clue") state.runtime.spotlight = null;
     window.TurniejNet?.hostClearSecretClues();
     window.TurniejNet?.resetBuzzer();
     autoResetTimerIfIdle();
     SoundFX.click();
     saveState();
     renderFourClues();
+    if (state.runtime.spotlight) renderSpotlight();
   });
   $("#btn-clues-next").addEventListener("click", () => {
     stopAllActiveMedia($("#view-clues"));
     state.runtime.cluesRoundIndex++;
     state.runtime.cluesRevealed = [false, false, false, false];
-    state.runtime.cluesFreeRevealBonus = 0;
     state.runtime.cluesAnswerShown = false;
     hostLocalPeek.clues = false;
+    if (state.runtime.spotlight?.kind === "clue") state.runtime.spotlight = null;
     window.TurniejNet?.hostClearSecretClues();
     window.TurniejNet?.resetBuzzer();
     autoResetTimerIfIdle();
     SoundFX.flip();
     saveState();
     renderFourClues();
+    if (state.runtime.spotlight) renderSpotlight();
   });
   $("#btn-clues-hide-all").addEventListener("click", () => {
     stopAllActiveMedia($("#view-clues"));
     state.runtime.cluesRevealed = [false, false, false, false];
-    state.runtime.cluesFreeRevealBonus = 0;
     state.runtime.cluesAnswerShown = false;
     hostLocalPeek.clues = false;
+    if (state.runtime.spotlight?.kind === "clue") state.runtime.spotlight = null;
     window.TurniejNet?.hostClearSecretClues();
     autoResetTimerIfIdle();
     SoundFX.click();
     saveState();
     renderFourClues();
+    if (state.runtime.spotlight) renderSpotlight();
   });
 
   // Licytacja
   $("#btn-auction-random").addEventListener("click", runAuctionRoulette);
   $("#btn-auction-reset").addEventListener("click", () => {
-    if (!confirm("Odblokować wszystkie kategorie licytacji?")) return;
+    if (!confirm("Odblokować wszystkie kategorie i zresetować portfele żetonów Licytacji?")) return;
     stopAuctionTimer();
-    refundAuctionEscrow(false);
+    cancelAuctionRoulette();
+    if (state.runtime.auctionSettled) unsettleAuctionFromMatchScore(true);
+    refundAuctionEscrow(true);
+    const startChips = getAuctionStartingChips();
     state.runtime.auctionDone = {};
     state.runtime.auctionStage = "pick";
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
+    state.runtime.auctionPassed = [false, false];
     state.runtime.auctionActiveCatId = null;
+    state.runtime.auctionWallets = [startChips, startChips];
+    state.runtime.auctionLoansTaken = [0, 0];
+    state.runtime.auctionLoanDebt = [0, 0];
+    state.runtime.auctionSettled = false;
+    state.runtime.auctionSettlementInfo = null;
     state.runtime.auctionAnswerShown = false;
     hostLocalPeek.auction = false;
     resetAuctionTimer();
@@ -7020,12 +11171,16 @@
     renderAuction();
   });
   $("#btn-timer-start").addEventListener("click", startAuctionTimer);
-  $("#btn-timer-reset").addEventListener("click", resetAuctionTimer);
+  $("#btn-timer-reset").addEventListener("click", () => {
+    resetAuctionTimer();
+    if (window.TurniejNet?.isHost()) saveState();
+  });
   $("#btn-auction-lock").addEventListener("click", lockAuctionToQuestion);
   $("#btn-auction-clear-bids").addEventListener("click", () => {
     refundAuctionEscrow(false);
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
+    state.runtime.auctionPassed = [false, false];
     resetAuctionTimer();
     saveState();
     renderScoreboardBar();
@@ -7039,6 +11194,7 @@
     state.runtime.auctionActiveCatId = null;
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
+    state.runtime.auctionPassed = [false, false];
     autoResetTimerIfIdle();
     saveState();
     renderScoreboardBar();
@@ -7071,6 +11227,7 @@
 
     if (e.key === "Escape") {
       blurActiveFocus(true);
+      // Kolejność zamykania zgodna ze stosem z-index: 800 -> 700 -> 600 -> 500 -> 360 -> 240
       if (cropSession) {
         closeImageCropper(true);
         return;
@@ -7081,6 +11238,16 @@
       }
       if (state.runtime.podiumOpen && window.TurniejNet?.isHost()) {
         closePodiumModal();
+        return;
+      }
+      const openOverlayModals = ["#media-modal", "#hotkeys-modal", "#network-modal", "#editor-modal"]
+        .map((sel) => $(sel))
+        .filter((m) => m && !m.classList.contains("hidden"));
+      if (openOverlayModals.length) {
+        openOverlayModals.forEach((m) => {
+          stopAllActiveMedia(m);
+          m.classList.add("hidden");
+        });
         return;
       }
       if (numbersActionMode && window.TurniejNet?.isHost()) {
@@ -7102,14 +11269,11 @@
         applyFocusMode();
         return;
       }
-      $$(".modal-backdrop:not(.hidden)").forEach((m) => {
-        stopAllActiveMedia(m);
-        m.classList.add("hidden");
-      });
       return;
     }
 
     if (!window.TurniejNet?.isHost()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     const k = e.key.toLowerCase();
     const otherModalOpen =
@@ -7117,10 +11281,28 @@
       !$("#network-modal").classList.contains("hidden") ||
       !$("#score-edit-modal").classList.contains("hidden") ||
       !$("#crop-modal").classList.contains("hidden") ||
-      !$("#podium-modal").classList.contains("hidden");
+      !$("#podium-modal").classList.contains("hidden") ||
+      !$("#hotkeys-modal").classList.contains("hidden") ||
+      !$("#media-modal").classList.contains("hidden");
+
+    // H / ? : Pokaż / ukryj tabelę skrótów (o ile nie jest otwarty inny modal formularza)
+    if (k === "h" || e.key === "?") {
+      const blockingModal =
+        !$("#editor-modal").classList.contains("hidden") ||
+        !$("#network-modal").classList.contains("hidden") ||
+        !$("#score-edit-modal").classList.contains("hidden") ||
+        !$("#crop-modal").classList.contains("hidden") ||
+        !$("#podium-modal").classList.contains("hidden");
+      if (!blockingModal) {
+        $("#hotkeys-modal").classList.toggle("hidden");
+      }
+      return;
+    }
+
+    if (otherModalOpen) return;
 
     // 1–9 podczas otwartego pytania ABCD+ -> zaznacz odpowiedź A–I!
-    if (/^[1-9]$/.test(e.key) && !otherModalOpen) {
+    if (/^[1-9]$/.test(e.key)) {
       const abcdItem = state.runtime.bingoActiveKey
         ? state.config.bingo.cells[state.runtime.bingoActiveKey]
         : state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId
@@ -7142,17 +11324,56 @@
     }
 
     // TAB / Z: Przełącz aktywną drużynę do sterowania!
-    if ((e.key === "Tab" || k === "z") && !otherModalOpen) {
+    if (e.key === "Tab" || k === "z") {
       e.preventDefault();
       blurActiveFocus(true);
       switchActiveControlTeam();
       return;
     }
 
-    // ENTER / + : ZALICZ i DODAJ punkty aktywnej drużynie (+ centralny pop odpowiedzi!)
-    if ((e.key === "Enter" || e.key === "+" || e.key === "=") && !otherModalOpen) {
+    // ENTER / + : Inteligentne zatwierdzenie (jeśli zaznaczono ABCD / P-F / Strzał w cel -> sam sprawdza poprawność; w przeciwnym razie ZALICZ!)
+    if (e.key === "Enter" || e.key === "+" || e.key === "=") {
       e.preventDefault();
       blurActiveFocus(true);
+      if (e.key === "Enter" && (!state.runtime.bingoStealOffer || state.runtime.bingoStealOffer.phase === "answering")) {
+        const activeItem = state.runtime.bingoActiveKey
+          ? state.config.bingo.cells[state.runtime.bingoActiveKey]
+          : state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId
+          ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
+          : null;
+        if (activeItem) {
+          if (hasTrueFalse(activeItem) && state.runtime.tfSelected) {
+            const cor = String(activeItem.tfAnswer || "").toLowerCase();
+            if (cor === "true" || cor === "false") {
+              resolveActiveTeamOutcome(state.runtime.tfSelected === cor, false);
+              return;
+            }
+          }
+          if (hasVisibleAbcd(activeItem) && state.runtime.abcdSelected && activeItem.correctOption) {
+            const cor = String(activeItem.correctOption).toUpperCase();
+            resolveActiveTeamOutcome(String(state.runtime.abcdSelected).toUpperCase() === cor, false);
+            return;
+          }
+          if (hasEstimateQuestion(activeItem)) {
+            if (!state.runtime.estimateChecked) {
+              ($("#spotlight-modal:not(.hidden) [data-estimate-check]") || $("[data-estimate-check], #btn-estimate-check"))?.click();
+              return;
+            }
+            if (state.runtime.estimateReveal) {
+              resolveActiveTeamOutcome(Boolean(state.runtime.estimateReveal.hit), false);
+              return;
+            }
+          }
+          if (hasOrderBlocks(activeItem) && state.runtime.orderCheckResult) {
+            resolveActiveTeamOutcome(state.runtime.orderCheckResult.score === state.runtime.orderCheckResult.total, false);
+            return;
+          }
+          if (hasMatchPairs(activeItem) && state.runtime.pairCheckResult) {
+            resolveActiveTeamOutcome(state.runtime.pairCheckResult.score === state.runtime.pairCheckResult.total, false);
+            return;
+          }
+        }
+      }
       resolveActiveTeamOutcome(true);
       return;
     }
@@ -7165,7 +11386,7 @@
     }
 
     // BACKSPACE / - : NIE ZALICZ i ODEJMIJ punkty aktywnej drużynie (+ centralny pop odpowiedzi!)
-    if ((e.key === "Backspace" || e.key === "-") && !otherModalOpen) {
+    if (e.key === "Backspace" || e.key === "-") {
       e.preventDefault();
       blurActiveFocus(true);
       resolveActiveTeamOutcome(false);
@@ -7173,7 +11394,7 @@
     }
 
     // U : Podczas oferty Kradzieży -> AKCEPTUJ KRADZIEŻ! W przeciwnym razie przełącz Steal w Bingo!
-    if (k === "u" && state.runtime.bingoActiveKey && !otherModalOpen) {
+    if (k === "u" && state.runtime.bingoActiveKey) {
       e.preventDefault();
       if (state.runtime.bingoStealOffer?.phase === "offer") {
         acceptBingoStealOffer();
@@ -7193,14 +11414,20 @@
       return;
     }
 
-    // X : Podczas oferty Kradzieży -> ODRZUĆ (PAS)! Poza ofertą -> oznacz pole jako szare i zamknij!
-    if (k === "x" && state.runtime.bingoActiveKey && !otherModalOpen) {
+    // X : Podczas oferty / próby Kradzieży -> ODRZUĆ / NIEUDANA (z karą dla 1. drużyny)! Poza ofertą -> oznacz pole jako szare i zamknij!
+    if (k === "x" && state.runtime.bingoActiveKey) {
       e.preventDefault();
       if (state.runtime.bingoStealOffer?.phase === "offer") {
         declineBingoStealOffer();
         return;
       }
+      if (state.runtime.bingoStealOffer?.phase === "answering") {
+        resolveBingoStealAnswer(false, false);
+        return;
+      }
       state.runtime.bingoOwners[state.runtime.bingoActiveKey] = "missed";
+      markHiddenModifierTriggered(state.runtime.bingoActiveKey);
+      window.TurniejNet?.clearSuggestions();
       SoundFX.click();
       closeBingoModal();
       renderBingo();
@@ -7208,7 +11435,7 @@
     }
 
     // K : Prywatny podgląd odpowiedzi Hosta (gracze tego nie widzą!)
-    if (k === "k" && !otherModalOpen) {
+    if (k === "k") {
       e.preventDefault();
       if (state.runtime.bingoActiveKey) {
         hostLocalPeek.bingo = !hostLocalPeek.bingo;
@@ -7218,25 +11445,27 @@
         hostLocalPeek.clues = !hostLocalPeek.clues;
         SoundFX.click();
         renderFourClues();
+        if (state.runtime.spotlight?.kind === "team") renderSpotlight();
       } else if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") {
         hostLocalPeek.auction = !hostLocalPeek.auction;
         SoundFX.click();
         renderAuction();
+        if (state.runtime.spotlight?.kind === "team") renderSpotlight();
       }
       return;
     }
 
     // S / V / B : Sterowanie licznikiem czasu odpowiedzi (Start-Pauza / +15s / Reset)
-    if (k === "s" && !otherModalOpen) {
+    if (k === "s") {
       toggleQuestionTimer();
       SoundFX.click();
       return;
     }
-    if (k === "v" && !otherModalOpen) {
+    if (k === "v") {
       addQuestionTimerSeconds(15);
       return;
     }
-    if (k === "b" && !otherModalOpen) {
+    if (k === "b") {
       resetQuestionTimer(null, false);
       SoundFX.click();
       return;
@@ -7244,10 +11473,6 @@
 
     if (k === "p") {
       toggleHostPreviewMode();
-      return;
-    }
-    if (k === "h" || e.key === "?") {
-      $("#hotkeys-modal").classList.toggle("hidden");
       return;
     }
     if (k === "g") {
@@ -7264,7 +11489,10 @@
         closeSpotlightWindow();
       } else {
         state.runtime.spotlight = { kind: "team", teamIdx: tVal };
-        if (tVal === 0 || tVal === 1) activeControlTeamIdx = tVal;
+        if (tVal === 0 || tVal === 1) {
+          activeControlTeamIdx = tVal;
+          state.runtime.activeControlTeamIdx = tVal;
+        }
         SoundFX.spotlight();
         saveState();
         renderScoreboardBar();
@@ -7290,39 +11518,6 @@
       window.TurniejNet.toggleBuzzerLock();
       const locked = window.TurniejNet.getBuzzerState()?.locked;
       toast(locked ? "🔒 Buzzer ZABLOKOWANY (L)" : "🔓 Buzzer ODBLOKOWANY (L)", locked ? "#ef4444" : "#10b981");
-      return;
-    }
-    if (k === "a" && !otherModalOpen) {
-      e.preventDefault();
-      if (state.runtime.bingoActiveKey) {
-        state.runtime.bingoAnswerShown = !state.runtime.bingoAnswerShown;
-        const cell = state.config.bingo.cells[state.runtime.bingoActiveKey] || {};
-        SoundFX.click();
-        saveState();
-        renderSpotlight();
-        if (state.runtime.bingoAnswerShown && cell.answer) {
-          showAnswerRevealSplash({ tag: "📢 POPRAWNA ODPOWIEDŹ", answerText: cell.answer, color: "#fbbf24" });
-        }
-      } else if (state.runtime.view === "clues") {
-        state.runtime.cluesAnswerShown = !state.runtime.cluesAnswerShown;
-        const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex] || {};
-        SoundFX.click();
-        saveState();
-        renderFourClues();
-        if (state.runtime.cluesAnswerShown && round.answer) {
-          showAnswerRevealSplash({ tag: "📢 HASŁO 4 MATERIAŁÓW", answerText: round.answer, color: "#fbbf24" });
-        }
-      } else if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") {
-        state.runtime.auctionAnswerShown = !state.runtime.auctionAnswerShown;
-        const cat = state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId) || {};
-        SoundFX.click();
-        saveState();
-        renderAuction();
-        if (state.runtime.spotlight?.kind === "team") renderSpotlight();
-        if (state.runtime.auctionAnswerShown && cat.answer) {
-          showAnswerRevealSplash({ tag: "📢 ODPOWIEDŹ LICYTACJI", answerText: cat.answer, color: "#fbbf24" });
-        }
-      }
       return;
     }
     if (k === "c") {
@@ -7453,6 +11648,34 @@
   window.addEventListener("focus", syncPlayerFocusNow);
   document.addEventListener("visibilitychange", syncPlayerFocusNow);
   setInterval(syncPlayerFocusNow, 1000);
+
+  // Kliknięcie na splash odpowiedzi pozwala zamknąć go wcześniej po przeczytaniu
+  $("#answer-reveal-splash")?.addEventListener("click", () => {
+    if (answerSplashTimeout) clearTimeout(answerSplashTimeout);
+    $("#answer-reveal-splash")?.classList.add("hidden");
+  });
+
+  // Enter w polu Strzału w cel sprawdza wynik, a Enter w polu stawki Licytacji wysyła ofertę!
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    if (e.target?.id === "input-estimate-guess" || e.target?.dataset?.estimateInput) {
+      e.preventDefault();
+      e.stopPropagation();
+      (
+        e.target.closest(".est-puzzle-box")?.querySelector("[data-estimate-check], #btn-estimate-check") ||
+        $("#spotlight-modal:not(.hidden) [data-estimate-check]") ||
+        $("[data-estimate-check], #btn-estimate-check")
+      )?.click();
+      return;
+    }
+    if (e.target?.id === "custom-bid-input-0" || e.target?.id === "custom-bid-input-1") {
+      e.preventDefault();
+      e.stopPropagation();
+      const idx = e.target.id.endsWith("-1") ? 1 : 0;
+      const btn = $(`[data-place-bid="${idx}:custom:0"]`);
+      if (btn && !btn.disabled) btn.click();
+    }
+  });
 
   // START — Wymagane hasło Gospodarza (SHA-256) lub Dołączenie jako Gracz!
   const urlRoom = new URLSearchParams(window.location.search).get("room");

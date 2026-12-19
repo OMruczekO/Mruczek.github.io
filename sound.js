@@ -23,23 +23,30 @@ window.SoundFX = (() => {
   }
 
   function tone(freq, duration, type = "sine", delay = 0, gainMul = 1, endFreq = null) {
+    if (muted || volume <= 0) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime + delay;
+    const safeDur = Math.max(0.02, Number(duration) || 0.05);
+    const attack = Math.min(0.015, safeDur * 0.3);
     const osc = c.createOscillator();
     const g = c.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.setValueAtTime(Math.max(20, freq), now);
     if (endFreq !== null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + safeDur);
     }
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.001, volume * gainMul), now + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0005, volume * gainMul), now + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + safeDur);
     osc.connect(g);
     g.connect(c.destination);
+    osc.onended = () => {
+      try { osc.disconnect(); } catch {}
+      try { g.disconnect(); } catch {}
+    };
     osc.start(now);
-    osc.stop(now + duration + 0.03);
+    osc.stop(now + safeDur + 0.03);
   }
 
   const correctVariants = [
