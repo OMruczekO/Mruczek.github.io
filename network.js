@@ -92,13 +92,34 @@ window.TurniejNet = (() => {
   let localBuzzAt = 0;
   let lastClientSuggestAt = 0;
   let lastClientAuctionActAt = 0;
+  let lastClientAnswerInputAt = 0;
+  let lastClientNumbersPickAt = 0;
   let lastClientLifelineAt = 0;
+  let pendingEstimateTimer = null;
+  let pendingEstimatePayload = null;
   const lastSuggestAtBySender = new Map();
   const lastAuctionActAtBySender = new Map();
+  const lastAnswerInputAtBySender = new Map();
+  const lastNumbersPickAtBySender = new Map();
   const lastLifelineAtBySender = new Map();
   const ALLOWED_SUGGEST_KINDS = new Set(["bingo", "numbers", "lifeline", "abcd"]);
   const ALLOWED_AUCTION_ACT_KINDS = new Set(["bid", "pass", "loan"]);
   const ALLOWED_AUCTION_BID_MODES = new Set(["add", "allin", "custom"]);
+  const ALLOWED_ANSWER_INPUT_KINDS = new Set([
+    "abcd",
+    "tf",
+    "order-swap",
+    "order-move",
+    "order-reshuffle",
+    "pair-link",
+    "pair-unlink",
+    "pair-clear",
+    "estimate",
+    "luck-pick"
+  ]);
+  const SAFE_ABCD_LETTER_RE = /^[A-J]$/;
+  const SAFE_LUCK_ACT_RE = /^(orzel|reszka|high|low|even|odd|higher|lower|red|black|safe|risk|chest:[0-5]|vault:[0-5])$/;
+  const ESTIMATE_ABS_LIMIT = 1_000_000_000;
   const ALLOWED_LIFELINE_MODES = new Set(["bingo", "clues", "auction", "numbers"]);
   const ALLOWED_REMOTE_SOUNDS = new Set([
     "bid", "lifeline", "click", "wrong", "correct", "gavel",
@@ -115,6 +136,8 @@ window.TurniejNet = (() => {
     onBuzzerUpdate: () => {},
     onSuggestionUpdate: () => {},
     onCaptainAuctionAction: () => {},
+    onCaptainAnswerInput: () => {},
+    onCaptainNumbersPick: () => {},
     onPlayerUseLifeline: () => {},
     onModerationUpdate: () => {},
     onSecretPeekUpdate: () => {},
@@ -146,6 +169,106 @@ window.TurniejNet = (() => {
       val.length <= MAX_IMAGE_DATAURL_LEN &&
       SAFE_IMAGE_DATAURL_RE.test(val)
     );
+  }
+
+  function toStrictInt(val, min, max) {
+    if (val === null || val === undefined || val === "" || typeof val === "boolean") return null;
+    const n = Number(val);
+    if (!Number.isInteger(n) || n < min || n > max) return null;
+    return n;
+  }
+
+  function clearPendingEstimateFlush() {
+    if (pendingEstimateTimer) {
+      clearTimeout(pendingEstimateTimer);
+      pendingEstimateTimer = null;
+    }
+    pendingEstimatePayload = null;
+  }
+
+  function sanitizeCaptainAnswerInput(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const kind = String(raw.kind || "");
+    if (!ALLOWED_ANSWER_INPUT_KINDS.has(kind)) return null;
+
+    if (kind === "abcd") {
+      if (raw.letter === null || raw.letter === "") return { kind: "abcd", letter: null };
+      const letter = String(raw.letter || "").trim().toUpperCase();
+      if (!SAFE_ABCD_LETTER_RE.test(letter)) return null;
+      return { kind: "abcd", letter };
+    }
+
+    if (kind === "tf") {
+      if (raw.value === null || raw.value === "") return { kind: "tf", value: null };
+      const val =
+        raw.value === true ? "true" : raw.value === false ? "false" : String(raw.value || "").trim().toLowerCase();
+      if (val !== "true" && val !== "false") return null;
+      return { kind: "tf", value: val };
+    }
+
+    if (kind === "order-swap") {
+      const idxA = toStrictInt(raw.idxA !== undefined ? raw.idxA : raw.fromIdx, 0, 15);
+      const idxB = toStrictInt(raw.idxB !== undefined ? raw.idxB : raw.toIdx, 0, 15);
+      if (idxA === null || idxB === null || idxA === idxB) return null;
+      return { kind: "order-swap", idxA, idxB };
+    }
+
+    if (kind === "order-move") {
+      const idx = toStrictInt(raw.idx, 0, 15);
+      const dir = toStrictInt(raw.dir, -1, 1);
+      if (idx === null || (dir !== -1 && dir !== 1)) return null;
+      return { kind: "order-move", idx, dir };
+    }
+
+    if (kind === "order-reshuffle") {
+      return { kind: "order-reshuffle" };
+    }
+
+    if (kind === "pair-link") {
+      const leftIdx = toStrictInt(raw.leftIdx, 0, 15);
+      const rightIdx = toStrictInt(raw.rightIdx, 0, 15);
+      if (leftIdx === null || rightIdx === null) return null;
+      return { kind: "pair-link", leftIdx, rightIdx };
+    }
+
+    if (kind === "pair-unlink") {
+      const hasLeft = raw.leftIdx !== undefined && raw.leftIdx !== null && raw.leftIdx !== "";
+      const hasRight = raw.rightIdx !== undefined && raw.rightIdx !== null && raw.rightIdx !== "";
+      if (!hasLeft && !hasRight) return null;
+      const out = { kind: "pair-unlink" };
+      if (hasLeft) {
+        const leftIdx = toStrictInt(raw.leftIdx, 0, 15);
+        if (leftIdx === null) return null;
+        out.leftIdx = leftIdx;
+      }
+      if (hasRight) {
+        const rightIdx = toStrictInt(raw.rightIdx, 0, 15);
+        if (rightIdx === null) return null;
+        out.rightIdx = rightIdx;
+      }
+      return out;
+    }
+
+    if (kind === "pair-clear") {
+      return { kind: "pair-clear" };
+    }
+
+    if (kind === "estimate") {
+      if (raw.value === null || raw.value === undefined) return { kind: "estimate", value: null };
+      if (typeof raw.value === "boolean") return null;
+      if (typeof raw.value === "string" && raw.value.trim() === "") return { kind: "estimate", value: null };
+      const num = Number(raw.value);
+      if (!Number.isFinite(num) || Math.abs(num) > ESTIMATE_ABS_LIMIT) return null;
+      return { kind: "estimate", value: num };
+    }
+
+    if (kind === "luck-pick") {
+      const act = String(raw.act || "").trim().toLowerCase();
+      if (!SAFE_LUCK_ACT_RE.test(act)) return null;
+      return { kind: "luck-pick", act };
+    }
+
+    return null;
   }
 
   function generateRoomCode() {
@@ -1304,6 +1427,8 @@ window.TurniejNet = (() => {
     closeLocalRTC(senderId);
     lastSuggestAtBySender.delete(senderId);
     lastAuctionActAtBySender.delete(senderId);
+    lastAnswerInputAtBySender.delete(senderId);
+    lastNumbersPickAtBySender.delete(senderId);
     lastLifelineAtBySender.delete(senderId);
     lastSeenAtByPeer.delete(senderId);
     if (!info) return;
@@ -1520,6 +1645,8 @@ window.TurniejNet = (() => {
 
     if (msg.type === "suggest") {
       if (!peerInfo.isCaptain) return;
+      if (peerInfo.teamIdx !== 0 && peerInfo.teamIdx !== 1) return;
+      if (msg.teamIdx !== undefined && toStrictInt(msg.teamIdx, 0, 1) !== peerInfo.teamIdx) return;
       if (!ALLOWED_SUGGEST_KINDS.has(msg.kind)) return;
       const now = Date.now();
       const lastAt = lastSuggestAtBySender.get(senderId) || 0;
@@ -1552,7 +1679,8 @@ window.TurniejNet = (() => {
 
     if (msg.type === "auction-action") {
       if (!peerInfo.isCaptain) return;
-      if (msg.teamIdx !== undefined && Number(msg.teamIdx) !== peerInfo.teamIdx) return;
+      if (peerInfo.teamIdx !== 0 && peerInfo.teamIdx !== 1) return;
+      if (msg.teamIdx !== undefined && toStrictInt(msg.teamIdx, 0, 1) !== peerInfo.teamIdx) return;
       if (!ALLOWED_AUCTION_ACT_KINDS.has(msg.kind)) return;
       const safeMode = String(msg.mode || "");
       const rawAmt = Number(msg.amount || 0);
@@ -1573,17 +1701,49 @@ window.TurniejNet = (() => {
       return;
     }
 
-    if (msg.type === "use-lifeline") {
+    if (msg.type === "captain-answer-input") {
+      if (!peerInfo.isCaptain) return;
       if (peerInfo.teamIdx !== 0 && peerInfo.teamIdx !== 1) return;
-      if (msg.teamIdx !== undefined && Number(msg.teamIdx) !== peerInfo.teamIdx) return;
+      if (msg.teamIdx !== undefined && toStrictInt(msg.teamIdx, 0, 1) !== peerInfo.teamIdx) return;
+      const rawPayload = msg.payload && typeof msg.payload === "object" ? msg.payload : msg;
+      const clean = sanitizeCaptainAnswerInput(rawPayload);
+      if (!clean) return;
+      const now = Date.now();
+      const lastAt = lastAnswerInputAtBySender.get(senderId) || 0;
+      const minGap = clean.kind === "estimate" ? 35 : 55;
+      if (now - lastAt < minGap) return;
+      lastAnswerInputAtBySender.set(senderId, now);
+      callbacks.onCaptainAnswerInput(peerInfo.teamIdx, peerInfo.name || "Kapitan", clean);
+      return;
+    }
+
+    if (msg.type === "captain-numbers-pick") {
+      if (!peerInfo.isCaptain) return;
+      if (peerInfo.teamIdx !== 0 && peerInfo.teamIdx !== 1) return;
+      if (msg.teamIdx !== undefined && toStrictInt(msg.teamIdx, 0, 1) !== peerInfo.teamIdx) return;
+      const cleanTileId = toStrictInt(msg.tileId, 1, 9999);
+      if (cleanTileId === null) return;
+      const now = Date.now();
+      const lastAt = lastNumbersPickAtBySender.get(senderId) || 0;
+      if (now - lastAt < 200) return;
+      lastNumbersPickAtBySender.set(senderId, now);
+      callbacks.onCaptainNumbersPick(peerInfo.teamIdx, peerInfo.name || "Kapitan", cleanTileId);
+      return;
+    }
+
+    if (msg.type === "use-lifeline") {
+      if (!peerInfo.isCaptain) return;
+      if (peerInfo.teamIdx !== 0 && peerInfo.teamIdx !== 1) return;
+      if (msg.teamIdx !== undefined && toStrictInt(msg.teamIdx, 0, 1) !== peerInfo.teamIdx) return;
       const mode = String(msg.mode || "");
-      const lIdx = Number(msg.lIdx);
-      if (!ALLOWED_LIFELINE_MODES.has(mode) || !Number.isInteger(lIdx) || lIdx < 0 || lIdx > 12) return;
+      const lIdx = toStrictInt(msg.lIdx, 0, 12);
+      if (!ALLOWED_LIFELINE_MODES.has(mode) || lIdx === null) return;
       const now = Date.now();
       const lastAt = lastLifelineAtBySender.get(senderId) || 0;
       if (now - lastAt < 450) return;
       lastLifelineAtBySender.set(senderId, now);
-      callbacks.onPlayerUseLifeline(peerInfo.teamIdx, peerInfo.name || "Gracz", mode, lIdx);
+      callbacks.onPlayerUseLifeline(peerInfo.teamIdx, peerInfo.name || "Kapitan", mode, lIdx);
+      return;
     }
   }
 
@@ -1712,6 +1872,9 @@ window.TurniejNet = (() => {
     // Jeśli gracz został przeniesiony do drugiej drużyny, natychmiast wyczyść tajne podglądy/materiały starej drużyny!
     if (wasAssigned && oldTeamIdx !== -1 && oldTeamIdx !== mySlot.teamIdx) {
       clearLocalSecrets(true);
+      clearPendingEstimateFlush();
+    } else if (!mySlot.isCaptain) {
+      clearPendingEstimateFlush();
     }
 
     if (pendingTeamLogoToSend) {
@@ -1860,6 +2023,7 @@ window.TurniejNet = (() => {
     if (msg.type === "host-closed") {
       hostClosedIntentionally = true;
       stopHeartbeat();
+      clearPendingEstimateFlush();
       if (playerReconnectTimer) { clearTimeout(playerReconnectTimer); playerReconnectTimer = null; }
       if (playerSignalingReconnectTimer) { clearTimeout(playerSignalingReconnectTimer); playerSignalingReconnectTimer = null; }
       clearRemoteMediaOnly();
@@ -1991,7 +2155,19 @@ window.TurniejNet = (() => {
     }
 
     if (msg.type === "secret-peeks") {
-      const nextPeeks = Array.isArray(msg.peeks) ? msg.peeks : [];
+      if (
+        msg.targetTeamIdx !== undefined &&
+        hasInitialSlotAssigned &&
+        (mySlot.teamIdx === 0 || mySlot.teamIdx === 1) &&
+        toStrictInt(msg.targetTeamIdx, 0, 1) !== mySlot.teamIdx
+      ) {
+        return;
+      }
+      const rawPeeks = Array.isArray(msg.peeks) ? msg.peeks : [];
+      const nextPeeks =
+        hasInitialSlotAssigned && (mySlot.teamIdx === 0 || mySlot.teamIdx === 1)
+          ? rawPeeks.filter((x) => x && (x.targetTeamIdx === undefined || Number(x.targetTeamIdx) === mySlot.teamIdx))
+          : rawPeeks;
       const nextJson = JSON.stringify(nextPeeks);
       if (nextJson === lastSecretPeeksJson) return;
       const prevIds = new Set(secretPeeksForMe.map((x) => x.tileId));
@@ -2004,6 +2180,14 @@ window.TurniejNet = (() => {
     }
 
     if (msg.type === "secret-clues") {
+      if (
+        msg.targetTeamIdx !== undefined &&
+        hasInitialSlotAssigned &&
+        (mySlot.teamIdx === 0 || mySlot.teamIdx === 1) &&
+        toStrictInt(msg.targetTeamIdx, 0, 1) !== mySlot.teamIdx
+      ) {
+        return;
+      }
       const nextClues = Array.isArray(msg.clues) ? msg.clues : [];
       const nextJson = JSON.stringify(nextClues);
       if (nextJson === lastSecretCluesJson) return;
@@ -2040,15 +2224,17 @@ window.TurniejNet = (() => {
   // -------------------- TRWAŁE TAJNE PODGLĄDY KART DLA OBU DRUŻYN RÓWNOCZEŚNIE --------------------
   function syncSecretPeeksToPeers(onlyTeamIdx = null) {
     connectedPeers.forEach((p) => {
-      const tIdx = p.teamIdx === 1 ? 1 : 0;
+      if (p.teamIdx !== 0 && p.teamIdx !== 1) return;
+      const tIdx = p.teamIdx;
       if (onlyTeamIdx !== null && tIdx !== onlyTeamIdx) return;
-      sendToClient(p.id, { type: "secret-peeks", peeks: secretPeeksByTeam[tIdx] || [] });
+      sendToClient(p.id, { type: "secret-peeks", targetTeamIdx: tIdx, peeks: secretPeeksByTeam[tIdx] || [] });
     });
   }
 
   function hostSecretPeekTile(targetTeamIdx, tileId, visualNum, tileData) {
     if (role !== "host") return;
-    const tIdx = Number(targetTeamIdx) === 1 ? 1 : 0;
+    const tIdx = toStrictInt(targetTeamIdx, 0, 1);
+    if (tIdx === null || !tileData || typeof tileData !== "object") return;
     const payload = {
       targetTeamIdx: tIdx,
       tileId,
@@ -2071,7 +2257,8 @@ window.TurniejNet = (() => {
 
   function hostRemoveSecretPeekTile(targetTeamIdx, tileId) {
     if (role !== "host") return;
-    const tIdx = Number(targetTeamIdx) === 1 ? 1 : 0;
+    const tIdx = toStrictInt(targetTeamIdx, 0, 1);
+    if (tIdx === null) return;
     const prev = secretPeeksByTeam[tIdx] || [];
     const next = prev.filter((x) => x.tileId !== tileId);
     if (next.length === prev.length) return;
@@ -2095,15 +2282,17 @@ window.TurniejNet = (() => {
   // -------------------- TAJNY EKSTRA MATERIAŁ (4 MATERIAŁY — WIDOCZNY TYLKO DLA DRUŻYNY, KTÓRA UŻYŁA!) --------------------
   function syncSecretCluesToPeers(onlyTeamIdx = null) {
     connectedPeers.forEach((p) => {
-      const tIdx = p.teamIdx === 1 ? 1 : 0;
+      if (p.teamIdx !== 0 && p.teamIdx !== 1) return;
+      const tIdx = p.teamIdx;
       if (onlyTeamIdx !== null && tIdx !== onlyTeamIdx) return;
-      sendToClient(p.id, { type: "secret-clues", clues: secretCluesByTeam[tIdx] || [] });
+      sendToClient(p.id, { type: "secret-clues", targetTeamIdx: tIdx, clues: secretCluesByTeam[tIdx] || [] });
     });
   }
 
   function hostAddSecretClue(targetTeamIdx, clueIdx, clueObj) {
     if (role !== "host") return;
-    const tIdx = Number(targetTeamIdx) === 1 ? 1 : 0;
+    const tIdx = toStrictInt(targetTeamIdx, 0, 1);
+    if (tIdx === null || !clueObj || typeof clueObj !== "object") return;
     const arr = secretCluesByTeam[tIdx] || [];
     const entry = { clueIdx: Number(clueIdx), clue: { ...clueObj } };
     const idx = arr.findIndex((x) => x.clueIdx === entry.clueIdx);
@@ -2117,7 +2306,8 @@ window.TurniejNet = (() => {
 
   function hostRemoveSecretClue(targetTeamIdx, clueIdx) {
     if (role !== "host") return;
-    const tIdx = Number(targetTeamIdx) === 1 ? 1 : 0;
+    const tIdx = toStrictInt(targetTeamIdx, 0, 1);
+    if (tIdx === null) return;
     const prev = secretCluesByTeam[tIdx] || [];
     const next = prev.filter((x) => x.clueIdx !== Number(clueIdx));
     if (next.length === prev.length) return;
@@ -2441,6 +2631,7 @@ window.TurniejNet = (() => {
             isConnectingHostConn = false;
             if (hostClosedIntentionally) return;
             stopHeartbeat();
+            clearPendingEstimateFlush();
             hasInitialSlotAssigned = false;
             clearLocalSecrets(true);
             clearRemoteMediaOnly();
@@ -2570,9 +2761,14 @@ window.TurniejNet = (() => {
     localBuzzAt = 0;
     lastClientSuggestAt = 0;
     lastClientAuctionActAt = 0;
+    lastClientAnswerInputAt = 0;
+    lastClientNumbersPickAt = 0;
     lastClientLifelineAt = 0;
+    clearPendingEstimateFlush();
     lastSuggestAtBySender.clear();
     lastAuctionActAtBySender.clear();
+    lastAnswerInputAtBySender.clear();
+    lastNumbersPickAtBySender.clear();
     lastLifelineAtBySender.clear();
     lastSeenAtByPeer.clear();
     lastHostSeenAt = 0;
@@ -2691,12 +2887,81 @@ window.TurniejNet = (() => {
     return true;
   }
 
+  function sendCaptainAnswerInput(payload) {
+    if (role !== "player" || !mySlot.isCaptain || !isRoomActive || !hasInitialSlotAssigned) return false;
+    if (mySlot.teamIdx !== 0 && mySlot.teamIdx !== 1) return false;
+    const clean = sanitizeCaptainAnswerInput(payload);
+    if (!clean) return false;
+
+    const now = Date.now();
+    if (clean.kind === "estimate") {
+      const wantsFlush = Boolean(payload && payload.flush);
+      const minGap = wantsFlush ? 45 : 90;
+      const elapsed = now - lastClientAnswerInputAt;
+      if (elapsed >= minGap) {
+        clearPendingEstimateFlush();
+        lastClientAnswerInputAt = now;
+        sendToHost({
+          type: "captain-answer-input",
+          teamIdx: mySlot.teamIdx,
+          payload: clean
+        });
+        return true;
+      }
+      pendingEstimatePayload = clean;
+      if (!pendingEstimateTimer) {
+        const delay = Math.max(15, minGap - elapsed);
+        pendingEstimateTimer = setTimeout(() => {
+          pendingEstimateTimer = null;
+          const queued = pendingEstimatePayload;
+          pendingEstimatePayload = null;
+          if (!queued) return;
+          if (role !== "player" || !mySlot.isCaptain || !isRoomActive || !hasInitialSlotAssigned) return;
+          if (mySlot.teamIdx !== 0 && mySlot.teamIdx !== 1) return;
+          lastClientAnswerInputAt = Date.now();
+          sendToHost({
+            type: "captain-answer-input",
+            teamIdx: mySlot.teamIdx,
+            payload: queued
+          });
+        }, delay);
+      }
+      return true;
+    }
+
+    if (now - lastClientAnswerInputAt < 85) return false;
+    clearPendingEstimateFlush();
+    lastClientAnswerInputAt = now;
+    sendToHost({
+      type: "captain-answer-input",
+      teamIdx: mySlot.teamIdx,
+      payload: clean
+    });
+    return true;
+  }
+
+  function sendCaptainNumbersPick(tileId) {
+    if (role !== "player" || !mySlot.isCaptain || !isRoomActive || !hasInitialSlotAssigned) return false;
+    if (mySlot.teamIdx !== 0 && mySlot.teamIdx !== 1) return false;
+    const cleanTileId = toStrictInt(tileId, 1, 9999);
+    if (cleanTileId === null) return false;
+    const now = Date.now();
+    if (now - lastClientNumbersPickAt < 250) return false;
+    lastClientNumbersPickAt = now;
+    sendToHost({
+      type: "captain-numbers-pick",
+      teamIdx: mySlot.teamIdx,
+      tileId: cleanTileId
+    });
+    return true;
+  }
+
   function sendPlayerUseLifeline(mode, lIdx) {
-    if (role !== "player" || !isRoomActive || !hasInitialSlotAssigned) return false;
+    if (role !== "player" || !mySlot.isCaptain || !isRoomActive || !hasInitialSlotAssigned) return false;
     if (mySlot.teamIdx !== 0 && mySlot.teamIdx !== 1) return false;
     if (!ALLOWED_LIFELINE_MODES.has(String(mode || ""))) return false;
-    const idxNum = Number(lIdx);
-    if (!Number.isInteger(idxNum) || idxNum < 0 || idxNum > 12) return false;
+    const idxNum = toStrictInt(lIdx, 0, 12);
+    if (idxNum === null) return false;
     const now = Date.now();
     if (now - lastClientLifelineAt < 450) return false;
     lastClientLifelineAt = now;
@@ -2859,6 +3124,8 @@ window.TurniejNet = (() => {
     toggleBuzzerLock,
     sendCaptainSuggestion,
     sendCaptainAuctionAction,
+    sendCaptainAnswerInput,
+    sendCaptainNumbersPick,
     sendPlayerUseLifeline,
     sendTeamImage,
     sendMyAvatar,

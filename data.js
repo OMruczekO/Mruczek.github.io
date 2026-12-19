@@ -18,7 +18,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
     rules: [
       "Błędna odpowiedź kosztuje punkty: w Bingo pełną stawkę pola, a w 4 Materiałach łagodniejsze -50% (opłaca się strzelać wcześnie!).",
       "Seria poprawnych odpowiedzi daje mnożnik aż do ×1.5 (2=×1.1, 3=×1.25, 4+=×1.5), a w Bingo każda drużyna ma po 3 Kradzieże!",
-      "Każdy tryb gry ma własne Koła Ratunkowe (Umiejętności) — gracze mogą je aktywować sami (bez cofania)!",
+      "Każdy tryb gry ma własne Koła Ratunkowe (Umiejętności) — aktywuje je wyłącznie Kapitan w swojej turze (bez cofania)!",
       "Licytacja ma osobny Portfel Żetonów (start 200 🪙) z Pożyczką Bankową, a Numerki to Wielki Finał o odwrócenie losów meczu!"
     ]
   },
@@ -39,7 +39,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
         bingo: [
           { id: "t1_b1", name: "Podpowiedź 50/50", icon: "💡", desc: "Automatycznie wykreśla połowę błędnych opcji (działa też dla >4 odpowiedzi)!", used: false, isHint: true, timing: "during" },
           { id: "t1_b2", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty w najbliższej odpowiedzi!", used: false, isDouble: true, timing: "before" },
-          { id: "t1_b3", name: "Zmiana Pytania", icon: "🔄", desc: "Automatycznie losuje inne wolne pole Bingo za te same punkty!", used: false, isSwapQuestion: true, timing: "during" }
+          { id: "t1_b3", name: "Zmiana Pytania", icon: "🔄", desc: "Podmienia pytanie w tym samym polu Bingo na zapasowe (bez zdradzania innych pól)!", used: false, isSwapQuestion: true, timing: "during" }
         ],
         clues: [
           { id: "t1_c1", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty za zgadnięcie hasła!", used: false, isDouble: true, timing: "before" },
@@ -52,9 +52,9 @@ window.DEFAULT_TOURNAMENT_DATA = {
           { id: "t1_a3", name: "+15s Czasu", icon: "⏱️", desc: "Automatycznie dodaje 15 sekund do licznika odpowiedzi!", used: false, isExtraTime: true, timing: "during" }
         ],
         numbers: [
-          { id: "t1_n1", name: "Tajny Podgląd", icon: "👁️", desc: "Wysyła trwały tajny podgląd 1 zakrytej karty TYLKO tej drużynie!", used: false, isSecretPeek: true, timing: "during" },
-          { id: "t1_n2", name: "Blokada Karty", icon: "🔒", desc: "Blokuje wybraną kartę drużyny przed wymianą w trakcie targu!", used: false, isLockCard: true, timing: "before" },
-          { id: "t1_n3", name: "Wymuszona Wymiana", icon: "🔄", desc: "Zamienia wybraną kartę drużyny z niezablokowaną kartą rywali!", used: false, isForceSwap: true, timing: "during" }
+          { id: "t1_n1", name: "Tajny Podgląd", icon: "👁️", desc: "Na Stole Targowania: Kapitan sam klika zakrytą kartę i otrzymuje jej trwały tajny podgląd!", used: false, isSecretPeek: true, timing: "during" },
+          { id: "t1_n2", name: "Blokada Karty", icon: "🔒", desc: "Na Stole Targowania: Kapitan sam klika swoją zakrytą kartę, aby zablokować ją przed wymianą!", used: false, isLockCard: true, timing: "before" },
+          { id: "t1_n3", name: "Wymuszona Wymiana", icon: "🔄", desc: "Na Stole Targowania: Kapitan sam wybiera swoją i niezablokowaną kartę rywali do zamiany!", used: false, isForceSwap: true, timing: "during" }
         ]
       }
     },
@@ -73,7 +73,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
         bingo: [
           { id: "t2_b1", name: "Podpowiedź 50/50", icon: "💡", desc: "Automatycznie wykreśla połowę błędnych opcji (działa też dla >4 odpowiedzi)!", used: false, isHint: true, timing: "during" },
           { id: "t2_b2", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty w najbliższej odpowiedzi!", used: false, isDouble: true, timing: "before" },
-          { id: "t2_b3", name: "Zmiana Pytania", icon: "🔄", desc: "Automatycznie losuje inne wolne pole Bingo za te same punkty!", used: false, isSwapQuestion: true, timing: "during" }
+          { id: "t2_b3", name: "Zmiana Pytania", icon: "🔄", desc: "Podmienia pytanie w tym samym polu Bingo na zapasowe (bez zdradzania innych pól)!", used: false, isSwapQuestion: true, timing: "during" }
         ],
         clues: [
           { id: "t2_c1", name: "Punkty x2", icon: "⚡", desc: "Automatycznie podwaja punkty za zgadnięcie hasła!", used: false, isDouble: true, timing: "before" },
@@ -86,9 +86,9 @@ window.DEFAULT_TOURNAMENT_DATA = {
           { id: "t2_a3", name: "+15s Czasu", icon: "⏱️", desc: "Automatycznie dodaje 15 sekund do licznika odpowiedzi!", used: false, isExtraTime: true, timing: "during" }
         ],
         numbers: [
-          { id: "t2_n1", name: "Tajny Podgląd", icon: "👁️", desc: "Wysyła trwały tajny podgląd 1 zakrytej karty TYLKO tej drużynie!", used: false, isSecretPeek: true, timing: "during" },
-          { id: "t2_n2", name: "Blokada Karty", icon: "🔒", desc: "Blokuje wybraną kartę drużyny przed wymianą w trakcie targu!", used: false, isLockCard: true, timing: "before" },
-          { id: "t2_n3", name: "Wymuszona Wymiana", icon: "🔄", desc: "Zamienia wybraną kartę drużyny z niezablokowaną kartą rywali!", used: false, isForceSwap: true, timing: "during" }
+          { id: "t2_n1", name: "Tajny Podgląd", icon: "👁️", desc: "Na Stole Targowania: Kapitan sam klika zakrytą kartę i otrzymuje jej trwały tajny podgląd!", used: false, isSecretPeek: true, timing: "during" },
+          { id: "t2_n2", name: "Blokada Karty", icon: "🔒", desc: "Na Stole Targowania: Kapitan sam klika swoją zakrytą kartę, aby zablokować ją przed wymianą!", used: false, isLockCard: true, timing: "before" },
+          { id: "t2_n3", name: "Wymuszona Wymiana", icon: "🔄", desc: "Na Stole Targowania: Kapitan sam wybiera swoją i niezablokowaną kartę rywali do zamiany!", used: false, isForceSwap: true, timing: "during" }
         ]
       }
     }
@@ -98,7 +98,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
   // GRA 1 & 2: BINGO (7 kategorii x 7 progów punktowych, środek = FREE)
   // ==========================================================================
   bingo: {
-    schemaVersion: 5,
+    schemaVersion: 6,
     bingoLineBonus: 50,
     bonusEveryCells: 5,
     bingoCellBonus: 25,
@@ -273,7 +273,220 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       "5-6": { question: "Podaj 5 pierwszych cyfr po przecinku liczby Pi (3,...).", answer: "14159 (3,14159)", options: ["14159", "14195", "14519", "14152", "14259"], correctOption: "A", mediaType: "none", mediaUrl: "" },
       "6-6": { question: "Ile wynosi wartość liczby Eulera (e) w przybliżeniu do trzech miejsc po przecinku?", answer: "2,718", options: ["2,414", "2,618", "2,718", "2,817", "3,142"], correctOption: "C", mediaType: "none", mediaUrl: "" }
-    }
+    },
+    // Pula 30 pytań zapasowych do podmiany W MIEJSCU przez koło „Zmiana Pytania” (bez odkrywania innych pól planszy!)
+    // Każda z 6 kategorii wiedzy ma: 2 pytania proste (tier: "simple" -> 5-15 pkt: otwarte + P/F) oraz 3 trudne (tier: "hard" -> 20-35 pkt: ABCD / Kolejność / Pary / Strzał w cel).
+    backupQuestions: [
+      // --- GRY (colIdx: 0) ---
+      { id: "bk_gry_s1", category: "Gry", colIdx: 0, tier: "simple", question: "Jak nazywa się bohater w zielonej tunice ratujący księżniczkę Zeldę w serii gier Nintendo?", answer: "Link", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_gry_s2", category: "Gry", colIdx: 0, tier: "simple", question: "PRAWDA czy FAŁSZ: Pierwsza część serii Grand Theft Auto (1997) miała widok z góry (2D), a nie zza pleców bohatera.", answer: "PRAWDA — dopiero GTA III (2001) przeniosło serię w pełne 3D!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_gry_h1", category: "Gry", colIdx: 0, tier: "hard", question: "Jak nazywa się fikcyjny kontynent, na którym rozgrywa się akcja gry „The Elder Scrolls V: Skyrim”?", answer: "Tamriel", options: ["Azeroth", "Tamriel", "Hyrule", "Lordran", "Runeterra"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      {
+        id: "bk_gry_h2",
+        category: "Gry",
+        colIdx: 0,
+        tier: "hard",
+        question: "Ułóż te słynne konsole do gier chronologicznie — od NAJSTARSZEJ światowej premiery!",
+        answer: "1. PlayStation 1 (1994)\n2. Xbox (2001)\n3. Nintendo Wii (2006)\n4. Nintendo Switch (2017)",
+        orderHint: "Od najstarszej do najnowszej konsoli",
+        orderItems: ["PlayStation 1", "Xbox", "Nintendo Wii", "Nintendo Switch"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_gry_h3",
+        category: "Gry",
+        colIdx: 0,
+        tier: "hard",
+        question: "Połącz kultową broń lub gadżet z serią gier, z której pochodzi!",
+        answer: "Portal Gun ⇄ Portal\nHidden Blade ⇄ Assassin's Creed\nBlades of Chaos ⇄ God of War\nBuster Sword ⇄ Final Fantasy VII",
+        matchPairs: [
+          { left: "Portal Gun", right: "Portal" },
+          { left: "Hidden Blade", right: "Assassin's Creed" },
+          { left: "Blades of Chaos", right: "God of War" },
+          { left: "Buster Sword", right: "Final Fantasy VII" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- ANIME (colIdx: 2) ---
+      { id: "bk_ani_s1", category: "Anime", colIdx: 2, tier: "simple", question: "Jakiego typu Pokémonem jest Pikachu — najsłynniejszy towarzysz Asha Ketchuma?", answer: "Elektrycznym (Electric)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_ani_s2", category: "Anime", colIdx: 2, tier: "simple", question: "PRAWDA czy FAŁSZ: Film animowany „Spirited Away: W krainie bogów” studia Ghibli zdobył statuetkę Oscara za najlepszy pełnometrażowy film animowany.", answer: "PRAWDA — zdobył Oscara w 2003 roku!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_ani_h1", category: "Anime", colIdx: 2, tier: "hard", question: "Jak nazywa się podstawowa zasada alchemii w anime „Fullmetal Alchemist”, według której aby coś zyskać, trzeba oddać coś o równej wartości?", answer: "Równoważna wymiana (Equivalent Exchange)", options: ["Prawo rezonansu", "Równoważna wymiana", "Zasada karmy", "Pakt krwi", "Harmonia żywiołów"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      {
+        id: "bk_ani_h2",
+        category: "Anime",
+        colIdx: 2,
+        tier: "hard",
+        question: "Ułóż te głośne serie anime chronologicznie — od NAJSTARSZEJ premiery telewizyjnej w Japonii!",
+        answer: "1. Neon Genesis Evangelion (1995)\n2. Cowboy Bebop (1998)\n3. Fullmetal Alchemist: Brotherhood (2009)\n4. Demon Slayer (2019)",
+        orderHint: "Od najstarszej do najnowszej premiery anime",
+        orderItems: ["Neon Genesis Evangelion", "Cowboy Bebop", "Fullmetal Alchemist: Brotherhood", "Demon Slayer"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_ani_h3",
+        category: "Anime",
+        colIdx: 2,
+        tier: "hard",
+        question: "Połącz organizację lub szkołę z serią anime, w której występuje!",
+        answer: "Gotei 13 ⇄ Bleach\nNERV ⇄ Neon Genesis Evangelion\nAkademia U.A. ⇄ My Hero Academia\nCzarne Byki ⇄ Black Clover",
+        matchPairs: [
+          { left: "Gotei 13", right: "Bleach" },
+          { left: "NERV", right: "Neon Genesis Evangelion" },
+          { left: "Akademia U.A.", right: "My Hero Academia" },
+          { left: "Czarne Byki", right: "Black Clover" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- FILMY I SERIALE (colIdx: 3) ---
+      { id: "bk_fil_s1", category: "Filmy i Seriale", colIdx: 3, tier: "simple", question: "Jak nazywa się szkoła magii i czarodziejstwa, do której uczęszcza Harry Potter?", answer: "Hogwart", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_fil_s2", category: "Filmy i Seriale", colIdx: 3, tier: "simple", question: "PRAWDA czy FAŁSZ: Pierwszym pełnometrażowym filmem kinowym stworzonym w całości w animacji komputerowej 3D był „Shrek”.", answer: "FAŁSZ — pierwszym był „Toy Story” studia Pixar z 1995 roku (Shrek wyszedł w 2001)!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_fil_h1", category: "Filmy i Seriale", colIdx: 3, tier: "hard", question: "W którym roku odbyła się światowa premiera pierwszego filmu z sagi „Gwiezdne wojny: Nowa nadzieja”?", answer: "1977", options: ["1973", "1975", "1977", "1979", "1981"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      {
+        id: "bk_fil_h2",
+        category: "Filmy i Seriale",
+        colIdx: 3,
+        tier: "hard",
+        question: "Połącz wybitnego reżysera z filmem, który wyreżyserował!",
+        answer: "Christopher Nolan ⇄ Incepcja\nQuentin Tarantino ⇄ Pulp Fiction\nPeter Jackson ⇄ Władca Pierścieni\nDenis Villeneuve ⇄ Diuna",
+        matchPairs: [
+          { left: "Christopher Nolan", right: "Incepcja" },
+          { left: "Quentin Tarantino", right: "Pulp Fiction" },
+          { left: "Peter Jackson", right: "Władca Pierścieni" },
+          { left: "Denis Villeneuve", right: "Diuna" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_fil_h3",
+        category: "Filmy i Seriale",
+        colIdx: 3,
+        tier: "hard",
+        question: "STRZAŁ W CEL: Ile odcinków łącznie ma kultowy serial komediowy „Przyjaciele” (Friends) przez wszystkie 10 sezonów?",
+        answer: "236 odcinków • margines ±20",
+        estimate: { target: 236, tolerance: 20, unit: "odc.", min: 140, max: 320 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- FIZYKA (colIdx: 4) ---
+      { id: "bk_fiz_s1", category: "Fizyka", colIdx: 4, tier: "simple", question: "Jak nazywa się cząstka elementarna o ujemnym ładunku elektrycznym krążąca wokół jądra atomu?", answer: "Elektron", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_fiz_s2", category: "Fizyka", colIdx: 4, tier: "simple", question: "PRAWDA czy FAŁSZ: W idealnej próżni piórko i metalowa kula puszczone z tej samej wysokości spadają z takim samym przyspieszeniem.", answer: "PRAWDA — przy braku oporu powietrza przyspieszenie grawitacyjne nie zależy od masy!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_fiz_h1", category: "Fizyka", colIdx: 4, tier: "hard", question: "W jakiej jednostce układu SI mierzy się częstotliwość drgań (liczbę cykli na sekundę)?", answer: "Herc (Hz)", options: ["Wolt (V)", "Dżul (J)", "Herc (Hz)", "Om (Ω)", "Wat (W)"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      {
+        id: "bk_fiz_h2",
+        category: "Fizyka",
+        colIdx: 4,
+        tier: "hard",
+        question: "Połącz wielkość fizyczną z jej podstawową jednostką w układzie SI!",
+        answer: "Praca i energia ⇄ Dżul (J)\nMoc ⇄ Wat (W)\nCiśnienie ⇄ Paskal (Pa)\nOpór elektryczny ⇄ Om (Ω)",
+        matchPairs: [
+          { left: "Praca i energia", right: "Dżul (J)" },
+          { left: "Moc", right: "Wat (W)" },
+          { left: "Ciśnienie", right: "Paskal (Pa)" },
+          { left: "Opór elektryczny", right: "Om (Ω)" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_fiz_h3",
+        category: "Fizyka",
+        colIdx: 4,
+        tier: "hard",
+        question: "STRZAŁ W CEL: Ile przybliżonych stopni Celsjusza wynosi temperatura powierzchni (fotosfery) Słońca?",
+        answer: "ok. 5500°C (5778 K) • margines ±600°C",
+        estimate: { target: 5500, tolerance: 600, unit: "°C", min: 2000, max: 9000 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- CIEKAWOSTKI (colIdx: 5) ---
+      { id: "bk_cie_s1", category: "Ciekawostki", colIdx: 5, tier: "simple", question: "Która planeta naszego Układu Słonecznego jest powszechnie nazywana „Czerwoną Planetą”?", answer: "Mars", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_cie_s2", category: "Ciekawostki", colIdx: 5, tier: "simple", question: "PRAWDA czy FAŁSZ: Wielki Mur Chiński jest jedyną budowlą stworzoną przez człowieka widoczną gołym okiem z Księżyca.", answer: "FAŁSZ — to popularny mit; z Księżyca nie widać gołym okiem żadnej ludzkiej budowli!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_cie_h1", category: "Ciekawostki", colIdx: 5, tier: "hard", question: "Jaką nazwę nosi najmniejsze niezależne państwo świata pod względem powierzchni?", answer: "Watykan", options: ["Monako", "San Marino", "Watykan", "Liechtenstein", "Nauru"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      {
+        id: "bk_cie_h2",
+        category: "Ciekawostki",
+        colIdx: 5,
+        tier: "hard",
+        question: "Ułóż te cztery planety Układu Słonecznego — od NAJBLIŻSZEJ do NAJDALSZEJ względem Słońca!",
+        answer: "1. Wenus\n2. Mars\n3. Jowisz\n4. Neptun",
+        orderHint: "Od najbliższej do najdalszej planety od Słońca",
+        orderItems: ["Wenus", "Mars", "Jowisz", "Neptun"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_cie_h3",
+        category: "Ciekawostki",
+        colIdx: 5,
+        tier: "hard",
+        question: "STRZAŁ W CEL: Ile metrów wysokości nad poziomem morza liczy najwyższy szczyt Ziemi — Mount Everest?",
+        answer: "8849 m n.p.m. • margines ±350 m",
+        estimate: { target: 8849, tolerance: 350, unit: "m", min: 6500, max: 10500 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- MATEMATYKA (colIdx: 6) ---
+      { id: "bk_mat_s1", category: "Matematyka", colIdx: 6, tier: "simple", question: "Ile wynosi pierwiastek kwadratowy z liczby 81 (√81)?", answer: "9", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_mat_s2", category: "Matematyka", colIdx: 6, tier: "simple", question: "PRAWDA czy FAŁSZ: Liczba 1 jest zaliczana w matematyce do liczb pierwszych.", answer: "FAŁSZ — liczby pierwsze muszą mieć dokładnie dwa dzielniki (najmniejsza to 2)!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      { id: "bk_mat_h1", category: "Matematyka", colIdx: 6, tier: "hard", question: "Ile dokładnie wynosi 5! (pięć silnia, czyli 1 × 2 × 3 × 4 × 5)?", answer: "120", options: ["60", "100", "120", "150", "240"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      {
+        id: "bk_mat_h2",
+        category: "Matematyka",
+        colIdx: 6,
+        tier: "hard",
+        question: "Ułóż te wyrażenia matematyczne od NAJMNIEJSZEJ do NAJWIĘKSZEJ wartości!",
+        answer: "1. √64 (8)\n2. 3² (9)\n3. 2⁴ (16)\n4. 5² (25)",
+        orderHint: "Od najmniejszej do największej wartości",
+        orderItems: ["√64", "3²", "2⁴", "5²"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_mat_h3",
+        category: "Matematyka",
+        colIdx: 6,
+        tier: "hard",
+        question: "STRZAŁ W CEL: Ile dokładnie sekund ma jedna pełna doba (24 godziny)?",
+        answer: "86 400 sekund (24 × 60 × 60) • margines ±5000 s",
+        estimate: { target: 86400, tolerance: 5000, unit: "s", min: 50000, max: 120000 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      }
+    ]
   },
 
   // ==========================================================================

@@ -6497,6 +6497,620 @@ textarea:focus-visible,
   .spotlight-team-stage.has-abcd .luck-box-card { padding: 9px 8px; }
 }
 
+/* ==================== V17: CAPTAIN INTERACTIVE CONTROLS, SELF-PICK NUMERKI, LOCKED LIFELINES & AUTO-REVEAL TIMER ==================== */
+
+/* 1. CAPTAIN INTERACTIVE PUZZLE CONTROLS (ABCD, P/F, ORDER, PAIRS, ESTIMATE, LUCK) */
+.captain-control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin: 2px auto 6px;
+}
+
+.captain-control-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(245, 158, 11, 0.12));
+  border: 1.5px solid rgba(251, 191, 36, 0.8);
+  color: #fef3c7;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  animation: captainPillGlow 2.4s ease-in-out infinite;
+}
+
+.captain-readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes captainPillGlow {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    border-color: rgba(251, 191, 36, 0.72);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(251, 191, 36, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+    border-color: #fde047;
+  }
+}
+
+.order-puzzle-box.is-captain-interactive,
+.pairs-puzzle-box.is-captain-interactive,
+.est-puzzle-box.is-captain-interactive,
+.luck-puzzle-box.is-captain-interactive {
+  border-color: rgba(251, 191, 36, 0.68);
+  box-shadow:
+    0 0 0 1px rgba(251, 191, 36, 0.2),
+    0 10px 28px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(254, 243, 199, 0.14);
+}
+
+.abcd-grid.is-captain-interactive .abcd-option:not(.is-eliminated) {
+  cursor: pointer;
+  border-color: rgba(251, 191, 36, 0.34);
+}
+.abcd-grid.is-captain-interactive .abcd-option:hover:not(.is-eliminated) {
+  border-color: #fbbf24;
+  background: rgba(28, 42, 74, 0.96);
+  transform: translateY(-2px) scale(1.008);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), 0 0 18px rgba(251, 191, 36, 0.26);
+}
+.abcd-grid.is-captain-interactive .abcd-option:active:not(.is-eliminated) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.tf-grid.is-captain-interactive .tf-option {
+  cursor: pointer;
+}
+.tf-grid.is-captain-interactive .tf-option.tf-true:hover {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.2);
+  transform: translateY(-2px) scale(1.01);
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28), 0 0 14px rgba(251, 191, 36, 0.2);
+}
+.tf-grid.is-captain-interactive .tf-option.tf-false:hover {
+  border-color: #f87171;
+  background: rgba(239, 68, 68, 0.2);
+  transform: translateY(-2px) scale(1.01);
+  box-shadow: 0 8px 24px rgba(239, 68, 68, 0.28), 0 0 14px rgba(251, 191, 36, 0.2);
+}
+.tf-grid.is-captain-interactive .tf-option:active {
+  transform: translateY(1px) scale(0.975);
+}
+
+.order-puzzle-box.is-captain-interactive .order-block-row.is-draggable {
+  cursor: grab;
+  border-color: rgba(251, 191, 36, 0.34);
+}
+.order-puzzle-box.is-captain-interactive .order-block-row.is-draggable:hover {
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, rgba(35, 48, 76, 0.98), rgba(251, 191, 36, 0.14));
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34), 0 0 14px rgba(251, 191, 36, 0.22);
+}
+.order-puzzle-box.is-captain-interactive .order-block-row.is-draggable:active {
+  cursor: grabbing;
+}
+.order-puzzle-box.is-captain-interactive .order-drag-handle {
+  color: rgba(253, 230, 138, 0.8);
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+.order-puzzle-box.is-captain-interactive .order-block-row.is-draggable:hover .order-drag-handle {
+  color: #fde047;
+  transform: scale(1.12);
+}
+.order-puzzle-box.is-captain-interactive .order-move-btns .btn:hover:not(:disabled) {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(251, 191, 36, 0.18);
+  color: #fef3c7;
+}
+
+.order-puzzle-actions.is-captain-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.order-puzzle-actions.is-captain-actions .btn {
+  border-color: rgba(251, 191, 36, 0.42);
+}
+.order-puzzle-actions.is-captain-actions .btn:hover:not(:disabled) {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fef3c7;
+}
+
+.pairs-puzzle-box.is-captain-interactive .pair-chip:not(.is-locked) {
+  cursor: pointer;
+}
+.pairs-puzzle-box.is-captain-interactive .pair-chip:hover:not(.is-locked) {
+  border-color: var(--pc, #fbbf24);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--pc, #fbbf24) 32%, transparent);
+}
+.pairs-puzzle-box.is-captain-interactive .pair-chip:active:not(.is-locked) {
+  transform: translateY(0) scale(0.98);
+}
+.pairs-puzzle-box.is-captain-interactive .pair-chip.is-locked {
+  cursor: default;
+}
+
+.est-input-row.is-captain-interactive {
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px dashed rgba(251, 191, 36, 0.48);
+}
+.est-input-row.is-captain-interactive .est-guess-input {
+  border: 2px solid rgba(251, 191, 36, 0.76);
+  background: rgba(7, 12, 24, 0.94);
+  color: #fef3c7;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.18);
+  transition: border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
+}
+.est-input-row.is-captain-interactive .est-guess-input:focus {
+  border-color: #fde047;
+  background: rgba(5, 10, 22, 0.98);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.28), 0 0 24px rgba(251, 191, 36, 0.34);
+}
+.est-input-row.is-captain-interactive .est-guess-input:focus-visible {
+  outline: 2px solid #fde047;
+  outline-offset: 2px;
+}
+
+/* Crisp Read-Only Puzzle Styling (non-controlling viewers keep 100% readability without fake affordances) */
+.order-puzzle-box.is-readonly-puzzle,
+.pairs-puzzle-box.is-readonly-puzzle,
+.est-puzzle-box.is-readonly-puzzle,
+.luck-puzzle-box.is-readonly-puzzle {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(12, 19, 36, 0.74);
+  box-shadow: none;
+}
+
+.abcd-grid.is-readonly-puzzle .abcd-option,
+.tf-grid.is-readonly-puzzle .tf-option,
+.pairs-puzzle-box.is-readonly-puzzle .pair-chip,
+.order-puzzle-box.is-readonly-puzzle .order-block-row,
+.luck-puzzle-box.is-readonly-puzzle .luck-choice-btn,
+.luck-puzzle-box.is-readonly-puzzle .luck-box-card {
+  cursor: default;
+}
+
+.abcd-grid.is-readonly-puzzle .abcd-option:disabled:not(.is-eliminated):not(.is-wrong),
+.tf-grid.is-readonly-puzzle .tf-option:disabled:not(.is-wrong),
+.pairs-puzzle-box.is-readonly-puzzle .pair-chip:disabled:not(.is-wrong) {
+  opacity: 0.94;
+}
+
+.abcd-grid.is-readonly-puzzle .abcd-option:hover,
+.abcd-grid.is-readonly-puzzle .abcd-option:active,
+.tf-grid.is-readonly-puzzle .tf-option:hover,
+.tf-grid.is-readonly-puzzle .tf-option:active,
+.pairs-puzzle-box.is-readonly-puzzle .pair-chip:hover,
+.pairs-puzzle-box.is-readonly-puzzle .pair-chip:active,
+.order-puzzle-box.is-readonly-puzzle .order-block-row:hover,
+.luck-puzzle-box.is-readonly-puzzle .luck-choice-btn:hover,
+.luck-puzzle-box.is-readonly-puzzle .luck-box-card:hover {
+  transform: none;
+}
+
+.abcd-grid.is-readonly-puzzle .abcd-option:hover:not(.is-eliminated):not(.is-selected):not(.is-correct):not(.is-wrong) {
+  border-color: rgba(148, 163, 184, 0.26);
+  background: rgba(15, 23, 42, 0.84);
+  box-shadow: none;
+}
+
+.tf-grid.is-readonly-puzzle .tf-option:hover:not(.is-selected):not(.is-correct):not(.is-wrong) {
+  border-color: rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.85);
+  box-shadow: none;
+}
+
+.pairs-puzzle-box.is-readonly-puzzle .pair-chip:hover:not(.is-selected):not(.is-linked):not(.is-locked):not(.is-correct):not(.is-wrong) {
+  border-color: rgba(148, 163, 184, 0.26);
+  box-shadow: none;
+}
+
+.order-puzzle-box.is-readonly-puzzle .order-block-row:hover:not(.is-selected):not(.is-locked):not(.is-correct):not(.is-wrong) {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.94));
+  box-shadow: none;
+}
+
+.est-input-row.is-readonly-puzzle .est-guess-input {
+  opacity: 0.78;
+  cursor: default;
+  border-color: rgba(148, 163, 184, 0.26);
+}
+
+.spotlight-team-stage.has-abcd .captain-control-bar {
+  margin: 1px auto 3px;
+}
+.spotlight-team-stage.has-abcd .captain-control-pill,
+.spotlight-team-stage.has-abcd .captain-readonly-pill {
+  padding: 2px 10px;
+  font-size: 0.72rem;
+}
+
+/* 2. CAPTAIN NUMBERS SELF-SELECTION (BANNER + PULSING TARGETS + SELECTED CARD) */
+.captain-num-action-banner {
+  --cap-accent: var(--tc, var(--gold));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 18px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  border: 2px solid color-mix(in srgb, var(--cap-accent) 72%, rgba(255, 255, 255, 0.24));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--cap-accent) 18%, rgba(15, 23, 42, 0.96)), rgba(9, 15, 30, 0.96));
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42), 0 0 22px color-mix(in srgb, var(--cap-accent) 26%, transparent);
+  color: #f8fafc;
+  font-weight: 800;
+  font-size: 0.94rem;
+  line-height: 1.35;
+  animation: softAppear 0.22s var(--ease-spring) both;
+}
+
+.captain-num-action-banner strong {
+  color: #fde68a;
+}
+
+.captain-num-action-banner.kind-secret-peek {
+  --cap-accent: #a78bfa;
+}
+.captain-num-action-banner.kind-lock {
+  --cap-accent: #fbbf24;
+}
+.captain-num-action-banner.kind-force-swap {
+  --cap-accent: #38bdf8;
+}
+
+.captain-num-action-banner.is-actor {
+  border-color: var(--gold);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), color-mix(in srgb, var(--cap-accent) 20%, rgba(12, 19, 38, 0.97)));
+  color: #fef3c7;
+  box-shadow:
+    0 0 0 1px rgba(254, 240, 138, 0.34),
+    0 0 34px rgba(251, 191, 36, 0.44),
+    0 12px 30px rgba(0, 0, 0, 0.48);
+  animation: captainBannerPulse 1.75s ease-in-out infinite;
+}
+
+.captain-num-action-banner.is-observer {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--cap-accent) 56%, rgba(148, 163, 184, 0.4));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--cap-accent) 11%, rgba(14, 21, 38, 0.94)), rgba(10, 15, 28, 0.94));
+  color: #e2e8f0;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+}
+
+#btn-cancel-captain-num-action {
+  flex-shrink: 0;
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+}
+#btn-cancel-captain-num-action:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: #f87171;
+  color: #fff;
+}
+
+@keyframes captainBannerPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(254, 240, 138, 0.26),
+      0 0 22px rgba(251, 191, 36, 0.32),
+      0 10px 26px rgba(0, 0, 0, 0.44);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(254, 240, 138, 0.55),
+      0 0 38px rgba(251, 191, 36, 0.62),
+      0 12px 32px rgba(0, 0, 0, 0.52);
+  }
+}
+
+.num-tile.captain-pick-target:not(.revealed) {
+  cursor: pointer;
+}
+.num-tile.captain-pick-target:not(.revealed) .num-front {
+  border: 2.5px dashed #fbbf24 !important;
+  box-shadow:
+    0 0 0 2px rgba(251, 191, 36, 0.22),
+    0 0 24px rgba(251, 191, 36, 0.5),
+    inset 0 0 18px rgba(251, 191, 36, 0.16) !important;
+  animation: captainPickPulse 1.35s ease-in-out infinite;
+}
+.num-tile.captain-pick-target:not(.revealed):hover {
+  transform: translateY(-6px) scale(1.045);
+}
+.num-tile.captain-pick-target:not(.revealed):hover .num-front {
+  border-style: solid !important;
+  border-color: #fde047 !important;
+  box-shadow:
+    0 0 0 3px rgba(253, 224, 71, 0.36),
+    0 0 34px rgba(251, 191, 36, 0.78),
+    inset 0 0 22px rgba(251, 191, 36, 0.24) !important;
+}
+.num-tile.captain-pick-target:not(.revealed):active {
+  transform: translateY(-1px) scale(0.97);
+}
+
+@keyframes captainPickPulse {
+  0%, 100% {
+    border-color: rgba(251, 191, 36, 0.72);
+    box-shadow:
+      0 0 0 1px rgba(251, 191, 36, 0.16),
+      0 0 16px rgba(251, 191, 36, 0.34),
+      inset 0 0 12px rgba(251, 191, 36, 0.1);
+  }
+  50% {
+    border-color: #fde047;
+    box-shadow:
+      0 0 0 3px rgba(253, 224, 71, 0.34),
+      0 0 30px rgba(251, 191, 36, 0.72),
+      inset 0 0 22px rgba(251, 191, 36, 0.22);
+  }
+}
+
+.num-tile.captain-pick-selected:not(.revealed) {
+  transform: translateY(-4px) scale(1.035);
+}
+.num-tile.captain-pick-selected:not(.revealed) .num-front {
+  border: 3px solid #fde047 !important;
+  background: linear-gradient(145deg, rgba(251, 191, 36, 0.34), rgba(15, 23, 42, 0.96)) !important;
+  box-shadow:
+    0 0 0 3px rgba(251, 191, 36, 0.38),
+    0 0 36px rgba(251, 191, 36, 0.8),
+    inset 0 0 24px rgba(251, 191, 36, 0.26) !important;
+  animation: captainPickSelectedGlow 1.15s ease-in-out infinite;
+}
+.num-tile.captain-pick-selected:not(.revealed) .num-front-number {
+  background: linear-gradient(135deg, #fffbeb, #fde047);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes captainPickSelectedGlow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px rgba(251, 191, 36, 0.3),
+      0 0 24px rgba(251, 191, 36, 0.62),
+      inset 0 0 16px rgba(251, 191, 36, 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(253, 224, 71, 0.5),
+      0 0 40px rgba(251, 191, 36, 0.9),
+      inset 0 0 26px rgba(251, 191, 36, 0.3);
+  }
+}
+
+.num-tile.captain-pick-disabled:not(.revealed) {
+  opacity: 0.48;
+  filter: saturate(0.45);
+  cursor: not-allowed;
+}
+.num-tile.captain-pick-disabled:not(.revealed):hover,
+.num-tile.captain-pick-disabled:not(.revealed):active {
+  transform: none;
+}
+
+/* 3. TURN-LOCKED, PHASE-LOCKED & CAPTAIN-ONLY LIFELINES */
+.dock-lifelines-hint {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px dashed rgba(148, 163, 184, 0.32);
+  color: #cbd5e1;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.lifeline-pill.is-turn-locked:not(.used) {
+  opacity: 0.62;
+  filter: saturate(0.48);
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.36);
+  background: rgba(15, 23, 42, 0.68);
+  box-shadow: none;
+  animation: none !important;
+}
+
+.lifeline-pill.is-phase-locked:not(.used) {
+  opacity: 0.58;
+  filter: saturate(0.4);
+  border-style: dashed;
+  border-color: rgba(139, 92, 246, 0.44);
+  background: rgba(20, 17, 42, 0.72);
+  box-shadow: none;
+  animation: none !important;
+}
+
+.lifeline-pill.is-captain-only-locked:not(.used) {
+  opacity: 0.76;
+  filter: saturate(0.72);
+  border-color: rgba(251, 191, 36, 0.28);
+  background: rgba(18, 25, 44, 0.78);
+  box-shadow: none;
+  animation: none !important;
+}
+
+.lifeline-pill.is-turn-locked:hover,
+.lifeline-pill.is-phase-locked:hover,
+.lifeline-pill.is-captain-only-locked:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.ll-lock-tag {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.61rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  color: #e2e8f0;
+}
+
+.ll-lock-tag.is-turn {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.54);
+  color: #fcd34d;
+}
+
+.ll-lock-tag.is-phase {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: rgba(167, 139, 250, 0.56);
+  color: #ddd6fe;
+}
+
+.ll-lock-tag.is-captain {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.46);
+  color: #fde68a;
+}
+
+.dock-lifelines .ll-lock-tag {
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spotlight-lifelines-row .ll-lock-tag {
+  font-size: 0.68rem;
+  padding: 2px 8px;
+}
+
+.lifeline-pill.used .ll-lock-tag {
+  opacity: 0.55;
+}
+
+/* 4. 4 MATERIAŁY AUTO-REVEAL TIMER HINT */
+.qtimer-bar.is-clues-autoreveal:not(.is-amber):not(.is-critical) {
+  border-color: rgba(56, 189, 248, 0.62);
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.clues-title-strip .qtimer-bar.is-clues-autoreveal {
+  min-width: min(360px, 100%);
+  max-width: 100%;
+}
+
+.qtimer-autoreveal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.54);
+  color: #bae6fd;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.qtimer-bar.is-amber .qtimer-autoreveal-pill:not(.is-all-open) {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.64);
+  color: #fde68a;
+}
+
+.qtimer-bar.is-critical .qtimer-autoreveal-pill:not(.is-all-open) {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.72);
+  color: #fecaca;
+}
+
+.qtimer-autoreveal-pill.is-all-open {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.58);
+  color: #a7f3d0;
+}
+
+@media (max-height: 780px) {
+  .captain-num-action-banner { padding: 7px 13px; margin-bottom: 6px; font-size: 0.84rem; gap: 8px; }
+  .captain-control-bar { margin: 1px auto 4px; }
+  .captain-control-pill,
+  .captain-readonly-pill { padding: 2px 10px; font-size: 0.72rem; }
+  .est-input-row.is-captain-interactive { padding: 4px 8px; gap: 8px; }
+  .est-input-row.is-captain-interactive .est-guess-input { font-size: 1.1rem !important; width: 156px !important; }
+  .qtimer-bar.is-clues-autoreveal { gap: 8px; padding: 5px 11px; min-width: min(340px, 100%); }
+  .qtimer-autoreveal-pill { padding: 2px 8px; font-size: 0.67rem; }
+  .dock-lifelines .lifeline-pill { padding: 5px 7px; gap: 5px; font-size: 0.74rem; }
+  .dock-lifelines .ll-lock-tag { font-size: 0.57rem; padding: 1px 5px; }
+  .dock-lifelines-hint { font-size: 0.64rem; padding: 3px 6px; }
+}
+
+@media (max-width: 1366px) {
+  .clues-title-strip .qtimer-bar.is-clues-autoreveal {
+    min-width: 0;
+    gap: 8px;
+  }
+  .dock-lifelines .ll-lock-tag {
+    max-width: 92px;
+  }
+}
+
+@media (max-width: 720px) {
+  .captain-num-action-banner {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .qtimer-bar.is-clues-autoreveal {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 16px;
+  }
+}
+
 /* Reduced motion accessibility (preserves functional states such as 3D revealed card faces) */
 @media (prefers-reduced-motion: reduce) {
   .bg-glow-1,
@@ -6543,6 +7157,8 @@ textarea:focus-visible,
   .num-tile.just-revealed,
   .num-tile.trade-selected .num-front,
   .num-tile.swap-flash .num-front,
+  .num-tile.captain-pick-target .num-front,
+  .num-tile.captain-pick-selected .num-front,
   .num-back.type-double,
   .num-back.type-swap,
   .num-back.type-halve,
@@ -6554,6 +7170,9 @@ textarea:focus-visible,
   .num-tile.is-jackpot .num-back::after,
   .numbers-phase-tip.is-extra-pick,
   .numbers-action-banner,
+  .captain-num-action-banner,
+  .captain-num-action-banner.is-actor,
+  .captain-control-pill,
   .lifeline-pill.is-player-usable.is-recommended-now:not(.used),
   .lifeline-pill.just-activated,
   .podium-crown,
