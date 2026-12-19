@@ -1640,6 +1640,7 @@
     if (!ll) {
       return { allowed: false, reason: "used", lockCls: "", badgeHtml: "", tip: "" };
     }
+    const asHost = Boolean(opts.asHost);
     const charges = getLifelineCharges(ll);
     if (ll.used || charges <= 0) {
       return {
@@ -1647,31 +1648,33 @@
         reason: "used",
         lockCls: "",
         badgeHtml: "",
-        tip: "Zużyte koło ratunkowe (nie można cofnąć)"
+        tip: asHost ? "Zużyte koło (kliknij, aby przywrócić)" : "Zużyte koło ratunkowe (nie można cofnąć)"
       };
     }
 
-    const viewerTeamIdx = opts.viewerTeamIdx !== undefined ? Number(opts.viewerTeamIdx) : Number(window.TurniejNet?.getMySlot()?.teamIdx ?? -1);
-    const viewerIsCaptain = opts.viewerIsCaptain !== undefined ? Boolean(opts.viewerIsCaptain) : Boolean(window.TurniejNet?.isCaptain());
+    if (!asHost) {
+      const viewerTeamIdx = opts.viewerTeamIdx !== undefined ? Number(opts.viewerTeamIdx) : Number(window.TurniejNet?.getMySlot()?.teamIdx ?? -1);
+      const viewerIsCaptain = opts.viewerIsCaptain !== undefined ? Boolean(opts.viewerIsCaptain) : Boolean(window.TurniejNet?.isCaptain());
 
-    if (viewerTeamIdx !== tIdx) {
-      return {
-        allowed: false,
-        reason: "not-my-team",
-        lockCls: "",
-        badgeHtml: "",
-        tip: ll.desc || ll.name
-      };
-    }
+      if (viewerTeamIdx !== tIdx) {
+        return {
+          allowed: false,
+          reason: "not-my-team",
+          lockCls: "",
+          badgeHtml: "",
+          tip: ll.desc || ll.name
+        };
+      }
 
-    if (!viewerIsCaptain) {
-      return {
-        allowed: false,
-        reason: "captain-only",
-        lockCls: "is-captain-only-locked",
-        badgeHtml: `<span class="ll-lock-tag is-captain">👑 Kapitan</span>`,
-        tip: "👑 Tylko Kapitan może aktywować koła ratunkowe"
-      };
+      if (!viewerIsCaptain) {
+        return {
+          allowed: false,
+          reason: "captain-only",
+          lockCls: "is-captain-only-locked",
+          badgeHtml: `<span class="ll-lock-tag is-captain">👑 Kapitan</span>`,
+          tip: "👑 Tylko Kapitan może aktywować koła ratunkowe"
+        };
+      }
     }
 
     const view = state.runtime.view;
@@ -1682,9 +1685,11 @@
         reason: "phase-locked",
         lockCls: "is-phase-locked",
         badgeHtml: `<span class="ll-lock-tag is-phase">🔒 W grze</span>`,
-        tip: "Koła ratunkowe możesz aktywować podczas rozgrywki!"
+        tip: "Koła ratunkowe można aktywować podczas rozgrywki!"
       };
     }
+
+    const timing = getLifelineTiming(ll);
 
     if (mode === "bingo") {
       const offer = state.runtime.bingoStealOffer;
@@ -1715,26 +1720,130 @@
             reason: "turn-locked",
             lockCls: "is-turn-locked",
             badgeHtml: `<span class="ll-lock-tag is-turn">⏳ Tura rywala</span>`,
-            tip: "⏳ Tura rywala — aktywna drużyna (Tab) używa kół w Bingo!"
+            tip: asHost
+              ? "⏳ Tura drugiej drużyny — wciśnij TAB, aby przełączyć aktywną drużynę!"
+              : "⏳ Tura rywala — aktywna drużyna (Tab) używa kół w Bingo!"
           };
         }
       }
-      if (
-        (isSwapQuestionLifeline(ll) || isHintLifeline(ll)) &&
-        state.runtime.bingoActiveKey &&
-        (state.runtime.bingoAnswerShown ||
+
+      const hasOpenBingoQ = Boolean(state.runtime.bingoActiveKey);
+      // ⚡ PRZED (np. Punkty x2) — wyłącznie PRZED otwarciem pola Bingo!
+      if (timing === "before") {
+        if (hasOpenBingoQ) {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Przed pytaniem</span>`,
+            tip: "🔒 Koło PRZED trzeba aktywować przed otwarciem pola Bingo!"
+          };
+        }
+      } else {
+        // ❓ W TRAKCIE (np. 50/50, Zmiana Pytania) — wyłącznie PO otwarciu pola Bingo!
+        if (!hasOpenBingoQ) {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Na pytaniu</span>`,
+            tip: "🔒 To koło działa dopiero po otwarciu pola Bingo!"
+          };
+        }
+        if (
+          state.runtime.bingoAnswerShown ||
           state.runtime.orderCheckResult ||
           state.runtime.pairCheckResult ||
           state.runtime.estimateChecked ||
-          state.runtime.luckState?.resolved)
-      ) {
+          state.runtime.luckState?.resolved
+        ) {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Sprawdzono</span>`,
+            tip: "🔒 Pytanie zostało już sprawdzone lub odsłonięte!"
+          };
+        }
+        if (isSwapQuestionLifeline(ll) && offer?.phase === "answering") {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Kradzież</span>`,
+            tip: "🔒 Podczas kradzieży nie można zmieniać pytania!"
+          };
+        }
+        if (isHintLifeline(ll)) {
+          const cell = state.config.bingo.cells[state.runtime.bingoActiveKey];
+          const ls = state.runtime.luckState;
+          const canHintLuck =
+            hasLuckGame(cell) &&
+            ls &&
+            !ls.resolved &&
+            (ls.kind === "chests3" || ls.kind === "vaults4") &&
+            Array.isArray(ls.items) &&
+            ls.items.some((it) => !it.eliminated && (it.win === false || Number(it.pts || 0) < 0));
+          const canHintOrder = hasOrderBlocks(cell) && (state.runtime.orderBlocks || []).filter((b) => !b.locked).length > 1;
+          const canHintPairs = hasMatchPairs(cell) && (state.runtime.pairLockedLefts || []).length < getItemMatchPairs(cell).length;
+          const canHintEst = hasEstimateQuestion(cell) && !state.runtime.estimateHintUsed;
+          const canHintAbcd = hasVisibleAbcd(cell) && !hasTrueFalse(cell) && getItemOptionsList(cell).filter((o) => !(state.runtime.abcdEliminated || []).includes(o.letter)).length > 2;
+          if (!canHintLuck && !canHintOrder && !canHintPairs && !canHintEst && !canHintAbcd) {
+            return {
+              allowed: false,
+              reason: "phase-locked",
+              lockCls: "is-phase-locked",
+              badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Brak opcji</span>`,
+              tip: "💡 50/50 nie działa na tym typie pytania (lub podpowiedź została już użyta)!"
+            };
+          }
+        }
+      }
+    } else if (mode === "clues") {
+      // mode === "clues" celowo pozwala OBU drużynom korzystać z kół niezależnie, z poszanowaniem PRZED / W TRAKCIE!
+      if (state.runtime.cluesAnswerShown) {
         return {
           allowed: false,
           reason: "phase-locked",
           lockCls: "is-phase-locked",
-          badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Sprawdzono</span>`,
-          tip: "🔒 Pytanie zostało już sprawdzone lub odsłonięte!"
+          badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Koniec rundy</span>`,
+          tip: "🔒 Ta runda 4 Materiałów została już zakończona — przejdź do następnej!"
         };
+      }
+      const revealedArr = Array.isArray(state.runtime.cluesRevealed) ? state.runtime.cluesRevealed : [false, false, false, false];
+      const anyRevealed = revealedArr.some(Boolean);
+      const anyHidden = revealedArr.some((v) => !v);
+      if (timing === "before") {
+        // ⚡ PRZED (Punkty x2, Druga Szansa) — wyłącznie PRZED odsłonięciem 1. podpowiedzi!
+        if (anyRevealed) {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Przed 1. kartą</span>`,
+            tip: "🔒 Koło PRZED trzeba aktywować przed odsłonięciem 1. podpowiedzi!"
+          };
+        }
+      } else {
+        // ❓ W TRAKCIE (Ekstra Materiał) — wyłącznie PO odsłonięciu 1. podpowiedzi!
+        if (!anyRevealed) {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Po 1. karcie</span>`,
+            tip: "🔒 To koło działa dopiero po odsłonięciu 1. podpowiedzi!"
+          };
+        }
+        if (isExtraClueLifeline(ll) && !anyHidden) {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Wszystko odkryte</span>`,
+            tip: "🔍 Wszystkie 4 podpowiedzi są już odsłonięte!"
+          };
+        }
       }
     } else if (mode === "auction") {
       if (state.runtime.auctionStage === "question") {
@@ -1745,6 +1854,16 @@
             lockCls: "is-turn-locked",
             badgeHtml: `<span class="ll-lock-tag is-turn">⏳ Tura rywala</span>`,
             tip: "⏳ Odpowiada zwycięzca licytacji — poczekaj na swoją kolej!"
+          };
+        }
+        // ⚡ PRZED (Punkty x2, Bezpieczny Zakład) — zablokowane, gdy pytanie jest już widoczne!
+        if (timing === "before") {
+          return {
+            allowed: false,
+            reason: "phase-locked",
+            lockCls: "is-phase-locked",
+            badgeHtml: `<span class="ll-lock-tag is-phase">🔒 Przed pytaniem</span>`,
+            tip: "🔒 Koło PRZED trzeba aktywować podczas wyboru lub licytacji (przed pytaniem)!"
           };
         }
         if (
@@ -1762,7 +1881,7 @@
             tip: "🔒 Pytanie zostało już sprawdzone lub odsłonięte!"
           };
         }
-      } else if (isExtraTimeLifeline(ll) || getLifelineTiming(ll) === "during") {
+      } else if (isExtraTimeLifeline(ll) || timing === "during") {
         return {
           allowed: false,
           reason: "phase-locked",
@@ -1795,14 +1914,32 @@
         };
       }
     }
-    // mode === "clues" celowo pozwala OBU drużynom korzystać z kół niezależnie!
+
+    if (isDoubleLifeline(ll) && hasTeamDouble(tIdx)) {
+      return {
+        allowed: false,
+        reason: "phase-locked",
+        lockCls: "is-phase-locked",
+        badgeHtml: `<span class="ll-lock-tag is-phase">⚡ Aktywne</span>`,
+        tip: "⚡ Mnożnik 2× jest już aktywny dla tej drużyny!"
+      };
+    }
+    if (isShieldLifeline(ll) && hasTeamShield(tIdx)) {
+      return {
+        allowed: false,
+        reason: "phase-locked",
+        lockCls: "is-phase-locked",
+        badgeHtml: `<span class="ll-lock-tag is-phase">🛡️ Aktywne</span>`,
+        tip: "🛡️ Tarcza ochronna jest już aktywna dla tej drużyny!"
+      };
+    }
 
     return {
       allowed: true,
       reason: "ok",
       lockCls: "",
       badgeHtml: "",
-      tip: `👑 Kliknij, aby AKTYWOWAĆ (bez cofania!): ${ll.desc || ll.name}`
+      tip: asHost ? ll.desc || ll.name : `👑 Kliknij, aby AKTYWOWAĆ (bez cofania!): ${ll.desc || ll.name}`
     };
   }
 
@@ -1915,6 +2052,15 @@
   function rerenderActiveQuestionViews() {
     if (state.runtime.spotlight?.kind === "team") renderSpotlight();
     if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") renderAuction();
+    if (
+      state.runtime.orderCheckResult ||
+      state.runtime.pairCheckResult ||
+      state.runtime.estimateChecked ||
+      state.runtime.bingoAnswerShown ||
+      state.runtime.auctionAnswerShown
+    ) {
+      renderPlayersDocks();
+    }
   }
 
   function swapOrderBlocks(idxA, idxB) {
@@ -2637,19 +2783,25 @@
   function buildLuckGameHtml(item) {
     const ls = state.runtime.luckState;
     if (!hasLuckGame(item) || !ls) return "";
-    const isHost = window.TurniejNet?.isHost();
+    const isHost = Boolean(window.TurniejNet?.isHost());
     const isStealOffer = state.runtime.bingoStealOffer?.phase === "offer";
-    const disabledAttr = !isHost || ls.resolved || isStealOffer ? "disabled" : "";
+    const canCapCtrl = canLocalCaptainControlQuestion() && !ls.resolved && !isStealOffer;
+    const canInteract = (isHost || canCapCtrl) && !ls.resolved && !isStealOffer;
+    const disabledAttr = !canInteract ? "disabled" : "";
+    const pendingAct = !ls.resolved ? String(ls.pendingAct || "") : "";
+    const ctrlBar = buildCaptainControlBarHtml(canCapCtrl, isHost, ls.resolved, "👑 Sterujesz — zaznacz wybór (Host zatwierdza i otwiera!)");
     let bodyHtml = "";
+
+    const pickTag = (act) => (pendingAct === act ? `<span class="ll-lock-tag is-captain" style="margin-top:3px">👑 WYBRANY</span>` : "");
 
     if (ls.kind === "coin") {
       bodyHtml = `
         <div class="luck-btn-row">
-          <button type="button" class="luck-choice-btn ${ls.choice === "orzel" ? "is-picked" : ""}" data-luck-act="orzel" ${disabledAttr}>
-            <span class="luck-ico">🦅</span><strong>ORZEŁ</strong>
+          <button type="button" class="luck-choice-btn ${ls.choice === "orzel" || pendingAct === "orzel" ? "is-picked" : ""}" data-luck-act="orzel" ${disabledAttr}>
+            <span class="luck-ico">🦅</span><strong>ORZEŁ</strong>${pickTag("orzel")}
           </button>
-          <button type="button" class="luck-choice-btn ${ls.choice === "reszka" ? "is-picked" : ""}" data-luck-act="reszka" ${disabledAttr}>
-            <span class="luck-ico">👑</span><strong>RESZKA</strong>
+          <button type="button" class="luck-choice-btn ${ls.choice === "reszka" || pendingAct === "reszka" ? "is-picked" : ""}" data-luck-act="reszka" ${disabledAttr}>
+            <span class="luck-ico">👑</span><strong>RESZKA</strong>${pickTag("reszka")}
           </button>
         </div>
         ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
@@ -2661,14 +2813,15 @@
           ${items
             .map((it, idx) => {
               const isElim = Boolean(it?.eliminated);
-              const isPicked = ls.pickedIdx === idx;
+              const actKey = `chest:${idx}`;
+              const isPicked = ls.pickedIdx === idx || pendingAct === actKey;
               const show = ls.resolved || isElim;
               const stCls = ls.resolved ? (it.win ? "is-win" : "is-loss") : isElim ? "is-eliminated" : "";
               return `
-                <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="chest:${idx}" ${disabledAttr || isElim ? "disabled" : ""}>
+                <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="${actKey}" ${disabledAttr || isElim ? "disabled" : ""}>
                   <span class="luck-box-num">#${idx + 1}</span>
                   <span class="luck-ico">${show ? esc(it.icon || "🎁") : "🎁"}</span>
-                  <strong>${show ? esc(it.label || "?") : "Otwórz"}</strong>
+                  <strong>${show ? esc(it.label || "?") : pendingAct === actKey ? "👑 Wybrana" : "Otwórz"}</strong>
                 </button>
               `;
             })
@@ -2679,17 +2832,17 @@
     } else if (ls.kind === "dice6") {
       bodyHtml = `
         <div class="luck-btn-row cols-2">
-          <button type="button" class="luck-choice-btn ${ls.choice === "high" ? "is-picked" : ""}" data-luck-act="high" ${disabledAttr}>
-            <span class="luck-ico">📈</span><strong>WYSOKIE (4, 5, 6)</strong>
+          <button type="button" class="luck-choice-btn ${ls.choice === "high" || pendingAct === "high" ? "is-picked" : ""}" data-luck-act="high" ${disabledAttr}>
+            <span class="luck-ico">📈</span><strong>WYSOKIE (4, 5, 6)</strong>${pickTag("high")}
           </button>
-          <button type="button" class="luck-choice-btn ${ls.choice === "low" ? "is-picked" : ""}" data-luck-act="low" ${disabledAttr}>
-            <span class="luck-ico">📉</span><strong>NISKIE (1, 2, 3)</strong>
+          <button type="button" class="luck-choice-btn ${ls.choice === "low" || pendingAct === "low" ? "is-picked" : ""}" data-luck-act="low" ${disabledAttr}>
+            <span class="luck-ico">📉</span><strong>NISKIE (1, 2, 3)</strong>${pickTag("low")}
           </button>
-          <button type="button" class="luck-choice-btn ${ls.choice === "even" ? "is-picked" : ""}" data-luck-act="even" ${disabledAttr}>
-            <span class="luck-ico">⚖️</span><strong>PARZYSTE (2, 4, 6)</strong>
+          <button type="button" class="luck-choice-btn ${ls.choice === "even" || pendingAct === "even" ? "is-picked" : ""}" data-luck-act="even" ${disabledAttr}>
+            <span class="luck-ico">⚖️</span><strong>PARZYSTE (2, 4, 6)</strong>${pickTag("even")}
           </button>
-          <button type="button" class="luck-choice-btn ${ls.choice === "odd" ? "is-picked" : ""}" data-luck-act="odd" ${disabledAttr}>
-            <span class="luck-ico">🎲</span><strong>NIEPARZYSTE (1, 3, 5)</strong>
+          <button type="button" class="luck-choice-btn ${ls.choice === "odd" || pendingAct === "odd" ? "is-picked" : ""}" data-luck-act="odd" ${disabledAttr}>
+            <span class="luck-ico">🎲</span><strong>NIEPARZYSTE (1, 3, 5)</strong>${pickTag("odd")}
           </button>
         </div>
         ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
@@ -2704,11 +2857,11 @@
             <span class="luck-card-suit">${esc(bc.suit)}</span>
           </div>
           <div class="luck-hilow-actions">
-            <button type="button" class="luck-choice-btn ${ls.choice === "higher" ? "is-picked" : ""}" data-luck-act="higher" ${disabledAttr}>
-              <span>⬆️</span><strong>WYŻEJ</strong>
+            <button type="button" class="luck-choice-btn ${ls.choice === "higher" || pendingAct === "higher" ? "is-picked" : ""}" data-luck-act="higher" ${disabledAttr}>
+              <span>⬆️</span><strong>WYŻEJ</strong>${pickTag("higher")}
             </button>
-            <button type="button" class="luck-choice-btn ${ls.choice === "lower" ? "is-picked" : ""}" data-luck-act="lower" ${disabledAttr}>
-              <span>⬇️</span><strong>NIŻEJ</strong>
+            <button type="button" class="luck-choice-btn ${ls.choice === "lower" || pendingAct === "lower" ? "is-picked" : ""}" data-luck-act="lower" ${disabledAttr}>
+              <span>⬇️</span><strong>NIŻEJ</strong>${pickTag("lower")}
             </button>
           </div>
           <div class="luck-playing-card ${nc ? (nc.red ? "is-red" : "") : "is-facedown"}">
@@ -2720,11 +2873,11 @@
     } else if (ls.kind === "card_color") {
       bodyHtml = `
         <div class="luck-btn-row">
-          <button type="button" class="luck-choice-btn is-red-btn ${ls.choice === "red" ? "is-picked" : ""}" data-luck-act="red" ${disabledAttr}>
-            <span class="luck-ico">♥️</span><strong>CZERWONA</strong>
+          <button type="button" class="luck-choice-btn is-red-btn ${ls.choice === "red" || pendingAct === "red" ? "is-picked" : ""}" data-luck-act="red" ${disabledAttr}>
+            <span class="luck-ico">♥️</span><strong>CZERWONA</strong>${pickTag("red")}
           </button>
-          <button type="button" class="luck-choice-btn ${ls.choice === "black" ? "is-picked" : ""}" data-luck-act="black" ${disabledAttr}>
-            <span class="luck-ico">♠️</span><strong>CZARNA</strong>
+          <button type="button" class="luck-choice-btn ${ls.choice === "black" || pendingAct === "black" ? "is-picked" : ""}" data-luck-act="black" ${disabledAttr}>
+            <span class="luck-ico">♠️</span><strong>CZARNA</strong>${pickTag("black")}
           </button>
         </div>
         ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
@@ -2735,15 +2888,17 @@
       const riskPts = Number(state.config.bingo?.pointTiers?.[rRow] ?? 30);
       bodyHtml = `
         <div class="luck-btn-row">
-          <button type="button" class="luck-choice-btn is-safe-btn ${ls.choice === "safe" ? "is-picked" : ""}" data-luck-act="safe" ${disabledAttr}>
+          <button type="button" class="luck-choice-btn is-safe-btn ${ls.choice === "safe" || pendingAct === "safe" ? "is-picked" : ""}" data-luck-act="safe" ${disabledAttr}>
             <span class="luck-ico">🛡️</span>
             <strong>PEWNIAK +${safePts} PKT</strong>
             <small>100% wygrana i pole od razu!</small>
+            ${pickTag("safe")}
           </button>
-          <button type="button" class="luck-choice-btn is-risk-btn ${ls.choice === "risk" ? "is-picked" : ""}" data-luck-act="risk" ${disabledAttr}>
+          <button type="button" class="luck-choice-btn is-risk-btn ${ls.choice === "risk" || pendingAct === "risk" ? "is-picked" : ""}" data-luck-act="risk" ${disabledAttr}>
             <span class="luck-ico">🔥</span>
             <strong>RYZYKUJ 50/50 o +${riskPts} PKT</strong>
             <small>Trafienie = +${riskPts} • Pudło = -${riskPts}</small>
+            ${pickTag("risk")}
           </button>
         </div>
         ${ls.resolved ? `<div class="luck-outcome-banner ${ls.won ? "is-win" : "is-loss"}">${esc(ls.summary)}</div>` : ""}
@@ -2755,14 +2910,15 @@
           ${items
             .map((it, idx) => {
               const isElim = Boolean(it?.eliminated);
-              const isPicked = ls.pickedIdx === idx;
+              const actKey = `vault:${idx}`;
+              const isPicked = ls.pickedIdx === idx || pendingAct === actKey;
               const show = ls.resolved || isElim;
               const stCls = ls.resolved ? (it.pts > 0 ? "is-win" : it.pts < 0 ? "is-loss" : "is-neutral") : isElim ? "is-eliminated" : "";
               return `
-                <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="vault:${idx}" ${disabledAttr || isElim ? "disabled" : ""}>
+                <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="${actKey}" ${disabledAttr || isElim ? "disabled" : ""}>
                   <span class="luck-box-num">#${idx + 1}</span>
                   <span class="luck-ico">${show ? esc(it.icon || "🔐") : "🔐"}</span>
-                  <strong>${show ? esc(it.label || "?") : "Sejf"}</strong>
+                  <strong>${show ? esc(it.label || "?") : pendingAct === actKey ? "👑 Wybrany" : "Sejf"}</strong>
                 </button>
               `;
             })
@@ -2772,7 +2928,20 @@
       `;
     }
 
-    return `<div class="luck-puzzle-box">${bodyHtml}</div>`;
+    const hostConfirmRow =
+      isHost && !ls.resolved && !isStealOffer && pendingAct
+        ? `<div class="puzzle-finish-row host-only" style="margin-top:8px">
+            <button type="button" class="btn btn-sm btn-gold" data-luck-confirm="1">🔓 Zatwierdź i otwórz wybór Kapitana (Enter)</button>
+          </div>`
+        : "";
+
+    return `
+      ${ctrlBar}
+      <div class="luck-puzzle-box ${canCapCtrl ? "is-captain-interactive" : !isHost ? "is-readonly-puzzle" : ""}">
+        ${bodyHtml}
+        ${hostConfirmRow}
+      </div>
+    `;
   }
 
   function resolveLuckCustomOutcome({ pts, claimCell, tag, answerText }) {
@@ -2963,7 +3132,9 @@
       else SoundFX.click();
     }
 
+    ls.pendingAct = null;
     saveState();
+    renderPlayersDocks();
     renderSpotlight();
 
     cancelLuckResolveTimer();
@@ -3311,6 +3482,33 @@
         }
       });
       saveState();
+      return;
+    }
+
+    if (kind === "luck-pick") {
+      if (!hasLuckGame(activeItem)) return;
+      const ls = state.runtime.luckState;
+      if (!ls || ls.resolved || state.runtime.bingoStealOffer?.phase === "offer") return;
+      const act = String(payload.act || "").trim().toLowerCase();
+      let valid = false;
+      if (ls.kind === "coin") valid = act === "orzel" || act === "reszka";
+      else if (ls.kind === "dice6") valid = ["high", "low", "even", "odd"].includes(act);
+      else if (ls.kind === "hilow") valid = act === "higher" || act === "lower";
+      else if (ls.kind === "card_color") valid = act === "red" || act === "black";
+      else if (ls.kind === "safe_or_risk") valid = act === "safe" || act === "risk";
+      else if (ls.kind === "chests3" && /^chest:\d+$/.test(act)) {
+        const idx = Number(act.split(":")[1]);
+        valid = Boolean(ls.items?.[idx] && !ls.items[idx].eliminated);
+      } else if (ls.kind === "vaults4" && /^vault:\d+$/.test(act)) {
+        const idx = Number(act.split(":")[1]);
+        valid = Boolean(ls.items?.[idx] && !ls.items[idx].eliminated);
+      }
+      if (!valid) return;
+      // Kapitan zaznacza/zmienia wybór (Host zatwierdza i otwiera!)
+      ls.pendingAct = ls.pendingAct === act ? null : act;
+      SoundFX.click();
+      saveState();
+      rerenderActiveQuestionViews();
     }
   }
 
@@ -3765,6 +3963,7 @@
       autoResetTimerIfIdle();
       saveState();
       renderScoreboardBar();
+      renderPlayersDocks();
       renderFourClues();
       return;
     }
@@ -4384,6 +4583,7 @@
             announceAll(`⏱️ Czas minął — odsłaniam Podpowiedź #${nextHiddenIdx + 1}!`, "#38bdf8", "clueUnblur");
             saveState();
             renderFourClues();
+            renderPlayersDocks();
             if (state.runtime.spotlight?.kind === "team") renderSpotlight();
           } else {
             SoundFX.click();
@@ -4404,6 +4604,18 @@
           state.config.meta.answerTimerAutoFail !== false &&
           (isBingoTimeoutEligible || isAuctionTimeoutEligible || isCluesSingleTeamAnswering);
         if (canAutoResolve) {
+          const activeItemT = getActiveInteractiveQuestionItem();
+          if (
+            activeItemT &&
+            hasLuckGame(activeItemT) &&
+            state.runtime.luckState &&
+            !state.runtime.luckState.resolved &&
+            state.runtime.luckState.pendingAct
+          ) {
+            toast("⏱️ CZAS MINĄŁ — otwieram zaznaczony wybór Kapitana!", "#fbbf24");
+            playLuckGameAction(state.runtime.luckState.pendingAct);
+            return;
+          }
           const autoEval = evaluateSelectedAnswerOnTimeout();
           if (autoEval.hasSelection && autoEval.isWin) {
             toast(`⏱️ CZAS MINĄŁ — ZALICZONO zaznaczoną odpowiedź (${autoEval.label})!`, "#10b981");
@@ -5097,30 +5309,22 @@
       const llMode = getActiveLifelineMode();
       const llModeLabel = LIFELINE_MODES.find((m) => m.id === llMode)?.label || "🎯 Bingo";
       const modeLifelines = getTeamLifelines(team, llMode);
-      const qActiveNow = isQuestionActive();
       const isMyPlayerTeam = !isHost && mySlot && Number(mySlot.teamIdx) === idx;
       const isMyCaptain = Boolean(isMyPlayerTeam && window.TurniejNet?.isCaptain());
       const lifelinesHtml = modeLifelines
         .map((l, lIdx) => {
           const sug = getSuggestionMeta("lifeline", l.id);
           const timing = getLifelineTiming(l);
-          const recNow = (qActiveNow && timing === "during") || (!qActiveNow && timing === "before");
-          const access = !isHost ? getLifelineAccessState(idx, llMode, l) : { allowed: true, reason: "ok", lockCls: "", badgeHtml: "", tip: l.desc || l.name };
-          const hostPhaseLocked = Boolean(isHost && llMode === "numbers" && state.runtime.numbersPhase !== "trade" && !l.used);
+          const access = getLifelineAccessState(idx, llMode, l, { asHost: isHost });
+          const recNow = Boolean(!l.used && access.allowed);
           const canPlayerClick = Boolean(!isHost && access.allowed);
           const lockForPlayer = !isHost && !canPlayerClick;
-          const lockCls = !isHost ? access.lockCls : hostPhaseLocked ? "is-phase-locked" : "";
-          const tip = !isHost
-            ? access.tip
-            : hostPhaseLocked
-            ? "🔒 Koła w Numerkach działają wyłącznie na Stole Targowania (faza 2)!"
-            : l.desc || l.name;
+          const lockCls = !l.used ? access.lockCls : "";
+          const tip = access.tip || l.desc || l.name;
           const rightTagHtml = sug.matches.length
             ? `<span class="lifeline-suggest-tag" style="background:${esc(team.color)};color:${idx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>`
-            : !isHost && access.badgeHtml
+            : access.badgeHtml
             ? access.badgeHtml
-            : hostPhaseLocked
-            ? `<span class="ll-lock-tag is-phase">🔒 Na Targu</span>`
             : getLifelineTimingTag(l, llMode);
           const justAct = isLifelineJustActivated(idx, llMode, lIdx);
           return `
@@ -6602,6 +6806,7 @@
     SoundFX.flip();
     saveState();
     renderScoreboardBar();
+    renderPlayersDocks();
     renderAuction();
   }
 
@@ -9302,29 +9507,21 @@
         ).join("");
 
         const modeLL = getTeamLifelines(team, llMode);
-        const qActiveNow = isQuestionActive();
         const lifelinesHtml = modeLL
           .map((l, lIdx) => {
             const sug = getSuggestionMeta("lifeline", l.id);
             const timing = getLifelineTiming(l);
-            const recNow = (qActiveNow && timing === "during") || (!qActiveNow && timing === "before");
-            const access = !isHost ? getLifelineAccessState(tIdx, llMode, l) : { allowed: true, reason: "ok", lockCls: "", badgeHtml: "", tip: l.desc || l.name };
-            const hostPhaseLocked = Boolean(isHost && llMode === "numbers" && state.runtime.numbersPhase !== "trade" && !l.used);
+            const access = getLifelineAccessState(tIdx, llMode, l, { asHost: isHost });
+            const recNow = Boolean(!l.used && access.allowed);
             const canPlayerClick = Boolean(!isHost && access.allowed);
             const lockForPlayer = !isHost && !canPlayerClick;
-            const lockCls = !isHost ? access.lockCls : hostPhaseLocked ? "is-phase-locked" : "";
+            const lockCls = !l.used ? access.lockCls : "";
             const justAct = isLifelineJustActivated(tIdx, llMode, lIdx);
-            const tip = !isHost
-              ? access.tip
-              : hostPhaseLocked
-              ? "🔒 Koła w Numerkach działają wyłącznie na Stole Targowania (faza 2)!"
-              : l.desc || l.name;
+            const tip = access.tip || l.desc || l.name;
             const rightTagHtml = sug.matches.length
               ? `<span class="lifeline-suggest-tag" style="background:${esc(team.color)};color:${tIdx === 0 ? "#070c16" : "#fff"}">${esc(team.icon)} UŻYJ!</span>`
-              : !isHost && access.badgeHtml
+              : access.badgeHtml
               ? access.badgeHtml
-              : hostPhaseLocked
-              ? `<span class="ll-lock-tag is-phase">🔒 Na Targu</span>`
               : getLifelineTimingTag(l, llMode);
             return `
               <button class="lifeline-pill ll-${timing} ${recNow ? "is-recommended-now" : ""} ${l.used ? "used" : ""} ${canPlayerClick ? "is-player-usable" : ""} ${lockCls} ${justAct ? "just-activated" : ""} ${sug.cls}" data-toggle-lifeline="${tIdx}:${llMode}:${lIdx}" ${lockForPlayer ? "disabled" : ""} title="${esc(tip)}">
@@ -9790,7 +9987,7 @@
       else toast(msg, "#fbbf24");
     };
     if (fromPlayer) {
-      // Gracz (wyłącznie Kapitan!) może aktywować TYLKO w swojej turze / fazie i NIGDY nie może odklikać zużytego koła!
+      // Gracz (wyłącznie Kapitan!) może aktywować TYLKO w swojej turze / fazie / timingu PRZED-W TRAKCIE i NIGDY nie może odklikać zużytego koła!
       const access = getLifelineAccessState(tIdx, resolvedMode, ll, { viewerTeamIdx: tIdx, viewerIsCaptain: true });
       if (!access.allowed) {
         if (access.reason === "turn-locked" || access.reason === "phase-locked") {
@@ -9806,9 +10003,21 @@
         notifyReject(`🛡️ ${team.name}: Tarcza jest już aktywna!`);
         return false;
       }
-    } else if (!ll.used && resolvedMode === "numbers" && state.runtime.numbersPhase !== "trade") {
-      notifyReject("🔒 Koła w Numerkach są dostępne wyłącznie na Stole Targowania (faza 2)!");
-      return false;
+    } else if (!ll.used) {
+      // Host również respektuje zasady PRZED / W TRAKCIE oraz fazy Targu przy aktywacji koła!
+      const hostAccess = getLifelineAccessState(tIdx, resolvedMode, ll, { asHost: true });
+      if (!hostAccess.allowed) {
+        notifyReject(hostAccess.tip);
+        return false;
+      }
+      if (isDoubleLifeline(ll) && getTeamMultiplier(tIdx) === 2) {
+        notifyReject(`⚡ ${team.name}: Mnożnik 2× jest już aktywny!`);
+        return false;
+      }
+      if (isShieldLifeline(ll) && hasTeamShield(tIdx)) {
+        notifyReject(`🛡️ ${team.name}: Tarcza jest już aktywna!`);
+        return false;
+      }
     }
 
     let wasActivated = false;
@@ -9926,6 +10135,8 @@
             if (trapIdx >= 0) {
               state.runtime.activeHintUsed = { teamIdx: tIdx, label: `${whoLabel}: ${ll.name}` };
               ls.items[trapIdx].eliminated = true;
+              const elimAct = `${ls.kind === "vaults4" ? "vault" : "chest"}:${trapIdx}`;
+              if (ls.pendingAct === elimAct) ls.pendingAct = null;
               announceAll(`💡 ${whoLabel}: wyeliminowano pułapkę (#${trapIdx + 1})!`, "#fbbf24", "lifeline");
               announcedPublic = true;
             } else {
@@ -10951,6 +11162,7 @@
       }
       saveState();
       renderFourClues();
+      renderPlayersDocks();
       return;
     }
     if (target.dataset.clueHide !== undefined) {
@@ -10961,6 +11173,7 @@
       SoundFX.click();
       saveState();
       renderFourClues();
+      renderPlayersDocks();
       return;
     }
 
@@ -11312,9 +11525,23 @@
       renderEditor();
       return;
     }
-    // INTERAKTYWNE MINI-GRY SZCZĘŚCIA + 1-KLIKOWE ZATWIERDZENIE WYNIKU
+    // INTERAKTYWNE MINI-GRY SZCZĘŚCIA (Kapitan zaznacza sejf/skrzynię/opcję, Host zatwierdza i otwiera!)
+    if (target.dataset.luckConfirm) {
+      if (!window.TurniejNet?.isHost()) return;
+      const act = state.runtime.luckState?.pendingAct;
+      if (act) playLuckGameAction(act);
+      return;
+    }
     if (target.dataset.luckAct) {
-      playLuckGameAction(target.dataset.luckAct);
+      const act = target.dataset.luckAct;
+      if (!window.TurniejNet?.isHost()) {
+        if (canLocalCaptainControlQuestion()) {
+          SoundFX.click();
+          window.TurniejNet.sendCaptainAnswerInput({ kind: "luck-pick", act });
+        }
+        return;
+      }
+      playLuckGameAction(act);
       return;
     }
     if (target.dataset.autoFinishBingo) {
@@ -12517,6 +12744,7 @@
     SoundFX.click();
     saveState();
     renderFourClues();
+    renderPlayersDocks();
     if (state.runtime.spotlight) renderSpotlight();
   });
   $("#btn-clues-next").addEventListener("click", () => {
@@ -12532,6 +12760,7 @@
     SoundFX.flip();
     saveState();
     renderFourClues();
+    renderPlayersDocks();
     if (state.runtime.spotlight) renderSpotlight();
   });
   $("#btn-clues-hide-all").addEventListener("click", () => {
@@ -12545,6 +12774,7 @@
     SoundFX.click();
     saveState();
     renderFourClues();
+    renderPlayersDocks();
     if (state.runtime.spotlight) renderSpotlight();
   });
 
@@ -12574,6 +12804,7 @@
     autoResetTimerIfIdle();
     saveState();
     renderScoreboardBar();
+    renderPlayersDocks();
     renderLobby();
     renderAuction();
   });
@@ -12605,6 +12836,7 @@
     autoResetTimerIfIdle();
     saveState();
     renderScoreboardBar();
+    renderPlayersDocks();
     renderLobby();
     renderAuction();
   });
@@ -12754,6 +12986,10 @@
           ? state.config.auction.categories.find((c) => c.id === state.runtime.auctionActiveCatId)
           : null;
         if (activeItem) {
+          if (hasLuckGame(activeItem) && state.runtime.luckState && !state.runtime.luckState.resolved && state.runtime.luckState.pendingAct) {
+            playLuckGameAction(state.runtime.luckState.pendingAct);
+            return;
+          }
           if (hasTrueFalse(activeItem) && state.runtime.tfSelected) {
             const cor = String(activeItem.tfAnswer || "").toLowerCase();
             if (cor === "true" || cor === "false") {
