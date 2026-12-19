@@ -1,5 +1,5 @@
 // ============================================================================
-// KONFIGURACJA TURNIEJU O GRACH
+// KONFIGURACJA TURNIEJU WIEDZY
 // Możesz edytować ten plik ręcznie LUB wygodnie przez przycisk "⚙️ Edytor" na stronie!
 // ============================================================================
 
@@ -8,6 +8,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
     title: "TURNIEJ WIEDZY",
     subtitle: "Wielki Pojedynek Drużyn",
     answerTimerSeconds: 30,
+    fourCluesTimerSeconds: 15,
     answerTimerAutoStart: true,
     answerTimerAutoFail: true,
     host: {
@@ -95,53 +96,97 @@ window.DEFAULT_TOURNAMENT_DATA = {
   ],
 
   // ==========================================================================
-  // GRA 1 & 2: BINGO (7 kategorii x 7 progów punktowych, środek = FREE)
+  // GRA 1 & 2: BINGO (7 kategorii x 7 progów punktowych, środek = FREE, bonus co 4 pola w linii!)
   // ==========================================================================
   bingo: {
-    schemaVersion: 6,
+    schemaVersion: 7,
     bingoLineBonus: 50,
-    bonusEveryCells: 5,
+    bonusEveryCells: 4,
     bingoCellBonus: 25,
     maxStealsPerTeam: 3,
     hiddenModifiersCount: 3,
-    categories: ["Gry", "Szczęście", "Anime", "Filmy i Seriale", "Fizyka", "Ciekawostki", "Matematyka"],
+    categories: [
+      "Gry i Esport",
+      "Szczęście",
+      "Historia i Mitologia",
+      "Kino, Seriale i Muzyka",
+      "Geografia i Świat",
+      "Technologia i Przyroda",
+      "Matematyka i Fizyka"
+    ],
     pointTiers: [5, 10, 15, 20, 25, 30, 35],
     // Komórki indeksowane jako "row-col" (0..6, 0..6)
-    // Zbalansowany rozkład typów pytań:
-    // - Proste (5-15 pkt): 14 otwartych (BEZ ABCD) + 4 Prawda/Fałsz (tfAnswer)
-    // - Trudne (20-35 pkt): 13 ABCD (4-5 opcji) + 4 Kolejnościowe (orderItems) + 3 Połącz w pary (matchPairs) + 3 Strzał w cel (estimate)
-    // Pole "3-3" (20 pkt, Filmy i Seriale) to domyślnie FREE
+    // Zbalansowany rozkład typów pytań (41 pól wiedzy + 7 Szczęście + 1 FREE = 49):
+    // - Proste (5-15 pkt, wiersze 0-2): 13 otwartych (BEZ ABCD) + 5 Prawda/Fałsz (tfAnswer)
+    // - Trudne (20-35 pkt, wiersze 3-6): 11 ABCD (4-5 opcji) + 4 Kolejnościowe (orderItems) + 4 Połącz w pary (matchPairs) + 4 Strzał w cel (estimate)
+    // - Pole "3-3" (20 pkt, Kino, Seriale i Muzyka) to domyślnie FREE
     cells: {
-      // --- GRY (col 0) ---
-      "0-0": { question: "Jak nazywa się główny bohater serii gier Wiedźmin?", answer: "Geralt z Rivii", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "1-0": { question: "PRAWDA czy FAŁSZ: Pierwsza publiczna wersja gry Minecraft pojawiła się przed rokiem 2010.", answer: "PRAWDA — Minecraft Classic zadebiutował w maju 2009 roku!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "2-0": { question: "Jak nazywa się waluta używana w świecie gier Fallout?", answer: "Kapsle (Bottle Caps)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "3-0": { question: "Jak nazywa się fikcyjne miasto z GTA: San Andreas wzorowane na Los Angeles?", answer: "Los Santos", options: ["Vice City", "Liberty City", "Los Santos", "San Fierro", "Las Venturas"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      // --- GRY I ESPORT (col 0) ---
+      "0-0": {
+        question: "Jak nazywa się kultowy czerwony hydraulik — najsłynniejsza maskotka firmy Nintendo?",
+        answer: "Mario",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "1-0": {
+        question: "PRAWDA czy FAŁSZ: W grze Counter-Strike bomba C4 podkładana przez terrorystów wybucha po dokładnie 60 sekundach od uzbrojenia w standardowym meczu turniejowym.",
+        answer: "FAŁSZ — standardowy czas detonacji C4 w trybie turniejowym wynosi 40 sekund!",
+        tfAnswer: "false",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "2-0": {
+        question: "Jak nazywa się główna mapa w trybie 5 na 5 w grze League of Legends?",
+        answer: "Summoner's Rift",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "3-0": {
+        question: "Które miasto w Polsce przez lata gościło legendarny turniej esportowy Intel Extreme Masters (IEM) w hali Spodek?",
+        answer: "Katowice",
+        options: ["Kraków", "Wrocław", "Katowice", "Gdańsk"],
+        correctOption: "C",
+        mediaType: "none",
+        mediaUrl: ""
+      },
       "4-0": {
-        question: "Ułóż te kultowe gry chronologicznie — od NAJSTARSZEJ do NAJNOWSZEJ premiery!",
-        answer: "1. Tetris (1984)\n2. Half-Life (1998)\n3. Minecraft (2009)\n4. Elden Ring (2022)",
+        question: "Ułóż te gry studia Rockstar Games chronologicznie — od NAJSTARSZEJ premiery!",
+        answer: "1. Bully (2006)\n2. Red Dead Redemption (2010)\n3. Grand Theft Auto V (2013)\n4. Red Dead Redemption 2 (2018)",
         orderHint: "Od najstarszej do najnowszej premiery",
-        orderItems: ["Tetris", "Half-Life", "Minecraft", "Elden Ring"],
+        orderItems: ["Bully", "Red Dead Redemption", "Grand Theft Auto V", "Red Dead Redemption 2"],
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
       "5-0": {
-        question: "Połącz kultową grę ze studiem, które ją stworzyło!",
-        answer: "Elden Ring ⇄ FromSoftware\nWiedźmin 3 ⇄ CD Projekt Red\nHalf-Life 2 ⇄ Valve\nBaldur's Gate 3 ⇄ Larian Studios",
+        question: "Połącz kultową postać z gry komputerowej z serią, z której pochodzi!",
+        answer: "Master Chief ⇄ Halo\nCommander Shepard ⇄ Mass Effect\nLara Croft ⇄ Tomb Raider\nSolid Snake ⇄ Metal Gear",
         matchPairs: [
-          { left: "Elden Ring", right: "FromSoftware" },
-          { left: "Wiedźmin 3", right: "CD Projekt Red" },
-          { left: "Half-Life 2", right: "Valve" },
-          { left: "Baldur's Gate 3", right: "Larian Studios" }
+          { left: "Master Chief", right: "Halo" },
+          { left: "Commander Shepard", right: "Mass Effect" },
+          { left: "Lara Croft", right: "Tomb Raider" },
+          { left: "Solid Snake", right: "Metal Gear" }
         ],
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
-      "6-0": { question: "Podaj dokładną nazwę silnika graficznego Valve stworzonego na potrzeby Half-Life 2 (2004).", answer: "Source Engine", options: ["CryEngine", "Unreal Engine 2", "Source Engine", "id Tech 4", "GoldSrc"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      "6-0": {
+        question: "Która polska drużyna Counter-Strike: Global Offensive w 2014 roku wygrała turniej rangi Major EMS One Katowice w Spodku, pokonując w finale Ninjas in Pyjamas?",
+        answer: "Virtus.pro (tzw. Złota Piątka: NEO, TaZ, pashaBiceps, Snax, byali)",
+        options: ["Virtus.pro", "AGO Esports", "Team Kinguin", "ENCE", "9INE"],
+        correctOption: "A",
+        mediaType: "none",
+        mediaUrl: ""
+      },
 
       // --- SZCZĘŚCIE (col 1 — 100% interaktywne mini-gry z automatycznym rozliczaniem!) ---
       "0-1": { question: "🪙 RZUT MONETĄ: Wybierz Orła lub Reszkę — trafienie daje +5 PKT!", answer: "Automatyczny rzut monetą", luckGame: { kind: "coin" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
@@ -152,144 +197,396 @@ window.DEFAULT_TOURNAMENT_DATA = {
       "5-1": { question: "⚖️ PEWNIAK CZY RYZYKO?: Zgarnij bezpieczne +15 PKT od razu ALBO zagraj 50/50 o pełne +30 PKT!", answer: "Automatyczne rozliczenie decyzji", luckGame: { kind: "safe_or_risk", safePts: 15 }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
       "6-1": { question: "💎 4 ZŁOTE SEJFY (JACKPOT): Wybierz sejf! W środku: +35 PKT, +20 PKT, 0 PKT albo bomba -35 PKT!", answer: "Automatyczne otwarcie sejfu", luckGame: { kind: "vaults4" }, options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
 
-      // --- ANIME (col 2) ---
-      "0-2": { question: "Jak nazywa się główny bohater anime One Piece, marzący o zostaniu Królem Piratów?", answer: "Monkey D. Luffy", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "1-2": { question: "PRAWDA czy FAŁSZ: W anime „Death Note” bóg śmierci Ryuk ma obsesję na punkcie bananów.", answer: "FAŁSZ — Ryuk uwielbia jabłka!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "2-2": { question: "Jak brzmi nazwa techniki Naruto tworzącej jego klony cienia?", answer: "Kage Bunshin no Jutsu", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "3-2": { question: "Jak nazywa się Stand Jotaro Kujo z JoJo's Bizarre Adventure?", answer: "Star Platinum", options: ["The World", "Crazy Diamond", "Gold Experience", "Star Platinum"], correctOption: "D", mediaType: "none", mediaUrl: "" },
+      // --- HISTORIA I MITOLOGIA (col 2) ---
+      "0-2": {
+        question: "Jak nazywał się grecki bóg mórz i oceanów, którego symbolem był trójząb?",
+        answer: "Posejdon",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "1-2": {
+        question: "W którym roku odbyła się słynna bitwa pod Grunwaldem?",
+        answer: "1410",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "2-2": {
+        question: "PRAWDA czy FAŁSZ: Kleopatra VII, ostatnia władczyni starożytnego Egiptu, żyła czasowo bliżej lądowania człowieka na Księżycu (1969) niż budowy Wielkiej Piramidy w Gizie.",
+        answer: "PRAWDA — Wielka Piramida powstała ok. 2560 r. p.n.e., a Kleopatra zmarła w 30 r. p.n.e.!",
+        tfAnswer: "true",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "3-2": {
+        question: "Który wódz kartagiński podczas drugiej wojny punickiej przeprowadził swoją armię wraz ze słoniami bojowymi przez Alpy do Italii?",
+        answer: "Hannibal Barkas",
+        options: ["Scypion Afrykański", "Juliusz Cezar", "Aleksander Wielki", "Hannibal Barkas"],
+        correctOption: "D",
+        mediaType: "none",
+        mediaUrl: ""
+      },
       "4-2": {
-        question: "Połącz bohatera z serią anime, z której pochodzi!",
-        answer: "Monkey D. Luffy ⇄ One Piece\nLight Yagami ⇄ Death Note\nJotaro Kujo ⇄ JoJo's Bizarre Adventure\nEren Yeager ⇄ Attack on Titan",
-        matchPairs: [
-          { left: "Monkey D. Luffy", right: "One Piece" },
-          { left: "Light Yagami", right: "Death Note" },
-          { left: "Jotaro Kujo", right: "JoJo's Bizarre Adventure" },
-          { left: "Eren Yeager", right: "Attack on Titan" }
+        question: "Ułóż te wielkie wydarzenia historii świata chronologicznie — od NAJSTARSZEGO do NAJNOWSZEGO!",
+        answer: "1. Upadek Cesarstwa Zachodniorzymskiego (476)\n2. Wyprawa Krzysztofa Kolumba do Ameryki (1492)\n3. Wybuch rewolucji francuskiej (1789)\n4. Upadek muru berlińskiego (1989)",
+        orderHint: "Od najstarszego do najnowszego wydarzenia",
+        orderItems: [
+          "Upadek Cesarstwa Zachodniorzymskiego",
+          "Wyprawa Krzysztofa Kolumba do Ameryki",
+          "Wybuch rewolucji francuskiej",
+          "Upadek muru berlińskiego"
         ],
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
-      "5-2": { question: "Kto jest autorem legendarnej mangi dark fantasy 'Berserk'?", answer: "Kentaro Miura", options: ["Eiichiro Oda", "Kentaro Miura", "Akira Toriyama", "Hajime Isayama", "Takehiko Inoue"], correctOption: "B", mediaType: "none", mediaUrl: "" },
-      "6-2": { question: "W jakiej dzielnicy Tokio rozgrywa się główna akcja anime Steins;Gate?", answer: "Akihabara", options: ["Shibuya", "Shinjuku", "Akihabara", "Ikebukuro", "Asakusa"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      "5-2": {
+        question: "STRZAŁ W CEL: Ile lat trwała faktycznie tzw. wojna stuletnia między Anglią a Francją (1337–1453)?",
+        answer: "116 lat (1337–1453) • margines ±10 lat",
+        estimate: { target: 116, tolerance: 10, unit: "lat", min: 60, max: 180 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "6-2": {
+        question: "Jak nazywał się w mitologii nordyckiej gigantyczny jesion — Drzewo Świata łączące dziewięć krain kosmosu?",
+        answer: "Yggdrasil",
+        options: ["Bifrost", "Valhalla", "Mjolnir", "Jotunheim", "Yggdrasil"],
+        correctOption: "E",
+        mediaType: "none",
+        mediaUrl: ""
+      },
 
-      // --- FILMY I SERIALE (col 3) ---
-      "0-3": { question: "Jak nazywa się nauczyciel chemii z serialu Breaking Bad?", answer: "Walter White (Heisenberg)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "1-3": { question: "Jakiego koloru pigułkę wybiera Neo w filmie Matrix?", answer: "Czerwoną", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "2-3": { question: "Jak nazywa się równoległy, mroczny wymiar w serialu Stranger Things?", answer: "Upside Down (Druga Strona)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "3-3": { isFree: true, question: "POLE NEUTRALNE FREE — Liczy się OBU drużynom do linii Bingo oraz bonusu za pola!", answer: "FREE!", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
+      // --- KINO, SERIALE I MUZYKA (col 3) ---
+      "0-3": {
+        question: "Jak nazywa się słynny brytyjski zespół rockowy, którego charyzmatycznym wokalistą był Freddie Mercury?",
+        answer: "Queen",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "1-3": {
+        question: "PRAWDA czy FAŁSZ: Album „Thriller” Michaela Jacksona z 1982 roku jest najlepiej sprzedającym się albumem muzycznym wszech czasów.",
+        answer: "PRAWDA — szacowana sprzedaż przekracza 70 milionów egzemplarzy na całym świecie!",
+        tfAnswer: "true",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "2-3": {
+        question: "Jak nazywa się fikcyjny detektyw mieszkający przy Baker Street 221B w Londynie, bohater wielu filmów i seriali?",
+        answer: "Sherlock Holmes",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "3-3": {
+        isFree: true,
+        question: "POLE NEUTRALNE FREE — Liczy się OBU drużynom do linii Bingo oraz bonusu za pola!",
+        answer: "FREE!",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
       "4-3": {
-        question: "Ułóż te filmy i seriale chronologicznie — od NAJSTARSZEJ premiery!",
-        answer: "1. Matrix (1999)\n2. Breaking Bad (2008)\n3. Gra o Tron (2011)\n4. Stranger Things (2016)",
-        orderHint: "Od najstarszej do najnowszej premiery",
-        orderItems: ["Matrix", "Breaking Bad", "Gra o Tron", "Stranger Things"],
+        question: "Połącz wybitnego kompozytora muzyki filmowej z produkcją, do której stworzył kultową ścieżkę dźwiękową!",
+        answer: "John Williams ⇄ Park Jurajski\nHans Zimmer ⇄ Interstellar\nEnnio Morricone ⇄ Dobry, zły i brzydki\nAlan Silvestri ⇄ Powrót do przyszłości",
+        matchPairs: [
+          { left: "John Williams", right: "Park Jurajski" },
+          { left: "Hans Zimmer", right: "Interstellar" },
+          { left: "Ennio Morricone", right: "Dobry, zły i brzydki" },
+          { left: "Alan Silvestri", right: "Powrót do przyszłości" }
+        ],
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
       "5-3": {
-        question: "STRZAŁ W CEL: Ile minut trwa kinowa wersja filmu „Avengers: Koniec gry” (Endgame)?",
-        answer: "181 minut (3 godz. 1 min) • margines ±15 min",
-        estimate: { target: 181, tolerance: 15, unit: "min", min: 90, max: 260 },
+        question: "STRZAŁ W CEL: Ile klawiszy (białych i czarnych łącznie) posiada standardowy współczesny fortepian koncertowy?",
+        answer: "88 klawiszy (52 białe i 36 czarnych) • margines ±6",
+        estimate: { target: 88, tolerance: 6, unit: "klawiszy", min: 40, max: 130 },
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
-      "6-3": { question: "Który reżyser posiada absolutny rekord liczby nominacji do Oscara za najlepszą reżyserię (12 nominacji)?", answer: "William Wyler", options: ["Steven Spielberg", "Martin Scorsese", "William Wyler", "Alfred Hitchcock", "Billy Wilder"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      "6-3": {
+        question: "Który polski film w reżyserii Pawła Pawlikowskiego zdobył w 2015 roku Oscara dla najlepszego filmu nieanglojęzycznego?",
+        answer: "Ida (2013, Oscar w 2015 roku)",
+        options: ["Zimna wojna", "Ida", "Boże Ciało", "Katyń", "W ciemności"],
+        correctOption: "B",
+        mediaType: "none",
+        mediaUrl: ""
+      },
 
-      // --- FIZYKA (col 4) ---
-      "0-4": { question: "W jakiej jednostce układu SI mierzymy siłę?", answer: "Niuton (N)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "1-4": { question: "W jakiej temperaturze (w °C) wrze czysta woda przy normalnym ciśnieniu atmosferycznym?", answer: "100°C", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "2-4": { question: "PRAWDA czy FAŁSZ: Dźwięk rozchodzi się znacznie szybciej w wodzie niż w powietrzu.", answer: "PRAWDA — ok. 1480 m/s w wodzie wobec ok. 343 m/s w powietrzu!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "3-4": { question: "Które prawo fizyki wyjaśnia siłę wyporu sprawiającą, że stalowy statek unosi się na wodzie?", answer: "Prawo Archimedesa", options: ["Prawo Pascala", "Prawo Archimedesa", "Prawo Ohma", "Prawo Bernoulliego"], correctOption: "B", mediaType: "none", mediaUrl: "" },
-      "4-4": { question: "Ile dokładnie wynosi temperatura zera absolutnego (0 K) w skali Celsjusza?", answer: "-273,15°C", options: ["-196,5°C", "-235,0°C", "-273,15°C", "-312,8°C", "-459,67°C"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      // --- GEOGRAFIA I ŚWIAT (col 4) ---
+      "0-4": {
+        question: "Jak nazywa się stolica Japonii?",
+        answer: "Tokio",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "1-4": {
+        question: "Przez jaki kontynent przepływa Amazonka — największa pod względem objętości wody rzeka świata?",
+        answer: "Ameryka Południowa",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "2-4": {
+        question: "PRAWDA czy FAŁSZ: Stolicą Australii jest Sydney.",
+        answer: "FAŁSZ — stolicą Australii jest Canberra!",
+        tfAnswer: "false",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "3-4": {
+        question: "Które miasto leży jednocześnie na dwóch kontynentach — w Europie i w Azji — rozdzielone cieśniną Bosfor?",
+        answer: "Stambuł",
+        options: ["Stambuł", "Kair", "Ateny", "Baku"],
+        correctOption: "A",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "4-4": {
+        question: "Ułóż te cztery oceany Ziemi od NAJWIĘKSZEGO do NAJMNIEJSZEGO pod względem powierzchni!",
+        answer: "1. Ocean Spokojny (~165 mln km²)\n2. Ocean Atlantycki (~106 mln km²)\n3. Ocean Indyjski (~70 mln km²)\n4. Ocean Arktyczny (~14 mln km²)",
+        orderHint: "Od największego do najmniejszego oceanu",
+        orderItems: ["Ocean Spokojny", "Ocean Atlantycki", "Ocean Indyjski", "Ocean Arktyczny"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
       "5-4": {
-        question: "Ułóż fale elektromagnetyczne od NAJDŁUŻSZEJ do NAJKRÓTSZEJ długości fali (rosnąca energia)!",
-        answer: "1. Fale radiowe\n2. Podczerwień\n3. Światło widzialne\n4. Promieniowanie gamma",
-        orderHint: "Od najdłuższej fali do najkrótszej (rosnąca energia)",
-        orderItems: ["Fale radiowe", "Podczerwień", "Światło widzialne", "Promieniowanie gamma"],
+        question: "STRZAŁ W CEL: Ile kilometrów długości (w przybliżeniu) liczy Wisła — najdłuższa rzeka Polski?",
+        answer: "ok. 1047 km • margines ±100 km",
+        estimate: { target: 1047, tolerance: 100, unit: "km", min: 500, max: 1800 },
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
       "6-4": {
-        question: "STRZAŁ W CEL: Ile przybliżonych sekund potrzebuje światło, aby dotrzeć ze Słońca na Ziemię?",
-        answer: "ok. 499 sekund (8 min 19 s) • margines ±60 s",
-        estimate: { target: 499, tolerance: 60, unit: "s", min: 100, max: 900 },
+        question: "Które państwo świata posiada najdłuższą linię brzegową ze wszystkich krajów na Ziemi?",
+        answer: "Kanada (ponad 202 tys. km linii brzegowej)",
+        options: ["Rosja", "Indonezja", "Australia", "Kanada", "Norwegia"],
+        correctOption: "D",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- TECHNOLOGIA I PRZYRODA (col 5) ---
+      "0-5": {
+        question: "Jak nazywa się gaz stanowiący około 78% składu ziemskiej atmosfery?",
+        answer: "Azot",
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
-
-      // --- CIEKAWOSTKI (col 5) ---
-      "0-5": { question: "Jaki naturalny, słodki produkt spożywczy praktycznie nigdy się nie psuje (znajdowano go w grobowcach faraonów)?", answer: "Miód", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "1-5": { question: "PRAWDA czy FAŁSZ: Ośmiornica ma trzy serca.", answer: "PRAWDA — dwa pompują krew do skrzeli, a jedno do reszty ciała!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "2-5": { question: "Jakie zwierzę widnieje w oficjalnym logo przeglądarki Firefox?", answer: "Panda mała / czerwona (nie lis rudy!)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "3-5": { question: "Dlaczego po zjedzeniu ostrej papryczki chili picie zimnej wody nie łagodzi pieczenia?", answer: "Kapsaicyna nie rozpuszcza się w wodzie, tylko w tłuszczach i kazeinie w mleku", options: ["Woda podnosi temperaturę chili", "Kapsaicyna nie rozpuszcza się w wodzie, tylko w tłuszczach", "Chili reaguje chemicznie z tlenem", "Zimna woda zamyka kubki smakowe"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      "1-5": {
+        question: "PRAWDA czy FAŁSZ: Gepard jest najszybszym zwierzęciem lądowym na świecie, potrafiącym przekroczyć w sprincie 100 km/h.",
+        answer: "PRAWDA — gepard w krótkim pościgu rozpędza się nawet do ok. 110–120 km/h!",
+        tfAnswer: "true",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "2-5": {
+        question: "Jaki trzyliterowy skrót oznacza pamięć operacyjną komputera o dostępie swobodnym, której zawartość znika po wyłączeniu zasilania?",
+        answer: "RAM (Random Access Memory)",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "3-5": {
+        question: "Który skrót w sieciach komputerowych oznacza system odpowiedzialny za tłumaczenie nazw domen (np. example.com) na numeryczne adresy IP?",
+        answer: "DNS (Domain Name System)",
+        options: ["HTTP", "SMTP", "DNS", "FTP"],
+        correctOption: "C",
+        mediaType: "none",
+        mediaUrl: ""
+      },
       "4-5": {
-        question: "Ułóż te przełomowe wynalazki chronologicznie — od NAJSTARSZEGO do NAJNOWSZEGO!",
-        answer: "1. Prasa drukarska Gutenberga (~1450)\n2. Żarówka Edisona (1879)\n3. Samolot braci Wright (1903)\n4. Pierwszy iPhone (2007)",
-        orderHint: "Od najstarszego do najnowszego wynalazku",
-        orderItems: ["Prasa drukarska Gutenberga", "Żarówka Edisona", "Samolot braci Wright", "Pierwszy iPhone"],
-        options: [],
-        correctOption: "",
-        mediaType: "none",
-        mediaUrl: ""
-      },
-      "5-5": {
-        question: "STRZAŁ W CEL: Ile kości ma przeciętny dorosły człowiek?",
-        answer: "206 kości • margines ±20",
-        estimate: { target: 206, tolerance: 20, unit: "kości", min: 100, max: 320 },
-        options: [],
-        correctOption: "",
-        mediaType: "none",
-        mediaUrl: ""
-      },
-      "6-5": { question: "Jaki związek chemiczny w krwi ośmiornicy (zamiast żelaza w hemoglobinie) nadaje jej niebieski kolor?", answer: "Hemocyjanina (zawierająca miedź)", options: ["Hemoglobina", "Hemocyjanina (miedź)", "Chlorofil", "Mioglobina", "Bilirubina"], correctOption: "B", mediaType: "none", mediaUrl: "" },
-
-      // --- MATEMATYKA (col 6) ---
-      "0-6": { question: "Ile wynosi 12 × 12?", answer: "144", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "1-6": { question: "Ile stopni wynosi suma kątów wewnętrznych w każdym trójkącie na płaszczyźnie?", answer: "180°", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "2-6": { question: "Jaka jest jedyna parzysta liczba pierwsza?", answer: "2", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      "3-6": { question: "Ile wynosi 2 do potęgi 10 (2^10)?", answer: "1024", options: ["512", "1000", "1024", "2048"], correctOption: "C", mediaType: "none", mediaUrl: "" },
-      "4-6": {
-        question: "Połącz działanie matematyczne z jego dokładnym wynikiem!",
-        answer: "√169 ⇄ 13\n2⁵ ⇄ 32\n4! ⇄ 24\n7² ⇄ 49",
-        matchPairs: [
-          { left: "√169", right: "13" },
-          { left: "2⁵", right: "32" },
-          { left: "4!", right: "24" },
-          { left: "7²", right: "49" }
+        question: "Ułóż te przełomowe etapy rozwoju internetu i technologii cyfrowych chronologicznie — od NAJSTARSZEGO!",
+        answer: "1. Powstanie World Wide Web (1989/1991)\n2. Start wyszukiwarki Google (1998)\n3. Uruchomienie YouTube (2005)\n4. Premiera ChatGPT (2022)",
+        orderHint: "Od najstarszego do najnowszego wydarzenia",
+        orderItems: [
+          "Powstanie World Wide Web (WWW)",
+          "Start wyszukiwarki Google",
+          "Uruchomienie YouTube",
+          "Premiera ChatGPT"
         ],
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
-      "5-6": { question: "Podaj 5 pierwszych cyfr po przecinku liczby Pi (3,...).", answer: "14159 (3,14159)", options: ["14159", "14195", "14519", "14152", "14259"], correctOption: "A", mediaType: "none", mediaUrl: "" },
-      "6-6": { question: "Ile wynosi wartość liczby Eulera (e) w przybliżeniu do trzech miejsc po przecinku?", answer: "2,718", options: ["2,414", "2,618", "2,718", "2,817", "3,142"], correctOption: "C", mediaType: "none", mediaUrl: "" }
+      "5-5": {
+        question: "Połącz pierwiastek chemiczny z jego oficjalnym symbolem w układzie okresowym!",
+        answer: "Złoto ⇄ Au\nSrebro ⇄ Ag\nŻelazo ⇄ Fe\nPotas ⇄ K",
+        matchPairs: [
+          { left: "Złoto", right: "Au" },
+          { left: "Srebro", right: "Ag" },
+          { left: "Żelazo", right: "Fe" },
+          { left: "Potas", right: "K" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "6-5": {
+        question: "Który ssak — oprócz kolczatki — składa jaja zamiast rodzić żywe młode i należy do rzędu stekowców?",
+        answer: "Dziobak (Ornithorhynchus anatinus)",
+        options: ["Pancernik", "Kretoszczur", "Wombat", "Łuskowiec", "Dziobak"],
+        correctOption: "E",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- MATEMATYKA I FIZYKA (col 6) ---
+      "0-6": {
+        question: "Ile wynosi wynik działania 15 × 6?",
+        answer: "90",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "1-6": {
+        question: "Jaki angielski uczony sformułował trzy zasady dynamiki oraz prawo powszechnego ciążenia?",
+        answer: "Isaac Newton",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "2-6": {
+        question: "Jak nazywa się w geometrii najdłuższy bok trójkąta prostokątnego, leżący naprzeciwko kąta prostego?",
+        answer: "Przeciwprostokątna",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "3-6": {
+        question: "Jak nazywa się w fizyce bezpośrednie przejście substancji ze stanu stałego w stan gazowy z pominięciem stanu ciekłego (np. u suchego lodu)?",
+        answer: "Sublimacja",
+        options: ["Kondensacja", "Sublimacja", "Resublimacja", "Topnienie"],
+        correctOption: "B",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "4-6": {
+        question: "Połącz słynny wzór z fizyki lub matematyki z tym, co pozwala obliczyć lub opisuje!",
+        answer: "E = mc² ⇄ Energia spoczynkowa masy\na² + b² = c² ⇄ Twierdzenie Pitagorasa\nF = m · a ⇄ Druga zasada dynamiki Newtona\nP = π · r² ⇄ Pole powierzchni koła",
+        matchPairs: [
+          { left: "E = mc²", right: "Energia spoczynkowa masy" },
+          { left: "a² + b² = c²", right: "Twierdzenie Pitagorasa" },
+          { left: "F = m · a", right: "Druga zasada dynamiki Newtona" },
+          { left: "P = π · r²", right: "Pole powierzchni koła" }
+        ],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "5-6": {
+        question: "STRZAŁ W CEL: Ile kilometrów wynosi w przybliżeniu średnia odległość Ziemi od Księżyca?",
+        answer: "ok. 384 400 km • margines ±40 000 km",
+        estimate: { target: 384400, tolerance: 40000, unit: "km", min: 150000, max: 650000 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      "6-6": {
+        question: "Jak nazywa się w fizyce kwantowej zasada sformułowana w 1927 roku, mówiąca że nie można jednocześnie z dowolną dokładnością wyznaczyć położenia i pędu cząstki?",
+        answer: "Zasada nieoznaczoności Heisenberga",
+        options: [
+          "Zakaz Pauliego",
+          "Zasada zachowania pędu",
+          "Efekt fotoelektryczny",
+          "Zasada nieoznaczoności Heisenberga",
+          "Prawo Plancka"
+        ],
+        correctOption: "D",
+        mediaType: "none",
+        mediaUrl: ""
+      }
     },
-    // Pula 30 pytań zapasowych do podmiany W MIEJSCU przez koło „Zmiana Pytania” (bez odkrywania innych pól planszy!)
-    // Każda z 6 kategorii wiedzy ma: 2 pytania proste (tier: "simple" -> 5-15 pkt: otwarte + P/F) oraz 3 trudne (tier: "hard" -> 20-35 pkt: ABCD / Kolejność / Pary / Strzał w cel).
+
+    // Pula 34 pytań zapasowych do podmiany W MIEJSCU przez koło „Zmiana Pytania” (bez odkrywania innych pól planszy!)
+    // Pokrywa wszystkie 7 kategorii (colIdx: 0..6), zarówno proste (tier: "simple") jak i trudne (tier: "hard").
     backupQuestions: [
-      // --- GRY (colIdx: 0) ---
-      { id: "bk_gry_s1", category: "Gry", colIdx: 0, tier: "simple", question: "Jak nazywa się bohater w zielonej tunice ratujący księżniczkę Zeldę w serii gier Nintendo?", answer: "Link", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_gry_s2", category: "Gry", colIdx: 0, tier: "simple", question: "PRAWDA czy FAŁSZ: Pierwsza część serii Grand Theft Auto (1997) miała widok z góry (2D), a nie zza pleców bohatera.", answer: "PRAWDA — dopiero GTA III (2001) przeniosło serię w pełne 3D!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_gry_h1", category: "Gry", colIdx: 0, tier: "hard", question: "Jak nazywa się fikcyjny kontynent, na którym rozgrywa się akcja gry „The Elder Scrolls V: Skyrim”?", answer: "Tamriel", options: ["Azeroth", "Tamriel", "Hyrule", "Lordran", "Runeterra"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      // --- GRY I ESPORT (colIdx: 0) ---
       {
-        id: "bk_gry_h2",
-        category: "Gry",
+        id: "bk_gry_s1",
+        category: "Gry i Esport",
+        colIdx: 0,
+        tier: "simple",
+        question: "Jak nazywa się niebieski jeż — słynna maskotka firmy Sega?",
+        answer: "Sonic (Sonic the Hedgehog)",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_gry_s2",
+        category: "Gry i Esport",
+        colIdx: 0,
+        tier: "simple",
+        question: "PRAWDA czy FAŁSZ: W grze Pac-Man z 1980 roku cztery kolorowe duchy ścigające bohatera mają różne zachowania i własne imiona (Blinky, Pinky, Inky, Clyde).",
+        answer: "PRAWDA — każdy z czterech duchów kieruje się innym algorytmem pościgu!",
+        tfAnswer: "true",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_gry_h1",
+        category: "Gry i Esport",
         colIdx: 0,
         tier: "hard",
-        question: "Ułóż te słynne konsole do gier chronologicznie — od NAJSTARSZEJ światowej premiery!",
-        answer: "1. PlayStation 1 (1994)\n2. Xbox (2001)\n3. Nintendo Wii (2006)\n4. Nintendo Switch (2017)",
-        orderHint: "Od najstarszej do najnowszej konsoli",
-        orderItems: ["PlayStation 1", "Xbox", "Nintendo Wii", "Nintendo Switch"],
+        question: "Jak nazywa się coroczny turniej mistrzostw świata w grze Dota 2 słynący z rekordowych pul nagród współfinansowanych przez społeczność?",
+        answer: "The International",
+        options: ["World Championship", "Six Invitational", "Evo Championship", "The International", "DreamHack Masters"],
+        correctOption: "D",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_gry_h2",
+        category: "Gry i Esport",
+        colIdx: 0,
+        tier: "hard",
+        question: "Ułóż te popularne strzelanki sieciowe chronologicznie — od NAJSTARSZEJ premiery!",
+        answer: "1. Team Fortress 2 (2007)\n2. Overwatch (2016)\n3. Apex Legends (2019)\n4. Valorant (2020)",
+        orderHint: "Od najstarszej do najnowszej premiery",
+        orderItems: ["Team Fortress 2", "Overwatch", "Apex Legends", "Valorant"],
         options: [],
         correctOption: "",
         mediaType: "none",
@@ -297,16 +594,16 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "bk_gry_h3",
-        category: "Gry",
+        category: "Gry i Esport",
         colIdx: 0,
         tier: "hard",
-        question: "Połącz kultową broń lub gadżet z serią gier, z której pochodzi!",
-        answer: "Portal Gun ⇄ Portal\nHidden Blade ⇄ Assassin's Creed\nBlades of Chaos ⇄ God of War\nBuster Sword ⇄ Final Fantasy VII",
+        question: "Połącz znaną grę komputerową z jej gatunkiem!",
+        answer: "StarCraft II ⇄ Strategia czasu rzeczywistego (RTS)\nHollow Knight ⇄ Metroidvania\nCivilization VI ⇄ Strategia turowa 4X\nHades ⇄ Roguelike",
         matchPairs: [
-          { left: "Portal Gun", right: "Portal" },
-          { left: "Hidden Blade", right: "Assassin's Creed" },
-          { left: "Blades of Chaos", right: "God of War" },
-          { left: "Buster Sword", right: "Final Fantasy VII" }
+          { left: "StarCraft II", right: "Strategia czasu rzeczywistego (RTS)" },
+          { left: "Hollow Knight", right: "Metroidvania" },
+          { left: "Civilization VI", right: "Strategia turowa 4X" },
+          { left: "Hades", right: "Roguelike" }
         ],
         options: [],
         correctOption: "",
@@ -314,95 +611,245 @@ window.DEFAULT_TOURNAMENT_DATA = {
         mediaUrl: ""
       },
 
-      // --- ANIME (colIdx: 2) ---
-      { id: "bk_ani_s1", category: "Anime", colIdx: 2, tier: "simple", question: "Jakiego typu Pokémonem jest Pikachu — najsłynniejszy towarzysz Asha Ketchuma?", answer: "Elektrycznym (Electric)", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_ani_s2", category: "Anime", colIdx: 2, tier: "simple", question: "PRAWDA czy FAŁSZ: Film animowany „Spirited Away: W krainie bogów” studia Ghibli zdobył statuetkę Oscara za najlepszy pełnometrażowy film animowany.", answer: "PRAWDA — zdobył Oscara w 2003 roku!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_ani_h1", category: "Anime", colIdx: 2, tier: "hard", question: "Jak nazywa się podstawowa zasada alchemii w anime „Fullmetal Alchemist”, według której aby coś zyskać, trzeba oddać coś o równej wartości?", answer: "Równoważna wymiana (Equivalent Exchange)", options: ["Prawo rezonansu", "Równoważna wymiana", "Zasada karmy", "Pakt krwi", "Harmonia żywiołów"], correctOption: "B", mediaType: "none", mediaUrl: "" },
+      // --- SZCZĘŚCIE (colIdx: 1 — zapasowe pytania o grach losowych i prawdopodobieństwie) ---
       {
-        id: "bk_ani_h2",
-        category: "Anime",
+        id: "bk_szc_s1",
+        category: "Szczęście",
+        colIdx: 1,
+        tier: "simple",
+        question: "Ile oczek znajduje się łącznie na dwóch przeciwległych ściankach standardowej sześciennej kostki do gry?",
+        answer: "7 (1+6, 2+5, 3+4)",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_szc_s2",
+        category: "Szczęście",
+        colIdx: 1,
+        tier: "simple",
+        question: "PRAWDA czy FAŁSZ: W standardowej talii do gry w pokera (bez jokerów) znajdują się 54 karty.",
+        answer: "FAŁSZ — standardowa talia bez jokerów liczy dokładnie 52 karty (4 kolory po 13 kart)!",
+        tfAnswer: "false",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_szc_h1",
+        category: "Szczęście",
+        colIdx: 1,
+        tier: "hard",
+        question: "Ile wynosi dokładnie prawdopodobieństwo wyrzucenia dwóch szóstek naraz przy rzucie dwiema uczciwymi kostkami sześciennymi?",
+        answer: "1/36 (ok. 2,78%)",
+        options: ["1/36", "1/18", "1/12", "1/6", "1/24"],
+        correctOption: "A",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_szc_h2",
+        category: "Szczęście",
+        colIdx: 1,
+        tier: "hard",
+        question: "STRZAŁ W CEL: Ile pól z numerami (wliczając pojedyncze zero) posiada koło tradycyjnej ruletki europejskiej?",
+        answer: "37 pól (liczby od 1 do 36 oraz zielone 0) • margines ±3",
+        estimate: { target: 37, tolerance: 3, unit: "pól", min: 20, max: 60 },
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- HISTORIA I MITOLOGIA (colIdx: 2) ---
+      {
+        id: "bk_his_s1",
+        category: "Historia i Mitologia",
+        colIdx: 2,
+        tier: "simple",
+        question: "Jak nazywał się drewniany podstęp, dzięki któremu Grecy zdobyli oblegany gród Troję?",
+        answer: "Koń trojański",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_his_s2",
+        category: "Historia i Mitologia",
+        colIdx: 2,
+        tier: "simple",
+        question: "PRAWDA czy FAŁSZ: Słynna bitwa pod Termopilami z udziałem spartańskiego króla Leonidasa rozegrała się podczas wojen punickich przeciwko Kartaginie.",
+        answer: "FAŁSZ — bitwa pod Termopilami (480 r. p.n.e.) była starciem Greków z imperium perskim Kserksesa I!",
+        tfAnswer: "false",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_his_h1",
+        category: "Historia i Mitologia",
         colIdx: 2,
         tier: "hard",
-        question: "Ułóż te głośne serie anime chronologicznie — od NAJSTARSZEJ premiery telewizyjnej w Japonii!",
-        answer: "1. Neon Genesis Evangelion (1995)\n2. Cowboy Bebop (1998)\n3. Fullmetal Alchemist: Brotherhood (2009)\n4. Demon Slayer (2019)",
-        orderHint: "Od najstarszej do najnowszej premiery anime",
-        orderItems: ["Neon Genesis Evangelion", "Cowboy Bebop", "Fullmetal Alchemist: Brotherhood", "Demon Slayer"],
-        options: [],
-        correctOption: "",
+        question: "Jak nazywał się w mitologii greckiej przewoźnik dusz zmarłych przez rzekę Styks (lub Acheron) do krainy Hadesu?",
+        answer: "Charon",
+        options: ["Cerber", "Orfeusz", "Tanatos", "Hermes", "Charon"],
+        correctOption: "E",
         mediaType: "none",
         mediaUrl: ""
       },
       {
-        id: "bk_ani_h3",
-        category: "Anime",
+        id: "bk_his_h2",
+        category: "Historia i Mitologia",
         colIdx: 2,
         tier: "hard",
-        question: "Połącz organizację lub szkołę z serią anime, w której występuje!",
-        answer: "Gotei 13 ⇄ Bleach\nNERV ⇄ Neon Genesis Evangelion\nAkademia U.A. ⇄ My Hero Academia\nCzarne Byki ⇄ Black Clover",
+        question: "Połącz starożytną cywilizację ze słynną budowlą lub zabytkiem, który stworzyła!",
+        answer: "Inkowie ⇄ Machu Picchu\nRzymianie ⇄ Koloseum\nGrecy ⇄ Partenon\nNabatejczycy ⇄ Petra",
         matchPairs: [
-          { left: "Gotei 13", right: "Bleach" },
-          { left: "NERV", right: "Neon Genesis Evangelion" },
-          { left: "Akademia U.A.", right: "My Hero Academia" },
-          { left: "Czarne Byki", right: "Black Clover" }
+          { left: "Inkowie", right: "Machu Picchu" },
+          { left: "Rzymianie", right: "Koloseum" },
+          { left: "Grecy", right: "Partenon" },
+          { left: "Nabatejczycy", right: "Petra" }
         ],
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
-
-      // --- FILMY I SERIALE (colIdx: 3) ---
-      { id: "bk_fil_s1", category: "Filmy i Seriale", colIdx: 3, tier: "simple", question: "Jak nazywa się szkoła magii i czarodziejstwa, do której uczęszcza Harry Potter?", answer: "Hogwart", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_fil_s2", category: "Filmy i Seriale", colIdx: 3, tier: "simple", question: "PRAWDA czy FAŁSZ: Pierwszym pełnometrażowym filmem kinowym stworzonym w całości w animacji komputerowej 3D był „Shrek”.", answer: "FAŁSZ — pierwszym był „Toy Story” studia Pixar z 1995 roku (Shrek wyszedł w 2001)!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_fil_h1", category: "Filmy i Seriale", colIdx: 3, tier: "hard", question: "W którym roku odbyła się światowa premiera pierwszego filmu z sagi „Gwiezdne wojny: Nowa nadzieja”?", answer: "1977", options: ["1973", "1975", "1977", "1979", "1981"], correctOption: "C", mediaType: "none", mediaUrl: "" },
       {
-        id: "bk_fil_h2",
-        category: "Filmy i Seriale",
+        id: "bk_his_h3",
+        category: "Historia i Mitologia",
+        colIdx: 2,
+        tier: "hard",
+        question: "Ułóż te wielkie epoki dziejów ludzkości chronologicznie — od NAJSTARSZEJ do NAJNOWSZEJ!",
+        answer: "1. Starożytność\n2. Średniowiecze\n3. Renesans\n4. Oświecenie",
+        orderHint: "Od najstarszej do najnowszej epoki",
+        orderItems: ["Starożytność", "Średniowiecze", "Renesans", "Oświecenie"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+
+      // --- KINO, SERIALE I MUZYKA (colIdx: 3) ---
+      {
+        id: "bk_kin_s1",
+        category: "Kino, Seriale i Muzyka",
+        colIdx: 3,
+        tier: "simple",
+        question: "Jak nazywa się żółta, animowana rodzina ze Springfield — bohaterowie jednego z najdłużej emitowanych seriali telewizyjnych w historii?",
+        answer: "Simpsonowie (The Simpsons)",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_kin_s2",
+        category: "Kino, Seriale i Muzyka",
+        colIdx: 3,
+        tier: "simple",
+        question: "PRAWDA czy FAŁSZ: Zespół The Beatles pochodził z angielskiego miasta Liverpool.",
+        answer: "PRAWDA — The Beatles powstali w Liverpoolu w 1960 roku!",
+        tfAnswer: "true",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_kin_h1",
+        category: "Kino, Seriale i Muzyka",
         colIdx: 3,
         tier: "hard",
-        question: "Połącz wybitnego reżysera z filmem, który wyreżyserował!",
-        answer: "Christopher Nolan ⇄ Incepcja\nQuentin Tarantino ⇄ Pulp Fiction\nPeter Jackson ⇄ Władca Pierścieni\nDenis Villeneuve ⇄ Diuna",
-        matchPairs: [
-          { left: "Christopher Nolan", right: "Incepcja" },
-          { left: "Quentin Tarantino", right: "Pulp Fiction" },
-          { left: "Peter Jackson", right: "Władca Pierścieni" },
-          { left: "Denis Villeneuve", right: "Diuna" }
-        ],
-        options: [],
-        correctOption: "",
+        question: "Który zespół rockowy wydał w 1973 roku legendarny album „The Dark Side of the Moon” z okładką przedstawiającą pryzmat rozszczepiający światło?",
+        answer: "Pink Floyd",
+        options: ["Led Zeppelin", "Deep Purple", "Pink Floyd", "The Rolling Stones", "Black Sabbath"],
+        correctOption: "C",
         mediaType: "none",
         mediaUrl: ""
       },
       {
-        id: "bk_fil_h3",
-        category: "Filmy i Seriale",
+        id: "bk_kin_h2",
+        category: "Kino, Seriale i Muzyka",
         colIdx: 3,
         tier: "hard",
-        question: "STRZAŁ W CEL: Ile odcinków łącznie ma kultowy serial komediowy „Przyjaciele” (Friends) przez wszystkie 10 sezonów?",
-        answer: "236 odcinków • margines ±20",
-        estimate: { target: 236, tolerance: 20, unit: "odc.", min: 140, max: 320 },
+        question: "Ułóż te głośne seriale telewizyjne chronologicznie — od NAJSTARSZEJ premiery pierwszego sezonu!",
+        answer: "1. Rodzina Soprano (1999)\n2. Zagubieni / Lost (2004)\n3. Peaky Blinders (2013)\n4. Squid Game (2021)",
+        orderHint: "Od najstarszej do najnowszej premiery serialu",
+        orderItems: ["Rodzina Soprano", "Zagubieni (Lost)", "Peaky Blinders", "Squid Game"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_kin_h3",
+        category: "Kino, Seriale i Muzyka",
+        colIdx: 3,
+        tier: "hard",
+        question: "STRZAŁ W CEL: Ile minut trwa pierwsza część filmu „Ojciec chrzestny” (The Godfather) z 1972 roku?",
+        answer: "175 minut (2 godz. 55 min) • margines ±18 min",
+        estimate: { target: 175, tolerance: 18, unit: "min", min: 90, max: 250 },
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
 
-      // --- FIZYKA (colIdx: 4) ---
-      { id: "bk_fiz_s1", category: "Fizyka", colIdx: 4, tier: "simple", question: "Jak nazywa się cząstka elementarna o ujemnym ładunku elektrycznym krążąca wokół jądra atomu?", answer: "Elektron", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_fiz_s2", category: "Fizyka", colIdx: 4, tier: "simple", question: "PRAWDA czy FAŁSZ: W idealnej próżni piórko i metalowa kula puszczone z tej samej wysokości spadają z takim samym przyspieszeniem.", answer: "PRAWDA — przy braku oporu powietrza przyspieszenie grawitacyjne nie zależy od masy!", tfAnswer: "true", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_fiz_h1", category: "Fizyka", colIdx: 4, tier: "hard", question: "W jakiej jednostce układu SI mierzy się częstotliwość drgań (liczbę cykli na sekundę)?", answer: "Herc (Hz)", options: ["Wolt (V)", "Dżul (J)", "Herc (Hz)", "Om (Ω)", "Wat (W)"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      // --- GEOGRAFIA I ŚWIAT (colIdx: 4) ---
       {
-        id: "bk_fiz_h2",
-        category: "Fizyka",
+        id: "bk_geo_s1",
+        category: "Geografia i Świat",
+        colIdx: 4,
+        tier: "simple",
+        question: "Jak nazywa się największa gorąca pustynia na Ziemi, położona w północnej Afryce?",
+        answer: "Sahara",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_geo_s2",
+        category: "Geografia i Świat",
+        colIdx: 4,
+        tier: "simple",
+        question: "PRAWDA czy FAŁSZ: Paragwaj i Boliwia to jedyne dwa państwa śródlądowe w Ameryce Południowej.",
+        answer: "PRAWDA — wszystkie pozostałe kraje Ameryki Południowej mają dostęp do oceanu!",
+        tfAnswer: "true",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_geo_h1",
+        category: "Geografia i Świat",
         colIdx: 4,
         tier: "hard",
-        question: "Połącz wielkość fizyczną z jej podstawową jednostką w układzie SI!",
-        answer: "Praca i energia ⇄ Dżul (J)\nMoc ⇄ Wat (W)\nCiśnienie ⇄ Paskal (Pa)\nOpór elektryczny ⇄ Om (Ω)",
+        question: "Jaką nazwę nosi stolica Islandii — najbardziej na północ wysunięta stolica suwerennego państwa na świecie?",
+        answer: "Reykjavik",
+        options: ["Reykjavik", "Oslo", "Helsinki", "Nuuk", "Tallinn"],
+        correctOption: "A",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_geo_h2",
+        category: "Geografia i Świat",
+        colIdx: 4,
+        tier: "hard",
+        question: "Połącz państwo z jego oficjalną stolicą!",
+        answer: "Brazylia ⇄ Brasília\nPakistan ⇄ Islamabad\nNowa Zelandia ⇄ Wellington\nMaroko ⇄ Rabat",
         matchPairs: [
-          { left: "Praca i energia", right: "Dżul (J)" },
-          { left: "Moc", right: "Wat (W)" },
-          { left: "Ciśnienie", right: "Paskal (Pa)" },
-          { left: "Opór elektryczny", right: "Om (Ω)" }
+          { left: "Brazylia", right: "Brasília" },
+          { left: "Pakistan", right: "Islamabad" },
+          { left: "Nowa Zelandia", right: "Wellington" },
+          { left: "Maroko", right: "Rabat" }
         ],
         options: [],
         correctOption: "",
@@ -410,64 +857,136 @@ window.DEFAULT_TOURNAMENT_DATA = {
         mediaUrl: ""
       },
       {
-        id: "bk_fiz_h3",
-        category: "Fizyka",
+        id: "bk_geo_h3",
+        category: "Geografia i Świat",
         colIdx: 4,
         tier: "hard",
-        question: "STRZAŁ W CEL: Ile przybliżonych stopni Celsjusza wynosi temperatura powierzchni (fotosfery) Słońca?",
-        answer: "ok. 5500°C (5778 K) • margines ±600°C",
-        estimate: { target: 5500, tolerance: 600, unit: "°C", min: 2000, max: 9000 },
+        question: "STRZAŁ W CEL: Ile metrów n.p.m. liczy Rysy — najwyższy szczyt położony w granicach Polski (wierzchołek północno-zachodni)?",
+        answer: "2499 m n.p.m. • margines ±120 m",
+        estimate: { target: 2499, tolerance: 120, unit: "m", min: 1500, max: 3500 },
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
 
-      // --- CIEKAWOSTKI (colIdx: 5) ---
-      { id: "bk_cie_s1", category: "Ciekawostki", colIdx: 5, tier: "simple", question: "Która planeta naszego Układu Słonecznego jest powszechnie nazywana „Czerwoną Planetą”?", answer: "Mars", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_cie_s2", category: "Ciekawostki", colIdx: 5, tier: "simple", question: "PRAWDA czy FAŁSZ: Wielki Mur Chiński jest jedyną budowlą stworzoną przez człowieka widoczną gołym okiem z Księżyca.", answer: "FAŁSZ — to popularny mit; z Księżyca nie widać gołym okiem żadnej ludzkiej budowli!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_cie_h1", category: "Ciekawostki", colIdx: 5, tier: "hard", question: "Jaką nazwę nosi najmniejsze niezależne państwo świata pod względem powierzchni?", answer: "Watykan", options: ["Monako", "San Marino", "Watykan", "Liechtenstein", "Nauru"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      // --- TECHNOLOGIA I PRZYRODA (colIdx: 5) ---
       {
-        id: "bk_cie_h2",
-        category: "Ciekawostki",
+        id: "bk_tec_s1",
+        category: "Technologia i Przyroda",
         colIdx: 5,
-        tier: "hard",
-        question: "Ułóż te cztery planety Układu Słonecznego — od NAJBLIŻSZEJ do NAJDALSZEJ względem Słońca!",
-        answer: "1. Wenus\n2. Mars\n3. Jowisz\n4. Neptun",
-        orderHint: "Od najbliższej do najdalszej planety od Słońca",
-        orderItems: ["Wenus", "Mars", "Jowisz", "Neptun"],
+        tier: "simple",
+        question: "Jak nazywa się proces, dzięki któremu rośliny wytwarzają związki organiczne i tlen przy użyciu światła słonecznego?",
+        answer: "Fotosynteza",
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
       {
-        id: "bk_cie_h3",
-        category: "Ciekawostki",
+        id: "bk_tec_s2",
+        category: "Technologia i Przyroda",
+        colIdx: 5,
+        tier: "simple",
+        question: "PRAWDA czy FAŁSZ: Nietoperze są całkowicie ślepe i posługują się wyłącznie echolokacją.",
+        answer: "FAŁSZ — to popularny mit; wszystkie gatunki nietoperzy potrafią widzieć!",
+        tfAnswer: "false",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_tec_h1",
+        category: "Technologia i Przyroda",
         colIdx: 5,
         tier: "hard",
-        question: "STRZAŁ W CEL: Ile metrów wysokości nad poziomem morza liczy najwyższy szczyt Ziemi — Mount Everest?",
-        answer: "8849 m n.p.m. • margines ±350 m",
-        estimate: { target: 8849, tolerance: 350, unit: "m", min: 6500, max: 10500 },
+        question: "Kto w 1991 roku stworzył pierwszą wersję jądra systemu operacyjnego Linux?",
+        answer: "Linus Torvalds",
+        options: ["Richard Stallman", "Linus Torvalds", "Ken Thompson", "Dennis Ritchie", "Tim Berners-Lee"],
+        correctOption: "B",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_tec_h2",
+        category: "Technologia i Przyroda",
+        colIdx: 5,
+        tier: "hard",
+        question: "Ułóż te jednostki pojemności danych cyfrowych od NAJMNIEJSZEJ do NAJWIĘKSZEJ!",
+        answer: "1. Megabajt (MB)\n2. Terabajt (TB)\n3. Petabajt (PB)\n4. Eksabajt (EB)",
+        orderHint: "Od najmniejszej do największej jednostki danych",
+        orderItems: ["Megabajt (MB)", "Terabajt (TB)", "Petabajt (PB)", "Eksabajt (EB)"],
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_tec_h3",
+        category: "Technologia i Przyroda",
+        colIdx: 5,
+        tier: "hard",
+        question: "STRZAŁ W CEL: Ile łącznie chromosomów znajduje się w pojedynczej prawidłowej komórce ciała człowieka?",
+        answer: "46 chromosomów (23 pary) • margines ±4",
+        estimate: { target: 46, tolerance: 4, unit: "chromosomów", min: 12, max: 90 },
         options: [],
         correctOption: "",
         mediaType: "none",
         mediaUrl: ""
       },
 
-      // --- MATEMATYKA (colIdx: 6) ---
-      { id: "bk_mat_s1", category: "Matematyka", colIdx: 6, tier: "simple", question: "Ile wynosi pierwiastek kwadratowy z liczby 81 (√81)?", answer: "9", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_mat_s2", category: "Matematyka", colIdx: 6, tier: "simple", question: "PRAWDA czy FAŁSZ: Liczba 1 jest zaliczana w matematyce do liczb pierwszych.", answer: "FAŁSZ — liczby pierwsze muszą mieć dokładnie dwa dzielniki (najmniejsza to 2)!", tfAnswer: "false", options: [], correctOption: "", mediaType: "none", mediaUrl: "" },
-      { id: "bk_mat_h1", category: "Matematyka", colIdx: 6, tier: "hard", question: "Ile dokładnie wynosi 5! (pięć silnia, czyli 1 × 2 × 3 × 4 × 5)?", answer: "120", options: ["60", "100", "120", "150", "240"], correctOption: "C", mediaType: "none", mediaUrl: "" },
+      // --- MATEMATYKA I FIZYKA (colIdx: 6) ---
       {
-        id: "bk_mat_h2",
-        category: "Matematyka",
+        id: "bk_mat_s1",
+        category: "Matematyka i Fizyka",
+        colIdx: 6,
+        tier: "simple",
+        question: "Ile wynosi pierwiastek sześcienny z liczby 27?",
+        answer: "3 (bo 3 × 3 × 3 = 27)",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_mat_s2",
+        category: "Matematyka i Fizyka",
+        colIdx: 6,
+        tier: "simple",
+        question: "PRAWDA czy FAŁSZ: Suma dwóch dowolnych liczb nieparzystych jest zawsze liczbą parzystą.",
+        answer: "PRAWDA — (2a + 1) + (2b + 1) = 2(a + b + 1), czyli zawsze liczba parzysta!",
+        tfAnswer: "true",
+        options: [],
+        correctOption: "",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_mat_h1",
+        category: "Matematyka i Fizyka",
         colIdx: 6,
         tier: "hard",
-        question: "Ułóż te wyrażenia matematyczne od NAJMNIEJSZEJ do NAJWIĘKSZEJ wartości!",
-        answer: "1. √64 (8)\n2. 3² (9)\n3. 2⁴ (16)\n4. 5² (25)",
-        orderHint: "Od najmniejszej do największej wartości",
-        orderItems: ["√64", "3²", "2⁴", "5²"],
+        question: "Jak nazywa się zjawisko ugięcia kierunku biegu światła przy przejściu z jednego ośrodka przezroczystego do drugiego o innej gęstości optycznej (np. z powietrza do wody)?",
+        answer: "Refrakcja (załamanie światła)",
+        options: ["Dyfrakcja", "Interferencja", "Polaryzacja", "Refrakcja (załamanie)", "Dyspersja"],
+        correctOption: "D",
+        mediaType: "none",
+        mediaUrl: ""
+      },
+      {
+        id: "bk_mat_h2",
+        category: "Matematyka i Fizyka",
+        colIdx: 6,
+        tier: "hard",
+        question: "Połącz wybitnego matematyka lub fizyka z jego słynnym odkryciem lub pojęciem!",
+        answer: "Johannes Kepler ⇄ Prawa ruchu planet po elipsach\nMichael Faraday ⇄ Zjawisko indukcji elektromagnetycznej\nLeonhard Euler ⇄ Teoria grafów (mosty królewieckie)\nNiels Bohr ⇄ Kwantowy model atomu wodoru",
+        matchPairs: [
+          { left: "Johannes Kepler", right: "Prawa ruchu planet po elipsach" },
+          { left: "Michael Faraday", right: "Zjawisko indukcji elektromagnetycznej" },
+          { left: "Leonhard Euler", right: "Teoria grafów (mosty królewieckie)" },
+          { left: "Niels Bohr", right: "Kwantowy model atomu wodoru" }
+        ],
         options: [],
         correctOption: "",
         mediaType: "none",
@@ -475,12 +994,12 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "bk_mat_h3",
-        category: "Matematyka",
+        category: "Matematyka i Fizyka",
         colIdx: 6,
         tier: "hard",
-        question: "STRZAŁ W CEL: Ile dokładnie sekund ma jedna pełna doba (24 godziny)?",
-        answer: "86 400 sekund (24 × 60 × 60) • margines ±5000 s",
-        estimate: { target: 86400, tolerance: 5000, unit: "s", min: 50000, max: 120000 },
+        question: "STRZAŁ W CEL: Ile wynosi w przybliżeniu wartość przyspieszenia grawitacyjnego na powierzchni Ziemi wyrażona w cm/s²?",
+        answer: "ok. 981 cm/s² (9,81 m/s²) • margines ±70 cm/s²",
+        estimate: { target: 981, tolerance: 70, unit: "cm/s²", min: 500, max: 1500 },
         options: [],
         correctOption: "",
         mediaType: "none",
@@ -494,7 +1013,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
   // Obsługuje: text, image, video, audio, youtube
   // ==========================================================================
   fourClues: {
-    schemaVersion: 5,
+    schemaVersion: 6,
     // Punkty w zależności od tego, ile podpowiedzi odkryto (1, 2, 3 lub 4)
     pointsByRevealed: [40, 30, 20, 10],
     // Kara za błędny strzał = 50% aktualnej stawki (-20/-15/-10/-5) — zachęca do odważnego strzelania wcześnie!
@@ -502,7 +1021,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
     rounds: [
       {
         id: "fc1",
-        title: "Runda 1 — 🎮 Gry",
+        title: "Runda 1 — Gry",
         answer: "Minecraft",
         clues: [
           {
@@ -518,13 +1037,13 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: ""
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r01_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r01_c4.jpg"
@@ -533,7 +1052,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc2",
-        title: "Runda 2 — 🎬 Film",
+        title: "Runda 2 — Film",
         answer: "Titanic",
         clues: [
           {
@@ -549,13 +1068,13 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: ""
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r02_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r02_c4.jpg"
@@ -564,7 +1083,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc3",
-        title: "Runda 3 — 📺 Serial",
+        title: "Runda 3 — Serial",
         answer: "Breaking Bad",
         clues: [
           {
@@ -574,19 +1093,19 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: "assets/clues/r03_c1.jpg"
           },
           {
-            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            label: "Podpowiedź #2 — Zbliżenie",
             type: "image",
             content: "Wszystko zaczyna się w słonecznym Nowym Meksyku od bardzo nietypowej spółki nauczyciela z byłym uczniem.",
             mediaUrl: "assets/clues/r03_c2.jpg"
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r03_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r03_c4.jpg"
@@ -595,7 +1114,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc4",
-        title: "Runda 4 — ⚔️ Anime",
+        title: "Runda 4 — Anime",
         answer: "Dragon Ball",
         clues: [
           {
@@ -605,19 +1124,19 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: "assets/clues/r04_c1.jpg"
           },
           {
-            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            label: "Podpowiedź #2 — Zbliżenie",
             type: "image",
             content: "Legendarna japońska seria z lat 80., w której poszukiwanie siedmiu artefaktów pozwala spełnić każde życzenie.",
             mediaUrl: "assets/clues/r04_c2.jpg"
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r04_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r04_c4.jpg"
@@ -626,7 +1145,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc5",
-        title: "Runda 5 — 🗼 Geografia / Zabytek",
+        title: "Runda 5 — Geografia / Zabytek",
         answer: "Wieża Eiffla (Paryż)",
         clues: [
           {
@@ -636,19 +1155,19 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: "assets/clues/r05_c1.jpg"
           },
           {
-            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            label: "Podpowiedź #2 — Zbliżenie",
             type: "image",
             content: "Powstała w 1889 roku na Wystawę Światową i według pierwotnych planów miała zostać rozebrana po 20 latach.",
             mediaUrl: "assets/clues/r05_c2.jpg"
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r05_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r05_c4.jpg"
@@ -657,7 +1176,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc6",
-        title: "Runda 6 — 🏛️ Historia",
+        title: "Runda 6 — Historia",
         answer: "Apollo 11 (Lądowanie na Księżycu)",
         clues: [
           {
@@ -667,19 +1186,19 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: "assets/clues/r06_c1.jpg"
           },
           {
-            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            label: "Podpowiedź #2 — Zbliżenie",
             type: "image",
             content: "20 lipca 1969 roku ponad pół miliarda ludzi na całym świecie wstrzymało oddech przed telewizorami.",
             mediaUrl: "assets/clues/r06_c2.jpg"
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r06_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r06_c4.jpg"
@@ -688,7 +1207,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc7",
-        title: "Runda 7 — 🎵 Muzyka",
+        title: "Runda 7 — Muzyka",
         answer: "Ludwig van Beethoven",
         clues: [
           {
@@ -698,19 +1217,19 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: "assets/clues/r07_c1.jpg"
           },
           {
-            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            label: "Podpowiedź #2 — Zbliżenie",
             type: "image",
             content: "Skomponował swoją najsłynniejszą IX Symfonię, mimo że niemal całkowicie stracił już słuch.",
             mediaUrl: "assets/clues/r07_c2.jpg"
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r07_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r07_c4.jpg"
@@ -719,7 +1238,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc8",
-        title: "Runda 8 — 🏎️ Sport",
+        title: "Runda 8 — Sport",
         answer: "Formuła 1",
         clues: [
           {
@@ -729,19 +1248,19 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: "assets/clues/r08_c1.jpg"
           },
           {
-            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            label: "Podpowiedź #2 — Zbliżenie",
             type: "image",
             content: "Pięć czerwonych świateł gaśnie naraz, a wymiana wszystkich czterech kół trwa tu krócej niż 2 sekundy.",
             mediaUrl: "assets/clues/r08_c2.jpg"
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r08_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r08_c4.jpg"
@@ -750,7 +1269,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc9",
-        title: "Runda 9 — 🐾 Przyroda / Zwierzęta",
+        title: "Runda 9 — Przyroda / Zwierzęta",
         answer: "Wieloryb",
         clues: [
           {
@@ -760,19 +1279,19 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: "assets/clues/r09_c1.jpg"
           },
           {
-            label: "Podpowiedź #2 — 🔍 Zbliżenie",
+            label: "Podpowiedź #2 — Zbliżenie",
             type: "image",
             content: "Największe zwierzęta, jakie kiedykolwiek żyły na Ziemi — ich podwodne pieśni niosą się na setki kilometrów.",
             mediaUrl: "assets/clues/r09_c2.jpg"
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r09_c3.ogg"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r09_c4.jpg"
@@ -781,7 +1300,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
       },
       {
         id: "fc10",
-        title: "Runda 10 — ⚡ Mitologia",
+        title: "Runda 10 — Mitologia",
         answer: "Zeus",
         clues: [
           {
@@ -797,13 +1316,13 @@ window.DEFAULT_TOURNAMENT_DATA = {
             mediaUrl: ""
           },
           {
-            label: "Podpowiedź #3 — 🎧 Audio",
+            label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
             mediaUrl: "assets/clues/r10_c3.mp3"
           },
           {
-            label: "Podpowiedź #4 — 🖼️ Całość",
+            label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
             mediaUrl: "assets/clues/r10_c4.jpg"
@@ -814,13 +1333,13 @@ window.DEFAULT_TOURNAMENT_DATA = {
   },
 
   // ==========================================================================
-  // GRA 5: LICYTACJA — POZIOM EKSPERT (18 trudnych pytań + mechaniki z Bingo + 30s młotek!)
+  // GRA 5: LICYTACJA — POZIOM EKSPERT (18 nowych trudnych pytań + 10s młotek!)
   // Rozkład mechanik: 6× ABCD (5 opcji) • 4× Kolejnościowe (5 bloczków) • 4× Połącz w pary • 2× Strzał w cel • 2× Otwarte
   // ==========================================================================
   auction: {
-    schemaVersion: 3,
+    schemaVersion: 4,
     minBid: 5,
-    timerSeconds: 30,
+    timerSeconds: 10,
     startingChips: 200,
     chipsToPtsRate: 1,
     loanAmount: 100,
@@ -829,175 +1348,193 @@ window.DEFAULT_TOURNAMENT_DATA = {
     categories: [
       {
         id: "a1",
-        name: "Gry — Nagrody",
-        icon: "🎮",
-        question: "Która gra jako PIERWSZA w historii zdobyła główną nagrodę Game of the Year na gali The Game Awards (2014)?",
-        answer: "Dragon Age: Inquisition (BioWare, 2014)",
-        options: ["Dark Souls II", "Dragon Age: Inquisition", "Hearthstone", "Bayonetta 2", "Middle-earth: Shadow of Mordor"],
-        correctOption: "B"
+        name: "Gry — Rekordy",
+        icon: "🎯",
+        question: "Która gra wideo z 2018 roku zdobyła główny tytuł Game of the Year na gali The Game Awards, pokonując m.in. Red Dead Redemption 2?",
+        answer: "God of War (Santa Monica Studio, 2018)",
+        options: [
+          "Marvel's Spider-Man",
+          "Monster Hunter: World",
+          "Celeste",
+          "God of War",
+          "Assassin's Creed Odyssey"
+        ],
+        correctOption: "D"
       },
       {
         id: "a2",
-        name: "Anime",
-        icon: "⚔️",
-        question: "W anime „Hunter × Hunter” do której z sześciu kategorii Nen należy kultowa technika „Bungee Gum” Hisoki?",
-        answer: "Transmutacja (Transmutation)",
-        options: ["Wzmocnienie (Enhancement)", "Transmutacja (Transmutation)", "Emisja (Emission)", "Konjuracja (Conjuration)", "Specjalizacja (Specialization)"],
-        correctOption: "B"
+        name: "Anime i Manga",
+        icon: "🎯",
+        question: "Jak nazywa się słynny film anime z 1988 roku w reżyserii Katsuhiro Otomo, rozgrywający się w cyberpunkowym Neo-Tokio roku 2019?",
+        answer: "Akira (1988)",
+        options: ["Ghost in the Shell", "Paprika", "Akira", "Perfect Blue", "Metropolis"],
+        correctOption: "C"
       },
       {
         id: "a3",
-        name: "Fizyka",
-        icon: "⚛️",
-        question: "Jaką nazwę nosi zjawisko emisji światła (niebieska poświata w reaktorach), gdy cząstka naładowana porusza się w ośrodku szybciej niż światło w tym ośrodku?",
-        answer: "Promieniowanie Czerenkowa",
-        options: ["Efekt Comptona", "Promieniowanie Czerenkowa", "Zjawisko Zeemana", "Efekt Meissnera", "Promieniowanie Hawkinga"],
-        correctOption: "B"
+        name: "Fizyka Współczesna",
+        icon: "🎯",
+        question: "Jaką nazwę nosi cząstka elementarna odkryta eksperymentalnie w 2012 roku w Wielkim Zderzaczu Hadronów (LHC) w CERN, odpowiedzialna za nadawanie masy innym cząstkom?",
+        answer: "Bozon Higgsa (odkryty w CERN w lipcu 2012 roku)",
+        options: ["Neutrino taonowe", "Gluon", "Kwark powabny", "Pozyton", "Bozon Higgsa"],
+        correctOption: "E"
       },
       {
         id: "a4",
-        name: "Historia Świata",
-        icon: "🏛️",
-        question: "Który traktat z 1648 roku zakończył wojnę trzydziestoletnią w Europie i ukształtował nowożytną zasadę suwerenności państw?",
-        answer: "Pokój westfalski (1648)",
-        options: ["Pokój w Utrechcie", "Pokój westfalski", "Traktat w Tordesillas", "Pokój augsburski", "Kongres wiedeński"],
-        correctOption: "B"
+        name: "Historia Średniowiecza",
+        icon: "🎯",
+        question: "Który dokument podpisany przez króla Anglii Jana bez Ziemi w 1215 roku ograniczył władzę monarchy i stał się kamieniem węgielnym konstytucjonalizmu?",
+        answer: "Wielka Karta Swobód (Magna Carta Libertatum, 1215)",
+        options: [
+          "Wielka Karta Swobód (Magna Carta)",
+          "Deklaracja Praw Człowieka",
+          "Pakt Mayflower",
+          "Edykt nantejski",
+          "Złota Bulla"
+        ],
+        correctOption: "A"
       },
       {
         id: "a5",
         name: "Chemia",
-        icon: "🧪",
-        question: "Który czysty metal posiada najwyższą temperaturę topnienia spośród wszystkich pierwiastków metalicznych (aż 3422°C)?",
-        answer: "Wolfram (W)",
-        options: ["Tytan (Ti)", "Platyna (Pt)", "Wolfram (W)", "Osm (Os)", "Ren (Re)"],
-        correctOption: "C"
+        icon: "🎯",
+        question: "Który pierwiastek chemiczny jest jedynym metalem występującym w stanie ciekłym w temperaturze pokojowej (ok. 20°C)?",
+        answer: "Rtęć (Hg — temperatura topnienia ok. -38,8°C)",
+        options: ["Gal (Ga)", "Rtęć (Hg)", "Cez (Cs)", "Brom (Br)", "Kadm (Cd)"],
+        correctOption: "B"
       },
       {
         id: "a6",
-        name: "Filmy i Seriale",
-        icon: "🎬",
-        question: "Który film był PIERWSZYM nieanglojęzycznym dziełem w historii, które zdobyło Oscara w głównej kategorii Najlepszy Film?",
-        answer: "Parasite (reż. Bong Joon-ho, 2019)",
-        options: ["Roma", "Życie jest piękne", "Parasite", "Przyczajony tygrys, ukryty smok", "Amour"],
-        correctOption: "C"
+        name: "Literatura Światowa",
+        icon: "🎯",
+        question: "Kto jest autorem słynnej antyutopijnej powieści „Nowy wspaniały świat” (Brave New World) z 1932 roku?",
+        answer: "Aldous Huxley (1932)",
+        options: ["George Orwell", "Ray Bradbury", "H.G. Wells", "Aldous Huxley", "Jewgienij Zamiatin"],
+        correctOption: "D"
       },
       {
         id: "a7",
-        name: "Geografia Świata",
-        icon: "🌍",
-        question: "Ułóż te pięć państw od NAJWIĘKSZEGO do NAJMNIEJSZEGO pod względem całkowitej powierzchni!",
-        answer: "1. Kanada (9,98 mln km²)\n2. Brazylia (8,51 mln km²)\n3. Australia (7,69 mln km²)\n4. Indie (3,29 mln km²)\n5. Argentyna (2,78 mln km²)",
-        orderHint: "Od największego do najmniejszego państwa",
-        orderItems: ["Kanada", "Brazylia", "Australia", "Indie", "Argentyna"]
+        name: "Kontynenty",
+        icon: "🎯",
+        question: "Ułóż te pięć kontynentów od NAJWIĘKSZEGO do NAJMNIEJSZEGO pod względem całkowitej powierzchni!",
+        answer: "1. Afryka (~30,4 mln km²)\n2. Ameryka Północna (~24,7 mln km²)\n3. Ameryka Południowa (~17,8 mln km²)\n4. Antarktyda (~14,2 mln km²)\n5. Europa (~10,2 mln km²)",
+        orderHint: "Od największego do najmniejszego kontynentu",
+        orderItems: ["Afryka", "Ameryka Północna", "Ameryka Południowa", "Antarktyda", "Europa"]
       },
       {
         id: "a8",
-        name: "Kosmos",
-        icon: "🚀",
-        question: "Ułóż te przełomowe misje i teleskopy kosmiczne chronologicznie — od NAJSTARSZEGO startu!",
-        answer: "1. Sputnik 1 (1957)\n2. Sonda Voyager 1 (1977)\n3. Teleskop Hubble'a (1990)\n4. Łazik Curiosity (2011)\n5. Teleskop Jamesa Webba (2021)",
-        orderHint: "Od najstarszego do najnowszego startu",
-        orderItems: ["Sputnik 1", "Sonda Voyager 1", "Teleskop Hubble'a", "Łazik Curiosity", "Teleskop Jamesa Webba"]
+        name: "Astronomia",
+        icon: "🎯",
+        question: "Ułóż te pięć planet Układu Słonecznego od NAJWIĘKSZEJ do NAJMNIEJSZEJ pod względem średnicy!",
+        answer: "1. Jowisz (~139 820 km)\n2. Saturn (~116 460 km)\n3. Neptun (~49 244 km)\n4. Ziemia (~12 742 km)\n5. Merkury (~4 879 km)",
+        orderHint: "Od największej do najmniejszej średnicy planety",
+        orderItems: ["Jowisz", "Saturn", "Neptun", "Ziemia", "Merkury"]
       },
       {
         id: "a9",
-        name: "Technologia i IT",
-        icon: "💻",
-        question: "Ułóż te języki programowania chronologicznie — od NAJSTARSZEJ pierwszej publikacji!",
-        answer: "1. Język C (1972)\n2. C++ (1985)\n3. Python (1991)\n4. Java (1995)\n5. Rust (2010)",
-        orderHint: "Od najstarszego do najnowszego języka",
-        orderItems: ["Język C", "C++", "Python", "Java", "Rust"]
+        name: "Kultura Cyfrowa",
+        icon: "🎯",
+        question: "Ułóż te globalne platformy społecznościowe i komunikatory chronologicznie — od NAJSTARSZEGO roku uruchomienia!",
+        answer: "1. Facebook (2004)\n2. Twitter / X (2006)\n3. Instagram (2010)\n4. Discord (2015)\n5. TikTok (2016/2017)",
+        orderHint: "Od najstarszej do najnowszej platformy",
+        orderItems: ["Facebook", "Twitter (X)", "Instagram", "Discord", "TikTok"]
       },
       {
         id: "a10",
-        name: "Historia Polski",
-        icon: "📜",
-        question: "Ułóż tych władców Polski chronologicznie — od NAJWCZEŚNIEJ panującego!",
-        answer: "1. Bolesław Chrobry (992–1025)\n2. Kazimierz Wielki (1333–1370)\n3. Władysław Jagiełło (1386–1434)\n4. Zygmunt Stary (1506–1548)\n5. Jan III Sobieski (1674–1696)",
-        orderHint: "Od najwcześniej do najpóźniej panującego władcy",
-        orderItems: ["Bolesław Chrobry", "Kazimierz Wielki", "Władysław Jagiełło", "Zygmunt Stary", "Jan III Sobieski"]
+        name: "Nobliści z Polski",
+        icon: "🎯",
+        question: "Ułóż polskich laureatów Nagrody Nobla chronologicznie — od NAJWCZEŚNIEJSZEJ zdobytej nagrody!",
+        answer: "1. Maria Skłodowska-Curie (1903 — fizyka, 1911 — chemia)\n2. Henryk Sienkiewicz (1905)\n3. Władysław Reymont (1924)\n4. Czesław Miłosz (1980)\n5. Olga Tokarczuk (2018)",
+        orderHint: "Od najwcześniej do najpóźniej nagrodzonego laureata",
+        orderItems: [
+          "Maria Skłodowska-Curie",
+          "Henryk Sienkiewicz",
+          "Władysław Reymont",
+          "Czesław Miłosz",
+          "Olga Tokarczuk"
+        ]
       },
       {
         id: "a11",
-        name: "Mitologia",
-        icon: "⚡",
-        question: "Połącz bóstwo z różnych mitologii (greckiej, egipskiej, nordyckiej) z jego domeną!",
-        answer: "Anubis ⇄ Balsamowanie i zaświaty\nHefajstos ⇄ Ogień i kowalstwo\nFreja ⇄ Miłość, wojna i magia Seidr\nChronos ⇄ Uosobienie czasu",
+        name: "Sztuka i Malarstwo",
+        icon: "🎯",
+        question: "Połącz wybitnego malarza ze słynnym dziełem, które stworzył!",
+        answer: "Vincent van Gogh ⇄ Gwiaździsta noc\nSalvador Dalí ⇄ Trwałość pamięci\nEdvard Munch ⇄ Krzyk\nJan Matejko ⇄ Stańczyk",
         matchPairs: [
-          { left: "Anubis", right: "Balsamowanie i zaświaty" },
-          { left: "Hefajstos", right: "Ogień i kowalstwo" },
-          { left: "Freja", right: "Miłość, wojna i magia Seidr" },
-          { left: "Chronos", right: "Uosobienie czasu" }
+          { left: "Vincent van Gogh", right: "Gwiaździsta noc" },
+          { left: "Salvador Dalí", right: "Trwałość pamięci" },
+          { left: "Edvard Munch", right: "Krzyk" },
+          { left: "Jan Matejko", right: "Stańczyk" }
         ]
       },
       {
         id: "a12",
-        name: "Muzyka",
-        icon: "🎵",
-        question: "Połącz wybitnego kompozytora z jednym z jego najsłynniejszych dzieł!",
-        answer: "Antonio Vivaldi ⇄ Cztery pory roku\nFryderyk Chopin ⇄ Etiuda Rewolucyjna\nPiotr Czajkowski ⇄ Jezioro łabędzie\nWolfgang A. Mozart ⇄ Czarodziejski flet",
+        name: "Kuchnie Świata",
+        icon: "🎯",
+        question: "Połącz tradycyjne danie z krajem, z którego pochodzi!",
+        answer: "Paella ⇄ Hiszpania\nKimchi ⇄ Korea\nCeviche ⇄ Peru\nPho ⇄ Wietnam",
         matchPairs: [
-          { left: "Antonio Vivaldi", right: "Cztery pory roku" },
-          { left: "Fryderyk Chopin", right: "Etiuda Rewolucyjna" },
-          { left: "Piotr Czajkowski", right: "Jezioro łabędzie" },
-          { left: "Wolfgang A. Mozart", right: "Czarodziejski flet" }
+          { left: "Paella", right: "Hiszpania" },
+          { left: "Kimchi", right: "Korea" },
+          { left: "Ceviche", right: "Peru" },
+          { left: "Pho", right: "Wietnam" }
         ]
       },
       {
         id: "a13",
-        name: "Biologia",
-        icon: "🧬",
-        question: "Połącz strukturę biologiczną człowieka z jej kluczową funkcją!",
-        answer: "Hipokamp ⇄ Konsolidacja pamięci\nMitochondrium ⇄ Produkcja energii (ATP)\nTrzustka ⇄ Wydzielanie insuliny\nMóżdżek ⇄ Koordynacja ruchowa i równowaga",
+        name: "Medycyna i Odkrycia",
+        icon: "🎯",
+        question: "Połącz przełomowe odkrycie naukowe z badaczem, który go dokonał!",
+        answer: "Penicylina ⇄ Alexander Fleming\nPromieniowanie X ⇄ Wilhelm Röntgen\nSzczepionka przeciw wściekliźnie ⇄ Ludwik Pasteur\nTeoria ewolucji przez dobór naturalny ⇄ Karol Darwin",
         matchPairs: [
-          { left: "Hipokamp", right: "Konsolidacja pamięci" },
-          { left: "Mitochondrium", right: "Produkcja energii (ATP)" },
-          { left: "Trzustka", right: "Wydzielanie insuliny" },
-          { left: "Móżdżek", right: "Koordynacja ruchowa i równowaga" }
+          { left: "Penicylina", right: "Alexander Fleming" },
+          { left: "Promieniowanie X", right: "Wilhelm Röntgen" },
+          { left: "Szczepionka przeciw wściekliźnie", right: "Ludwik Pasteur" },
+          { left: "Teoria ewolucji przez dobór naturalny", right: "Karol Darwin" }
         ]
       },
       {
         id: "a14",
-        name: "Gry — Światy",
-        icon: "🗺️",
-        question: "Połącz słynną fikcyjną lokację z grą, w której się pojawia!",
-        answer: "Anor Londo ⇄ Dark Souls\nRapture ⇄ BioShock\nCity 17 ⇄ Half-Life 2\nNight City ⇄ Cyberpunk 2077",
+        name: "Waluty Świata",
+        icon: "🎯",
+        question: "Połącz państwo z jego oficjalną walutą!",
+        answer: "Tajlandia ⇄ Baht\nSzwajcaria ⇄ Frank\nIndie ⇄ Rupia\nWęgry ⇄ Forint",
         matchPairs: [
-          { left: "Anor Londo", right: "Dark Souls" },
-          { left: "Rapture", right: "BioShock" },
-          { left: "City 17", right: "Half-Life 2" },
-          { left: "Night City", right: "Cyberpunk 2077" }
+          { left: "Tajlandia", right: "Baht" },
+          { left: "Szwajcaria", right: "Frank" },
+          { left: "Indie", right: "Rupia" },
+          { left: "Węgry", right: "Forint" }
         ]
       },
       {
         id: "a15",
-        name: "Oceany i Ekstrema",
-        icon: "🌊",
-        question: "STRZAŁ W CEL: Ile metrów głębokości liczy najgłębszy punkt oceanów — Głębia Challengera w Rowie Mariańskim?",
-        answer: "ok. 10 928 m • margines ±450 m",
-        estimate: { target: 10928, tolerance: 450, unit: "m", min: 5000, max: 15000 }
+        name: "Architektura i Ekstrema",
+        icon: "🎯",
+        question: "STRZAŁ W CEL: Ile metrów wysokości liczy najwyższy budynek świata — Burdż Chalifa w Dubaju?",
+        answer: "828 m • margines ±45 m",
+        estimate: { target: 828, tolerance: 45, unit: "m", min: 400, max: 1300 }
       },
       {
         id: "a16",
-        name: "Sport",
-        icon: "🏅",
-        question: "STRZAŁ W CEL: Ile dokładnie metrów wynosi oficjalny dystans olimpijskiego biegu maratońskiego?",
-        answer: "42 195 m (42,195 km) • margines ±500 m",
-        estimate: { target: 42195, tolerance: 500, unit: "m", min: 30000, max: 55000 }
+        name: "Sport Olimpijski",
+        icon: "🎯",
+        question: "STRZAŁ W CEL: W którym roku odbyły się pierwsze nowożytne letnie igrzyska olimpijskie w Atenach?",
+        answer: "1896 rok • margines ±10 lat",
+        estimate: { target: 1896, tolerance: 10, unit: "r.", min: 1840, max: 1950 }
       },
       {
         id: "a17",
-        name: "Matematyka",
-        icon: "🧮",
-        question: "Ile dokładnie wynosi suma wszystkich kolejnych liczb naturalnych od 1 do 100 (1 + 2 + 3 + ... + 100)?",
-        answer: "5050 (wzór Gaussa: 100 × 101 / 2)"
+        name: "Logika i Liczby",
+        icon: "🎯",
+        question: "Ile stopni wynosi suma kątów wewnętrznych w dowolnym sześciokącie wypukłym?",
+        answer: "720° (wzór: (n − 2) × 180° = 4 × 180°)"
       },
       {
         id: "a18",
         name: "???",
         icon: "❓",
-        question: "KATEGORIA TAJEMNICZA: Ile ŁĄCZNIE wszystkich możliwych kwadratów dowolnego rozmiaru (od 1×1 aż po 8×8) można wyznaczyć na standardowej szachownicy 8×8?",
-        answer: "204 kwadraty (1² + 2² + 3² + 4² + 5² + 6² + 7² + 8² = 204)"
+        question: "KATEGORIA TAJEMNICZA: Na turnieju szachowym gra 8 zawodników systemem „każdy z każdym” po jednej partii. Ile łącznie partii zostanie rozegranych w całym turnieju?",
+        answer: "28 partii (wzór: 8 × 7 / 2 = 28)"
       }
     ]
   },

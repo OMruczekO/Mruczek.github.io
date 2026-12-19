@@ -73,6 +73,7 @@
               <button class="btn btn-xs btn-primary" type="button" id="btn-gate-av">🎥+🎙️</button>
             </div>
             <div class="mic-meter-track"><div class="mic-meter-fill" id="gate-mic-meter"></div></div>
+            <div class="discord-voice-badge" title="Głos leci przez Discord — strona używa mikrofonu wyłącznie do podświetlenia mówiącego">🎙️ Tryb Discord: podświetlenie głosu bez echa</div>
             <div class="gate-volume-row">
               <span title="Głośność mikrofonu">🎙️</span>
               <input type="range" id="gate-mic-gain" min="0" max="200" value="100" />
@@ -257,7 +258,6 @@
           </div>
         </div>
 
-        <div class="bingo-alarm-bar hidden" id="bingo-alarm-bar" aria-live="polite"></div>
         <div class="bingo-bonus-banner glass-panel hidden" id="bingo-bonus-banner"></div>
         <div class="bingo-wrapper glass-panel">
           <div class="bingo-board" id="bingo-board"></div>
@@ -351,8 +351,8 @@
               <div class="pot-leader" id="auction-leader-badge">Brak ofert</div>
             </div>
             <div class="auction-timer-box">
-              <small class="muted">MŁOTEK (30s)</small>
-              <div class="timer-readout" id="auction-timer">30s</div>
+              <small class="muted">MŁOTEK (10s)</small>
+              <div class="timer-readout" id="auction-timer">10s</div>
               <div class="timer-btns host-only">
                 <button class="btn btn-xs btn-secondary" id="btn-timer-start" title="Uruchom odliczanie młotka">▶</button>
                 <button class="btn btn-xs btn-ghost" id="btn-timer-reset" title="Zresetuj młotek">↺</button>
@@ -365,7 +365,7 @@
             <div class="bid-center-actions glass-panel">
               <div class="gavel-icon">🔨</div>
               <button class="btn btn-lg btn-gold host-only" id="btn-auction-lock" disabled>🔨 PRZYBIJ (SPRZEDANE!)</button>
-              <div class="muted bid-captain-hint">👑 Kapitanowie licytują ze swoich ekranów • Host przybija lub młotek po 30s</div>
+              <div class="muted bid-captain-hint">👑 Kapitanowie licytują ze swoich ekranów • Host przybija lub młotek po 10s</div>
               <div class="host-only" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
                 <button class="btn btn-xs btn-ghost" id="btn-auction-clear-bids">↺ Wyzeruj</button>
                 <button class="btn btn-xs btn-secondary" id="btn-auction-back-to-pick">↩ Zmień kat.</button>
@@ -486,7 +486,7 @@
           <div class="hk-row"><kbd>X</kbd> / <kbd>U</kbd><span>Bingo: <strong>Szare pole (X)</strong> / <strong>Tryb Przejęcia — Kradzież (U)</strong></span></div>
           <div class="hk-row"><kbd>K</kbd><span><strong>Podgląd odpowiedzi (tylko dla Gospodarza)</strong></span></div>
           <div class="hk-row"><kbd>R</kbd> / <kbd>L</kbd><span>Buzzer: <strong>Reset Buzzera (R)</strong> / <strong>Zablokuj lub odblokuj (L)</strong></span></div>
-          <div class="hk-row"><kbd>S</kbd> / <kbd>V</kbd> / <kbd>B</kbd><span>Licznik czasu: <strong>Start/Pauza (S)</strong>, <strong>+15s (V)</strong>, <strong>Reset (B)</strong></span></div>
+          <div class="hk-row"><kbd>S</kbd> / <kbd>V</kbd> / <kbd>B</kbd><span>Licznik czasu: <strong>Start/Pauza (S)</strong>, <strong>+15s (V)</strong>, <strong>Reset / Podgląd planszy w Spotlight (B)</strong></span></div>
           <div class="hk-row"><kbd>Q</kbd> / <kbd>W</kbd> / <kbd>E</kbd><span>Spotlight: <strong>Team 1 (Q) / Team 2 (W) / Obie (E)</strong> + Prowadzący</span></div>
           <div class="hk-row"><kbd>F</kbd> / <kbd>G</kbd><span><strong>Pełny ekran planszy (F)</strong> / <strong>Pełny ekran Gospodarza (G)</strong></span></div>
           <div class="hk-row"><kbd>T</kbd> / <kbd>P</kbd><span><strong>Narzędzia Losowości (T)</strong> / <strong>Widok Gracza (P)</strong></span></div>
@@ -504,6 +504,7 @@
       <div class="spotlight-content" id="spotlight-content"></div>
     </div>
   </div>
+  <div id="spotlight-peek-bar" class="spotlight-peek-bar hidden" aria-live="polite"></div>
 
   <!-- ==================== MODAL: POŁĄCZENIE SIECIOWE (🌐 ONLINE) ==================== -->
   <div class="modal-backdrop hidden" id="network-modal">
@@ -519,6 +520,14 @@
       <div class="editor-tabs" id="net-tabs">
         <button class="ed-tab active" data-net-tab="host">👑 Stwórz Pokój (Gospodarz)</button>
         <button class="ed-tab" data-net-tab="join">🎮 Dołącz jako Gracz / Kapitan</button>
+      </div>
+
+      <div class="net-discord-voice-bar" id="net-discord-voice-bar">
+        <label class="toggle-chip net-discord-voice-toggle" for="chk-discord-voice-mode">
+          <input type="checkbox" id="chk-discord-voice-mode" checked />
+          <span>🎙️ Tryb Discord (tylko podświetlenie głosu, bez przesyłania dźwięku)</span>
+        </label>
+        <span class="discord-voice-badge">🎧 Zero echa</span>
       </div>
 
       <div class="modal-body" id="network-modal-body"></div>
@@ -634,6 +643,69 @@
         <div style="display:flex;gap:8px;justify-content:flex-end">
           <button type="button" class="btn btn-secondary" data-close="score-edit-modal">Anuluj</button>
           <button type="button" class="btn btn-gold" id="btn-score-edit-save">✅ Zapisz wynik</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RĘCZNA EDYCJA PORTFELA LICYTACJI (HOST) ==================== -->
+  <div class="modal-backdrop modal hidden" id="wallet-edit-modal">
+    <div class="modal-card glass-panel edit-modal-card">
+      <div class="modal-header">
+        <h3 id="wallet-edit-title">🪙 Edytuj portfel licytacji</h3>
+        <button type="button" class="modal-close" id="btn-close-wallet-edit" data-close="wallet-edit-modal" title="Zamknij">✕</button>
+      </div>
+      <div class="modal-body edit-modal-body">
+        <div class="field">
+          <label for="wallet-edit-chips">Żetony w portfelu (🪙):</label>
+          <input class="input edit-modal-num-input" type="number" id="wallet-edit-chips" step="10" value="0" />
+        </div>
+        <div class="edit-modal-nudge-row">
+          <button type="button" class="btn btn-xs btn-secondary" data-wallet-nudge="-50">-50</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-wallet-nudge="-10">-10</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-wallet-nudge="+10">+10</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-wallet-nudge="+50">+50</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-wallet-nudge="+100">+100</button>
+        </div>
+        <div class="edit-modal-grid-2">
+          <div class="field">
+            <label for="wallet-edit-debt">Dług bankowy (🪙):</label>
+            <input class="input edit-modal-num-sub" type="number" id="wallet-edit-debt" min="0" step="10" value="0" />
+          </div>
+          <div class="field">
+            <label for="wallet-edit-loans">Liczba pożyczek:</label>
+            <input class="input edit-modal-num-sub" type="number" id="wallet-edit-loans" min="0" max="10" step="1" value="0" />
+          </div>
+        </div>
+        <div class="edit-modal-actions">
+          <button type="button" class="btn btn-secondary" id="btn-wallet-edit-cancel" data-close="wallet-edit-modal">Anuluj</button>
+          <button type="button" class="btn btn-gold" id="btn-wallet-edit-save">✅ Zapisz portfel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RĘCZNA EDYCJA SERII DRUŻYNY (HOST) ==================== -->
+  <div class="modal-backdrop modal hidden" id="streak-edit-modal">
+    <div class="modal-card glass-panel edit-modal-card edit-modal-card-sm">
+      <div class="modal-header">
+        <h3 id="streak-edit-title">🔥 Ustaw serię drużyny</h3>
+        <button type="button" class="modal-close" id="btn-close-streak-edit" data-close="streak-edit-modal" title="Zamknij">✕</button>
+      </div>
+      <div class="modal-body edit-modal-body">
+        <div class="field">
+          <label for="streak-edit-val">Aktualna seria poprawnych odpowiedzi (0–20):</label>
+          <input class="input edit-modal-num-input" type="number" id="streak-edit-val" min="0" max="20" step="1" value="0" />
+        </div>
+        <div class="edit-modal-nudge-row">
+          <button type="button" class="btn btn-xs btn-secondary" data-streak-nudge="-1">-1</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-streak-set="0">= 0</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-streak-nudge="+1">+1</button>
+        </div>
+        <small class="muted edit-modal-hint">Mnożnik serii: 0–1 = ×1 • 2 = ×1.1 • 3 = ×1.25 • 4+ = ×1.5</small>
+        <div class="edit-modal-actions">
+          <button type="button" class="btn btn-secondary" id="btn-streak-edit-cancel" data-close="streak-edit-modal">Anuluj</button>
+          <button type="button" class="btn btn-gold" id="btn-streak-edit-save">✅ Zapisz serię</button>
         </div>
       </div>
     </div>

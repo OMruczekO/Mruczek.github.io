@@ -861,6 +861,7 @@
       docksVisible: true,
       focusMode: false,
       spotlight: null,
+      spotlightBoardPeek: false,
       podiumOpen: false,
       activeControlTeamIdx: 0,
       qTimer: {
@@ -924,14 +925,15 @@
       cluesRoundIndex: 0,
       cluesRevealed: [false, false, false, false],
       cluesAnswerShown: false,
+      cluesFirstLockUntil: 0,
       auctionDone: {},
       auctionStage: "pick",
       auctionBid: 0,
       auctionLeaderIdx: null,
       auctionPassed: [false, false],
       auctionTimer: {
-        duration: Math.max(5, Number(config.auction?.timerSeconds ?? 30)),
-        remaining: Math.max(5, Number(config.auction?.timerSeconds ?? 30)),
+        duration: Math.max(5, Number(config.auction?.timerSeconds ?? 10)),
+        remaining: Math.max(5, Number(config.auction?.timerSeconds ?? 10)),
         running: false,
         endAt: 0
       },
@@ -1059,44 +1061,25 @@
     let migratedBingo = false;
     let upgradedBingoV5 = false;
     const prevVer = Number(cfg.bingo.schemaVersion || 0);
-    if (migrateBingoV3 && prevVer < 3) {
+    if (migrateBingoV3 && prevVer < 7) {
       cfg.bingo.categories = deepClone(defConfig.bingo.categories);
       cfg.bingo.cells = deepClone(defConfig.bingo.cells);
       cfg.bingo.backupQuestions = deepClone(defConfig.bingo.backupQuestions || []);
+      cfg.bingo.bonusEveryCells = Number(defConfig.bingo.bonusEveryCells ?? 4);
       if (cfg.bingo.hiddenModifiersCount === undefined) {
         cfg.bingo.hiddenModifiersCount = defConfig.bingo.hiddenModifiersCount ?? 3;
       }
-      cfg.bingo.maxStealsPerTeam = Number(defConfig.bingo.maxStealsPerTeam ?? 3);
-      cfg.bingo.schemaVersion = 6;
-      migratedBingo = true;
-      upgradedBingoV5 = true;
-    } else if (migrateBingoV3 && prevVer < 4) {
-      for (let r = 0; r < 7; r++) {
-        const lk = `${r}-1`;
-        if (defConfig.bingo.cells[lk]) cfg.bingo.cells[lk] = deepClone(defConfig.bingo.cells[lk]);
-      }
-      if (defConfig.bingo.cells["3-3"]) {
-        cfg.bingo.cells["3-3"] = deepClone(defConfig.bingo.cells["3-3"]);
-      }
-      if (Number(cfg.bingo.maxStealsPerTeam) === 2) {
+      if (prevVer < 5 && Number(cfg.bingo.maxStealsPerTeam) === 2) {
+        cfg.bingo.maxStealsPerTeam = Number(defConfig.bingo.maxStealsPerTeam ?? 3);
+      } else if (cfg.bingo.maxStealsPerTeam === undefined) {
         cfg.bingo.maxStealsPerTeam = Number(defConfig.bingo.maxStealsPerTeam ?? 3);
       }
-      cfg.bingo.backupQuestions = deepClone(defConfig.bingo.backupQuestions || []);
-      cfg.bingo.schemaVersion = 6;
-      upgradedBingoV5 = true;
-    } else if (migrateBingoV3 && prevVer < 5) {
-      if (Number(cfg.bingo.maxStealsPerTeam) === 2) {
-        cfg.bingo.maxStealsPerTeam = Number(defConfig.bingo.maxStealsPerTeam ?? 3);
-      }
-      if (Array.isArray(cfg.meta.rules) && /^Za udzielenie niepoprawnej odpowiedzi/i.test(String(cfg.meta.rules[0] || ""))) {
+      if (prevVer < 5 && Array.isArray(cfg.meta.rules) && /^Za udzielenie niepoprawnej odpowiedzi/i.test(String(cfg.meta.rules[0] || ""))) {
         cfg.meta.rules = deepClone(defConfig.meta.rules);
       }
-      cfg.bingo.backupQuestions = deepClone(defConfig.bingo.backupQuestions || []);
-      cfg.bingo.schemaVersion = 6;
-      upgradedBingoV5 = true;
-    } else if (migrateBingoV3 && prevVer < 6) {
-      cfg.bingo.backupQuestions = deepClone(defConfig.bingo.backupQuestions || []);
-      cfg.bingo.schemaVersion = 6;
+      cfg.bingo.schemaVersion = 7;
+      migratedBingo = true;
+      if (prevVer < 5) upgradedBingoV5 = true;
     }
     if (migrateBingoV3 && prevVer < 6) {
       if (Array.isArray(cfg.meta.rules)) {
@@ -1136,30 +1119,16 @@
     const prevCluesVer = Number(cfg.fourClues?.schemaVersion || 0);
     cfg.fourClues = { ...defConfig.fourClues, ...(cfg.fourClues || {}) };
     let migratedFourClues = false;
-    if (migrateBingoV3 && prevCluesVer < 3) {
+    if (migrateBingoV3 && prevCluesVer < 6) {
       cfg.fourClues.rounds = deepClone(defConfig.fourClues.rounds);
       cfg.fourClues.pointsByRevealed = deepClone(defConfig.fourClues.pointsByRevealed || [40, 30, 20, 10]);
       cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
-      cfg.fourClues.schemaVersion = 5;
+      cfg.meta.fourCluesTimerSeconds = Number(defConfig.meta.fourCluesTimerSeconds ?? 15);
+      cfg.fourClues.schemaVersion = 6;
       migratedFourClues = true;
-    } else if (migrateBingoV3 && prevCluesVer < 5) {
-      if (prevCluesVer < 4) {
-        cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
-      }
-      if (Array.isArray(cfg.fourClues.rounds)) {
-        cfg.fourClues.rounds.forEach((r) => {
-          (r?.clues || []).forEach((cl) => {
-            if (typeof cl?.mediaUrl === "string") {
-              if (/^assets\/clues\/r\d+_c\d+\.png$/i.test(cl.mediaUrl)) {
-                cl.mediaUrl = cl.mediaUrl.replace(/\.png$/i, ".jpg");
-              } else if (cl.mediaUrl === "assets/clues/r07_c3.ogg") {
-                cl.mediaUrl = "assets/clues/r07_c3.mp3";
-              }
-            }
-          });
-        });
-      }
-      cfg.fourClues.schemaVersion = 5;
+    }
+    if (!Number.isFinite(Number(cfg.meta.fourCluesTimerSeconds))) {
+      cfg.meta.fourCluesTimerSeconds = Number(defConfig.meta.fourCluesTimerSeconds ?? 15);
     }
     if (!Number.isFinite(Number(cfg.fourClues.wrongPenaltyRatio))) {
       cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
@@ -1167,17 +1136,12 @@
     const prevAuctionVer = Number(cfg.auction?.schemaVersion || 0);
     cfg.auction = { ...defConfig.auction, ...(cfg.auction || {}) };
     let migratedAuction = false;
-    if (migrateBingoV3 && prevAuctionVer < 2) {
+    if (migrateBingoV3 && prevAuctionVer < 4) {
       cfg.auction.categories = deepClone(defConfig.auction.categories);
-      cfg.auction.timerSeconds = Number(defConfig.auction.timerSeconds || 30);
+      cfg.auction.timerSeconds = Number(defConfig.auction.timerSeconds || 10);
       cfg.auction.loanFeePct = Number(defConfig.auction.loanFeePct ?? 15);
-      cfg.auction.schemaVersion = 3;
+      cfg.auction.schemaVersion = 4;
       migratedAuction = true;
-    } else if (migrateBingoV3 && prevAuctionVer < 3) {
-      if (Number(cfg.auction.loanFeePct) === 20) {
-        cfg.auction.loanFeePct = Number(defConfig.auction.loanFeePct ?? 15);
-      }
-      cfg.auction.schemaVersion = 3;
     }
     delete cfg.auction.allowNegativeCredit;
     delete cfg.auction.baseCreditIfZero;
@@ -1240,6 +1204,7 @@
       if (migratedBingo) {
         parsed.runtime.bingoOwners = {};
         parsed.runtime.bingoAwardedLines = [];
+        parsed.runtime.bingoAwardedRuns = [];
         parsed.runtime.bingoCellBonusCount = { team1: 0, team2: 0 };
         parsed.runtime.bingoBonusHighlight = null;
         parsed.runtime.bingoActiveKey = null;
@@ -1248,11 +1213,13 @@
         parsed.runtime.bingoStealOffer = null;
         parsed.runtime.bingoActiveModifier = null;
         parsed.runtime.bingoHiddenModifiers = generateBingoHiddenModifiers(parsed.config);
+        parsed.runtime.usedBackupIds = [];
       }
       if (migratedFourClues) {
         parsed.runtime.cluesRoundIndex = 0;
         parsed.runtime.cluesRevealed = [false, false, false, false];
         parsed.runtime.cluesAnswerShown = false;
+        parsed.runtime.cluesFirstLockUntil = 0;
       }
       if (migratedAuction) {
         parsed.runtime.auctionDone = {};
@@ -1263,7 +1230,7 @@
         parsed.runtime.auctionPassed = [false, false];
         parsed.runtime.auctionEscrow = { teamIdx: null, amount: 0 };
         parsed.runtime.auctionAnswerShown = false;
-        const tSec = Math.max(5, Number(parsed.config.auction?.timerSeconds || 30));
+        const tSec = Math.max(5, Number(parsed.config.auction?.timerSeconds || 10));
         parsed.runtime.auctionTimer = { duration: tSec, remaining: tSec, running: false, endAt: 0 };
       }
       if (migratedNumbers) {
@@ -1323,6 +1290,8 @@
       if (parsed.runtime.auctionStage === "bidding" && !parsed.runtime.auctionActiveCatId) {
         parsed.runtime.auctionStage = "pick";
       }
+      parsed.runtime.spotlightBoardPeek = false;
+      parsed.runtime.cluesFirstLockUntil = Number(parsed.runtime.cluesFirstLockUntil || 0);
       delete parsed.runtime.abcdExpanded;
       delete parsed.runtime.cluesFreeRevealBonus;
       ensureActiveBoostArrays(parsed.runtime);
@@ -1346,7 +1315,7 @@
   let docksRenderSeq = 0;
   let lobbyRenderSeq = 0;
   let spotlightRenderSeq = 0;
-  let auctionTimeLeft = state.config.auction.timerSeconds || 30;
+  let auctionTimeLeft = state.config.auction.timerSeconds || 10;
   let lastAuctionTimerWholeSec = -1;
   let auctionTimerExpiredNotified = false;
   let numbersTradeFirstId = null;
@@ -1384,6 +1353,10 @@
   let activeControlTeamIdx = Number(state.runtime?.activeControlTeamIdx || 0); // Zsynchronizowana aktywna drużyna (Tab / Z)
   let pendingDirectCropRequest = null;
   let scoreEditTeamIdx = 0;
+  let walletEditTeamIdx = 0;
+  let streakEditTeamIdx = 0;
+  let localBoardPeek = false;
+  let lastCluesLockWholeSec = 0;
   let bingoBonusHighlightTimer = null;
   let displayedTeamScores = [
     Number(state?.config?.teams?.[0]?.score || 0),
@@ -1526,6 +1499,45 @@
     return getItemOptionsList(item).length >= 2;
   }
 
+  function getFourCluesTimerDuration() {
+    return Math.max(5, Math.min(300, Number(state.config.meta?.fourCluesTimerSeconds || 15)));
+  }
+
+  function getCluesBuzzerLockRemainingMs() {
+    if (state?.runtime?.view !== "clues" || state?.runtime?.cluesAnswerShown) return 0;
+    const until = Number(state?.runtime?.cluesFirstLockUntil || 0);
+    if (!until) return 0;
+    return Math.max(0, until - Date.now());
+  }
+
+  function getCluesBuzzerLockRemainingSec() {
+    const ms = getCluesBuzzerLockRemainingMs();
+    return ms > 0 ? Math.ceil(ms / 1000) : 0;
+  }
+
+  function getQuestionTimerDurationForItem(item) {
+    const base = Math.max(5, Number(state.config.meta?.answerTimerSeconds || 30));
+    if (!item || typeof item !== "object") return base;
+    if (hasOrderBlocks(item) || hasMatchPairs(item)) return base + 20;
+    if (hasEstimateQuestion(item) || (hasVisibleAbcd(item) && getItemOptionsList(item).length >= 5)) return base + 15;
+    return base;
+  }
+
+  function stripClueEmojis(raw) {
+    return String(raw || "")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "")
+      .replace(/\s{2,}/g, " ")
+      .replace(/^[-–—•:\s]+/, "")
+      .trim();
+  }
+
+  function getMicButtonTooltip(baseLabel = "Mikrofon") {
+    const isDiscord = Boolean(window.TurniejNet?.isDiscordVoiceMode?.());
+    return isDiscord
+      ? `🎙️ ${baseLabel} (Tryb Discord — podświetlenie bez dźwięku)`
+      : `🎙️ ${baseLabel} (przesyłanie dźwięku przez stronę)`;
+  }
+
   function getActiveQuestionSignature() {
     if (state.runtime.bingoActiveKey) {
       const c = state.config.bingo?.cells?.[state.runtime.bingoActiveKey];
@@ -1558,16 +1570,19 @@
     return -1;
   }
 
-  function canLocalCaptainControlQuestion() {
+  function canLocalPlayerControlQuestion() {
     if (!window.TurniejNet || window.TurniejNet.isHost()) return false;
-    if (!window.TurniejNet.isCaptain()) return false;
     const ctrlTeam = getInteractiveQuestionControllerTeamIdx();
     if (ctrlTeam !== 0 && ctrlTeam !== 1) return false;
     const myTeam = Number(window.TurniejNet.getMySlot()?.teamIdx ?? -1);
     return myTeam === ctrlTeam;
   }
 
-  function buildCaptainControlBarHtml(canCapCtrl, isHost, showAns, labelText = "👑 Sterujesz — Host zatwierdza") {
+  function canLocalCaptainControlQuestion() {
+    return canLocalPlayerControlQuestion();
+  }
+
+  function buildCaptainControlBarHtml(canCapCtrl, isHost, showAns, labelText = "🎮 Twoja drużyna steruje — Host zatwierdza") {
     if (isHost || showAns) return "";
     if (canCapCtrl) {
       return `<div class="captain-control-bar"><span class="captain-control-pill">${esc(labelText)}</span></div>`;
@@ -1954,7 +1969,7 @@
     const canInteract = isHost || canCapCtrl;
 
     const isOdd = opts.length >= 3 && opts.length % 2 === 1;
-    const ctrlBar = buildCaptainControlBarHtml(canCapCtrl, isHost, showAns, "👑 Sterujesz — zaznacz odpowiedź (Host zatwierdza)");
+    const ctrlBar = buildCaptainControlBarHtml(canCapCtrl, isHost, showAns, "🎮 Twoja drużyna steruje — zaznacz odpowiedź (Host zatwierdza)");
     return `
       ${ctrlBar}
       <div class="abcd-grid ${opts.length > 4 ? "many-opts" : ""} ${isOdd ? "odd-count" : ""} ${canCapCtrl ? "is-captain-interactive" : !isHost ? "is-readonly-puzzle" : ""}">
@@ -2186,7 +2201,7 @@
           ${resultPill}
           ${
             canCapCtrl
-              ? `<span class="captain-control-pill">👑 Sterujesz — Host zatwierdza</span>
+              ? `<span class="captain-control-pill">🎮 Twoja drużyna steruje — Host zatwierdza</span>
                  <div class="order-puzzle-actions is-captain-actions">
                    <button type="button" class="btn btn-xs btn-ghost" data-order-reshuffle="1" title="Wymieszaj niezablokowane bloczki">🔀</button>
                  </div>`
@@ -2354,7 +2369,7 @@
     const isHost = Boolean(window.TurniejNet?.isHost());
     const canCapCtrl = canLocalCaptainControlQuestion() && !showAns;
     const canInteract = isHost || canCapCtrl;
-    const ctrlBar = buildCaptainControlBarHtml(canCapCtrl, isHost, showAns, "👑 Sterujesz — wybierz PRAWDA lub FAŁSZ (Host zatwierdza)");
+    const ctrlBar = buildCaptainControlBarHtml(canCapCtrl, isHost, showAns, "🎮 Twoja drużyna steruje — wybierz PRAWDA lub FAŁSZ (Host zatwierdza)");
     const mkBtn = (val, icon, label) => {
       const isSel = sel === val;
       const isCor = showAns && correct === val;
@@ -2504,7 +2519,7 @@
           ${resultPill}
           ${
             canCapCtrl
-              ? `<span class="captain-control-pill">👑 Sterujesz — Host zatwierdza</span>
+              ? `<span class="captain-control-pill">🎮 Twoja drużyna steruje — Host zatwierdza</span>
                  <div class="order-puzzle-actions is-captain-actions">
                    <button type="button" class="btn btn-xs btn-ghost" data-pairs-clear="1" title="Wyczyść niezablokowane połączenia">↺</button>
                  </div>`
@@ -2666,7 +2681,7 @@
             ? `<div class="est-input-row is-captain-interactive">
                 <input class="input est-guess-input" type="text" inputmode="decimal" autocomplete="off" ${omitIds ? "" : 'id="input-estimate-guess" '}data-estimate-input="1" value="${esc(String(guessVal))}" placeholder="Wpisz swój strzał..." />
                 ${unit ? `<span class="muted" style="font-weight:800">${esc(unit)}</span>` : ""}
-                <span class="captain-control-pill">👑 Sterujesz — Host zatwierdza</span>
+                <span class="captain-control-pill">🎮 Twoja drużyna steruje — Host zatwierdza</span>
               </div>`
             : !rev && guessVal !== ""
             ? `<div class="est-player-guess">📍 Strzał drużyny: <strong>${esc(String(guessVal))} ${esc(unit)}</strong></div>`
@@ -2789,10 +2804,10 @@
     const canInteract = (isHost || canCapCtrl) && !ls.resolved && !isStealOffer;
     const disabledAttr = !canInteract ? "disabled" : "";
     const pendingAct = !ls.resolved ? String(ls.pendingAct || "") : "";
-    const ctrlBar = buildCaptainControlBarHtml(canCapCtrl, isHost, ls.resolved, "👑 Sterujesz — zaznacz wybór (Host zatwierdza i otwiera!)");
+    const ctrlBar = buildCaptainControlBarHtml(canCapCtrl, isHost, ls.resolved, "🎮 Twoja drużyna steruje — zaznacz wybór (Host zatwierdza i otwiera!)");
     let bodyHtml = "";
 
-    const pickTag = (act) => (pendingAct === act ? `<span class="ll-lock-tag is-captain" style="margin-top:3px">👑 WYBRANY</span>` : "");
+    const pickTag = (act) => (pendingAct === act ? `<span class="ll-lock-tag is-captain" style="margin-top:3px">🎮 WYBRANY</span>` : "");
 
     if (ls.kind === "coin") {
       bodyHtml = `
@@ -2821,7 +2836,7 @@
                 <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="${actKey}" ${disabledAttr || isElim ? "disabled" : ""}>
                   <span class="luck-box-num">#${idx + 1}</span>
                   <span class="luck-ico">${show ? esc(it.icon || "🎁") : "🎁"}</span>
-                  <strong>${show ? esc(it.label || "?") : pendingAct === actKey ? "👑 Wybrana" : "Otwórz"}</strong>
+                  <strong>${show ? esc(it.label || "?") : pendingAct === actKey ? "🎮 Wybrana" : "Otwórz"}</strong>
                 </button>
               `;
             })
@@ -2918,7 +2933,7 @@
                 <button type="button" class="luck-box-card ${stCls} ${isPicked ? "is-picked" : ""}" data-luck-act="${actKey}" ${disabledAttr || isElim ? "disabled" : ""}>
                   <span class="luck-box-num">#${idx + 1}</span>
                   <span class="luck-ico">${show ? esc(it.icon || "🔐") : "🔐"}</span>
-                  <strong>${show ? esc(it.label || "?") : pendingAct === actKey ? "👑 Wybrany" : "Sejf"}</strong>
+                  <strong>${show ? esc(it.label || "?") : pendingAct === actKey ? "🎮 Wybrany" : "Sejf"}</strong>
                 </button>
               `;
             })
@@ -2931,7 +2946,7 @@
     const hostConfirmRow =
       isHost && !ls.resolved && !isStealOffer && pendingAct
         ? `<div class="puzzle-finish-row host-only" style="margin-top:8px">
-            <button type="button" class="btn btn-sm btn-gold" data-luck-confirm="1">🔓 Zatwierdź i otwórz wybór Kapitana (Enter)</button>
+            <button type="button" class="btn btn-sm btn-gold" data-luck-confirm="1">🔓 Zatwierdź i otwórz wybór drużyny (Enter)</button>
           </div>`
         : "";
 
@@ -2959,6 +2974,7 @@
     consumeTeamMultiplier(tIdx);
 
     if (pts > 0) {
+      consumeTeamShield(tIdx);
       if (claimCell && wasBoardSteal && canStealCell && getTeamStealsLeft(tIdx) > 0) {
         consumeTeamSteal(tIdx);
       }
@@ -2982,6 +2998,7 @@
       });
       checkAndCelebrateNewBingo();
     } else if (pts === 0) {
+      consumeTeamShield(tIdx);
       if (!state.runtime.bingoOwners[key]) {
         state.runtime.bingoOwners[key] = "missed";
         lastClaimedBingoKey = key;
@@ -2996,6 +3013,7 @@
       });
     } else {
       const shielded = consumeTeamShield(tIdx);
+      resetTeamStreak(tIdx);
       const lossAmt = Math.round(Math.abs(pts) * mult);
       if (!state.runtime.bingoOwners[key]) {
         state.runtime.bingoOwners[key] = "missed";
@@ -3007,12 +3025,11 @@
         showAnswerRevealSplash({
           tag: `🛡️ TARCZA OBRONIŁA ${team.name.toUpperCase()}!`,
           answerText,
-          subText: `0 PKT (tarcza zużyta)`,
+          subText: `0 PKT (tarcza obroniła pkt • seria wyzerowana)`,
           color: "#38bdf8",
           sound: "lifeline"
         });
       } else {
-        resetTeamStreak(tIdx);
         SoundFX.trap();
         changeTeamScore(tIdx, -lossAmt, "SZCZĘŚCIE — PUŁAPKA", false);
         showAnswerRevealSplash({
@@ -3319,7 +3336,7 @@
     initEstimateForItem(nextCell);
     initLuckGameForItem(nextCell, pts);
 
-    const dur = Number(state.config.meta.answerTimerSeconds || 30);
+    const dur = getQuestionTimerDurationForItem(nextCell);
     const autoStart = state.config.meta.answerTimerAutoStart !== false;
     state.runtime.qTimer = {
       duration: dur,
@@ -3589,9 +3606,11 @@
     activeControlTeamIdx = rIdx;
     state.runtime.activeControlTeamIdx = rIdx;
     state.runtime.spotlight = { kind: "team", teamIdx: rIdx };
+    state.runtime.spotlightBoardPeek = false;
+    localBoardPeek = false;
 
-    // Uruchom świeży licznik czasu dla drużyny kradnącej
-    const dur = Number(state.config.meta.answerTimerSeconds || 30);
+    // Uruchom świeży licznik czasu dla drużyny kradnącej (z bonusem dla złożonych pytań!)
+    const dur = getQuestionTimerDurationForItem(stealCell);
     const autoStart = state.config.meta.answerTimerAutoStart !== false;
     state.runtime.qTimer = {
       duration: dur,
@@ -3625,18 +3644,18 @@
       lastClaimedBingoKey = key;
     }
     markHiddenModifierTriggered(key);
+    resetTeamStreak(offer.origTeamIdx);
 
     if (offer.origShielded) {
       SoundFX.lifeline();
       showAnswerRevealSplash({
         tag: `🛡️ TARCZA OBRONIŁA ${origTeam.name.toUpperCase()}!`,
         answerText: ansText || (offer.fromTimeout ? "CZAS MINĄŁ" : "BŁĘDNA ODPOWIEDŹ"),
-        subText: `0 PKT (ochrona tarczy i serii)`,
+        subText: `0 PKT (tarcza obroniła pkt • seria wyzerowana)`,
         color: "#38bdf8",
         sound: "lifeline"
       });
     } else {
-      resetTeamStreak(offer.origTeamIdx);
       SoundFX.wrong();
       changeTeamScore(
         offer.origTeamIdx,
@@ -3676,10 +3695,10 @@
     const rivalTeam = state.config.teams[rIdx];
     const curOwner = state.runtime.bingoOwners[key];
 
-    // Pierwsza drużyna (która podjęła się pytania i nie trafiła) ZAWSZE ponosi stratę (chyba że chroniła ją Tarcza)
-    const origLossText = offer.origShielded ? "0 PKT 🛡️" : `-${offer.origPts} PKT`;
+    // Pierwsza drużyna (która podjęła się pytania i nie trafiła) ZAWSZE traci serię i ponosi stratę (chyba że pkt obroniła Tarcza)
+    const origLossText = offer.origShielded ? "0 PKT 🛡️ (seria 0)" : `-${offer.origPts} PKT`;
+    resetTeamStreak(origIdx);
     if (!offer.origShielded) {
-      resetTeamStreak(origIdx);
       changeTeamScore(
         origIdx,
         -offer.origPts,
@@ -3687,6 +3706,9 @@
         false
       );
     }
+
+    // Tarcza drużyny kradnącej zawsze znika po zakończeniu pytania (wygrana i przegrana)
+    consumeTeamShield(rIdx);
 
     if (isWin) {
       const rMult = getTeamMultiplier(rIdx);
@@ -3779,6 +3801,7 @@
     consumeTeamMultiplier(tIdx);
 
     if (isWin) {
+      consumeTeamShield(tIdx);
       if (wasBoardSteal) consumeTeamSteal(tIdx);
       const { streak, mult: sMult } = incrementTeamStreak(tIdx);
       const pts = Math.round(winBasePts * mult * sMult);
@@ -3847,17 +3870,17 @@
       lastClaimedBingoKey = key;
     }
     markHiddenModifierTriggered(key);
+    resetTeamStreak(tIdx);
     if (origShielded) {
       SoundFX.lifeline();
       showAnswerRevealSplash({
         tag: `🛡️ TARCZA OBRONIŁA ${team.name.toUpperCase()}!`,
         answerText: ansText || (fromTimeout ? "CZAS MINĄŁ" : "BŁĘDNA ODPOWIEDŹ"),
-        subText: `0 PKT (ochrona tarczy i serii)`,
+        subText: `0 PKT (tarcza obroniła pkt • seria wyzerowana)`,
         color: "#38bdf8",
         sound: "lifeline"
       });
     } else {
-      resetTeamStreak(tIdx);
       SoundFX.wrong();
       changeTeamScore(tIdx, -origPts, fromTimeout ? "⏱️ CZAS MINĄŁ" : mult === 2 ? "BINGO ⚡2× — BŁĄD" : "BINGO — BŁĄD", false);
       showAnswerRevealSplash({
@@ -3910,6 +3933,9 @@
       consumeTeamMultiplier(tIdx);
 
       if (isWin) {
+        consumeTeamShield(tIdx);
+        state.runtime.activeShieldTeams = [false, false];
+        state.runtime.cluesFirstLockUntil = 0;
         stopAllActiveMedia($("#view-clues"));
         const { streak, mult: sMult } = incrementTeamStreak(tIdx);
         const pts = Math.round(basePts * mult * sMult);
@@ -3929,18 +3955,18 @@
       } else {
         const penaltyPts = getFourCluesWrongPenalty(basePts, mult);
         const shielded = consumeTeamShield(tIdx);
+        resetTeamStreak(tIdx);
         if (shielded) {
           saveState();
           SoundFX.lifeline();
           showAnswerRevealSplash({
             tag: `🛡️ DRUGA SZANSA OBRONIŁA ${team.name.toUpperCase()}!`,
             answerText: fromTimeout ? "Czas minął — brak kary" : "Błędny strzał — brak kary",
-            subText: `0 PKT (tarcza zużyta)`,
+            subText: `0 PKT (tarcza obroniła pkt • seria wyzerowana)`,
             color: "#38bdf8",
             sound: "lifeline"
           });
         } else {
-          resetTeamStreak(tIdx);
           SoundFX.wrong();
           if (penaltyPts > 0) {
             changeTeamScore(tIdx, -penaltyPts, fromTimeout ? "⏱️ CZAS MINĄŁ" : mult === 2 ? "4 MATERIAŁY ⚡2×" : "4 MATERIAŁY", false);
@@ -3958,6 +3984,8 @@
       }
       if (state.runtime.spotlight?.kind === "team") {
         state.runtime.spotlight = null;
+        state.runtime.spotlightBoardPeek = false;
+        localBoardPeek = false;
         renderSpotlight();
       }
       autoResetTimerIfIdle();
@@ -4000,7 +4028,7 @@
     if (!Array.isArray(rt.auctionPassed) || rt.auctionPassed.length < 2) {
       rt.auctionPassed = [false, false];
     }
-    const defSec = Math.max(5, Number(cfg?.auction?.timerSeconds ?? 30));
+    const defSec = Math.max(5, Number(cfg?.auction?.timerSeconds ?? 10));
     if (!rt.auctionTimer || typeof rt.auctionTimer !== "object") {
       rt.auctionTimer = { duration: defSec, remaining: defSec, running: false, endAt: 0 };
     }
@@ -4182,6 +4210,7 @@
     consumeTeamMultiplier(idx);
 
     if (isCorrect) {
+      consumeTeamShield(idx);
       const { streak, mult: sMult } = incrementTeamStreak(idx);
       const profit = Math.round(rawBid * mult * sMult);
       const multNote = formatMultSummary(mult, streak, sMult);
@@ -4203,6 +4232,7 @@
       });
     } else {
       const shielded = consumeTeamShield(idx);
+      resetTeamStreak(idx);
       const totalRisk = Math.round(rawBid * mult);
       state.runtime.auctionDone[catId] = { winnerIdx: idx, bid: shielded ? 0 : totalRisk, correct: false };
       if (shielded) {
@@ -4211,12 +4241,11 @@
         showAnswerRevealSplash({
           tag: `🛡️ BEZPIECZNY ZAKŁAD OBRONIŁ ${team.name.toUpperCase()}!`,
           answerText: cat.answer || "Błędna odpowiedź",
-          subText: `0 🪙 (zwrot ${escAmt} 🪙 do portfela)`,
+          subText: `0 🪙 (tarcza obroniła pkt • seria wyzerowana • zwrot ${escAmt} 🪙)`,
           color: "#38bdf8",
           sound: "lifeline"
         });
       } else {
-        resetTeamStreak(idx);
         SoundFX.wrong();
         // Stawka escAmt już zeszła z portfela przy licytowaniu! Jeśli było ⚡2×, dopisz różnicę (ryzyko w obie strony)!
         const extraPenalty = totalRisk - escAmt;
@@ -4235,7 +4264,11 @@
       }
     }
 
+    // Wyczyść wszystkie tarcze po zakończeniu pytania Licytacji (żeby żadna nie wyciekła do kolejnej kategorii)
+    state.runtime.activeShieldTeams = [false, false];
     state.runtime.spotlight = null;
+    state.runtime.spotlightBoardPeek = false;
+    localBoardPeek = false;
     state.runtime.auctionStage = "pick";
     state.runtime.auctionBid = 0;
     state.runtime.auctionLeaderIdx = null;
@@ -4296,7 +4329,9 @@
     lastAnimatedBidPulseId = 0;
     lastAnimatedLifelinePulseId = 0;
     activeControlTeamIdx = 0;
-    auctionTimeLeft = state.config.auction.timerSeconds || 30;
+    auctionTimeLeft = state.config.auction.timerSeconds || 10;
+    localBoardPeek = false;
+    lastCluesLockWholeSec = 0;
     window.TurniejNet?.hostClearSecretPeek();
     window.TurniejNet?.hostClearSecretClues();
     window.TurniejNet?.resetBuzzer();
@@ -4376,7 +4411,14 @@
   function resetQuestionTimer(customSec = null, autoStart = false) {
     if (!window.TurniejNet?.isHost()) return;
     const qt = getQTimer();
-    const dur = Number(customSec ?? state.config.meta.answerTimerSeconds ?? 30);
+    const activeItem = getActiveInteractiveQuestionItem();
+    const defaultDur =
+      state.runtime.view === "clues" && !activeItem
+        ? getFourCluesTimerDuration()
+        : activeItem
+        ? getQuestionTimerDurationForItem(activeItem)
+        : Number(state.config.meta.answerTimerSeconds ?? 30);
+    const dur = Number(customSec ?? defaultDur);
     qt.duration = dur;
     qt.remaining = dur;
     qt.running = Boolean(autoStart);
@@ -4569,8 +4611,14 @@
           if (nextHiddenIdx !== undefined) {
             state.runtime.cluesRevealed[nextHiddenIdx] = true;
             lastUnblurredClueIdx = nextHiddenIdx;
+            const openCnt = (state.runtime.cluesRevealed || []).filter(Boolean).length;
+            if (nextHiddenIdx === 0 && openCnt === 1 && state.runtime.cluesRevealed[0]) {
+              state.runtime.cluesFirstLockUntil = Date.now() + 5000;
+            } else {
+              state.runtime.cluesFirstLockUntil = 0;
+            }
             SoundFX.clueUnblur();
-            const durNext = Number(state.config.meta.answerTimerSeconds || 30);
+            const durNext = getFourCluesTimerDuration();
             const autoStart = state.config.meta.answerTimerAutoStart !== false;
             state.runtime.qTimer = {
               duration: durNext,
@@ -4612,7 +4660,7 @@
             !state.runtime.luckState.resolved &&
             state.runtime.luckState.pendingAct
           ) {
-            toast("⏱️ CZAS MINĄŁ — otwieram zaznaczony wybór Kapitana!", "#fbbf24");
+            toast("⏱️ CZAS MINĄŁ — otwieram zaznaczony wybór drużyny!", "#fbbf24");
             playLuckGameAction(state.runtime.luckState.pendingAct);
             return;
           }
@@ -4639,8 +4687,31 @@
     }
   }, 150);
 
-  // ZSYNCHRONIZOWANY 30-SEKUNDOWY TIMER MŁOTKA LICYTACJI (HOST + KAPITANOWIE + GRACZE)
+  // ZSYNCHRONIZOWANY 10-SEKUNDOWY TIMER MŁOTKA LICYTACJI (HOST + KAPITANOWIE + GRACZE)
   setInterval(() => {
+    // Live odliczanie 5-sekundowej blokady buzzera po 1. podpowiedzi w „4 Materiałach” (bez przeładowywania kamerek!)
+    const lockSec = getCluesBuzzerLockRemainingSec();
+    if (lockSec !== lastCluesLockWholeSec) {
+      const prevLock = lastCluesLockWholeSec;
+      lastCluesLockWholeSec = lockSec;
+      if (lockSec > 0) {
+        const cooldownBtns = $$(".round-buzzer-btn.is-cooldown");
+        if (cooldownBtns.length > 0) {
+          cooldownBtns.forEach((btn) => {
+            const txt = $(".rb-txt", btn);
+            if (txt) txt.textContent = `🔒 ${lockSec}s`;
+          });
+        } else if (state?.runtime?.view === "clues") {
+          renderPlayersDocks();
+        }
+      } else if (prevLock > 0) {
+        if (state?.runtime) state.runtime.cluesFirstLockUntil = 0;
+        if (state?.runtime?.view === "clues") {
+          SoundFX.click();
+          renderPlayersDocks();
+        }
+      }
+    }
     if (state?.runtime?.view !== "auction" || state?.runtime?.auctionStage !== "bidding") return;
     const at = getAuctionTimer();
     const rem = getAuctionTimerRemainingSec();
@@ -4682,6 +4753,11 @@
     }
     if (pub.runtime?.auctionTimer?.running) {
       pub.runtime.auctionTimer.remaining = getAuctionTimerRemainingSec();
+    }
+    if (pub.runtime) {
+      const lockRemMs = getCluesBuzzerLockRemainingMs();
+      pub.runtime.cluesFirstLockRemainingMs = lockRemMs;
+      pub.runtime.cluesFirstLockUntil = lockRemMs > 0 ? Date.now() + lockRemMs : 0;
     }
     if (pub.runtime?.bingoStealOffer?.phase === "offer") {
       pub.runtime.bingoAnswerShown = false;
@@ -4763,7 +4839,7 @@
         answer: isCur && pub.runtime.cluesAnswerShown ? r.answer : "",
         clues: r.clues.map((cl, cIdx) => {
           const open = isCur && pub.runtime.cluesRevealed[cIdx];
-          return open ? cl : { label: cl.label, type: "text", content: "••••••••••••", mediaUrl: "" };
+          return open ? cl : { label: `#${cIdx + 1}`, type: "text", content: "••••••••••••", mediaUrl: "" };
         })
       };
     });
@@ -4928,6 +5004,101 @@
     toast(`✅ Ustawiono wynik ${team.name}: ${raw} PKT`, team.color);
   }
 
+  function openWalletEditModal(teamIdx) {
+    if (!window.TurniejNet?.isHost()) return;
+    ensureAuctionWalletRuntime();
+    const team = state.config.teams[teamIdx];
+    if (!team) return;
+    walletEditTeamIdx = teamIdx;
+    const titleEl = $("#wallet-edit-title");
+    if (titleEl) titleEl.textContent = `🪙 Edytuj portfel — ${team.icon} ${team.name}`;
+    const chipsInp = $("#wallet-edit-chips");
+    const debtInp = $("#wallet-edit-debt");
+    const loansInp = $("#wallet-edit-loans");
+    if (chipsInp) chipsInp.value = String(Number(state.runtime.auctionWallets[teamIdx] || 0));
+    if (debtInp) debtInp.value = String(Math.max(0, Number(state.runtime.auctionLoanDebt[teamIdx] || 0)));
+    if (loansInp) loansInp.value = String(Math.max(0, Number(state.runtime.auctionLoansTaken[teamIdx] || 0)));
+    $("#wallet-edit-modal")?.classList.remove("hidden");
+    setTimeout(() => {
+      chipsInp?.focus();
+      chipsInp?.select?.();
+    }, 30);
+  }
+
+  function closeWalletEditModal() {
+    $("#wallet-edit-modal")?.classList.add("hidden");
+  }
+
+  function saveWalletEditModal() {
+    if (!window.TurniejNet?.isHost()) return;
+    ensureAuctionWalletRuntime();
+    const chipsRaw = Number($("#wallet-edit-chips")?.value);
+    const debtRaw = Number($("#wallet-edit-debt")?.value || 0);
+    const loansRaw = Number($("#wallet-edit-loans")?.value || 0);
+    if (Number.isNaN(chipsRaw) || Number.isNaN(debtRaw) || Number.isNaN(loansRaw)) {
+      return toast("Wpisz poprawne wartości liczbowe portfela!", "#ef4444");
+    }
+    const team = state.config.teams[walletEditTeamIdx];
+    if (!team) return;
+    if (state.runtime.auctionSettled) unsettleAuctionFromMatchScore(true);
+    const chips = Math.round(chipsRaw);
+    const debt = Math.max(0, Math.round(debtRaw));
+    const loans = Math.max(0, Math.min(10, Math.round(loansRaw)));
+    state.runtime.auctionWallets[walletEditTeamIdx] = chips;
+    state.runtime.auctionLoanDebt[walletEditTeamIdx] = debt;
+    state.runtime.auctionLoansTaken[walletEditTeamIdx] = loans;
+    closeWalletEditModal();
+    saveState();
+    renderAuction();
+    renderScoreboardBar();
+    SoundFX.click();
+    toast(`🪙 Portfel ${team.name}: ${chips} 🪙 (dług: ${debt} 🪙, pożyczki: ${loans})`, team.color);
+  }
+
+  function openStreakEditModal(teamIdx) {
+    if (!window.TurniejNet?.isHost()) return;
+    const team = state.config.teams[teamIdx];
+    if (!team) return;
+    streakEditTeamIdx = teamIdx;
+    const titleEl = $("#streak-edit-title");
+    if (titleEl) titleEl.textContent = `🔥 Edytuj serię — ${team.icon} ${team.name}`;
+    const valInp = $("#streak-edit-val");
+    if (valInp) valInp.value = String(getTeamStreak(teamIdx));
+    $("#streak-edit-modal")?.classList.remove("hidden");
+    setTimeout(() => {
+      valInp?.focus();
+      valInp?.select?.();
+    }, 30);
+  }
+
+  function closeStreakEditModal() {
+    $("#streak-edit-modal")?.classList.add("hidden");
+  }
+
+  function saveStreakEditModal() {
+    if (!window.TurniejNet?.isHost()) return;
+    const raw = Number($("#streak-edit-val")?.value);
+    if (Number.isNaN(raw)) return toast("Wpisz poprawną liczbę serii (0–20)!", "#ef4444");
+    const team = state.config.teams[streakEditTeamIdx];
+    if (!team) return;
+    const nextVal = Math.max(0, Math.min(20, Math.round(raw)));
+    if (!Array.isArray(state.runtime.teamStreaks)) state.runtime.teamStreaks = [0, 0];
+    state.runtime.teamStreaks[streakEditTeamIdx] = nextVal;
+    const ms = ensureMatchStats();
+    if (nextVal > Number(ms.maxStreak[streakEditTeamIdx] || 0)) {
+      ms.maxStreak[streakEditTeamIdx] = nextVal;
+    }
+    closeStreakEditModal();
+    saveState();
+    renderScoreboardBar();
+    if (state.runtime.spotlight?.kind === "team") renderSpotlight();
+    if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") renderAuction();
+    if (state.runtime.view === "clues") renderFourClues();
+    SoundFX.click();
+    const mult = getStreakMultiplierForCount(nextVal);
+    toast(`🔥 Seria ${team.name}: ${nextVal}${mult > 1 ? ` (×${mult})` : ""}`, team.color);
+  }
+
   function stopAllActiveMedia(root = document) {
     $$("video:not(.cam-video), audio", root).forEach((m) => {
       try { m.pause(); } catch {}
@@ -4947,14 +5118,15 @@
       if (resolved) fallbackHtml = `<img class="avatar-fallback-img" src="${esc(resolved)}" alt="${esc(name)}" />`;
     }
     const isOnline = slotKey !== "host" && window.TurniejNet?.isSlotConnected(slotKey);
+    const isSpeaking = Boolean(window.TurniejNet?.getSpeakingSlots?.()?.[slotKey]);
     const editAttrs = editableTarget
       ? `data-direct-edit-avatar="${esc(editableTarget)}" title="Kliknij, aby ustawić i wykadrować avatar"`
       : "";
 
     return `
-      <div class="cam-avatar-frame ${sizeClass} ${editableTarget ? "is-direct-editable" : ""}" style="--tc:${esc(color)}" data-voice-slot="${esc(slotKey)}" ${editAttrs}>
+      <div class="cam-avatar-frame ${sizeClass} ${editableTarget ? "is-direct-editable" : ""} ${isSpeaking ? "is-speaking" : ""}" style="--tc:${esc(color)}" data-voice-slot="${esc(slotKey)}" ${editAttrs}>
         ${fallbackHtml}
-        <video class="cam-video hidden" data-cam-slot="${esc(slotKey)}" autoplay playsinline muted></video>
+        <video class="cam-video hidden ${isSpeaking ? "is-speaking" : ""}" data-cam-slot="${esc(slotKey)}" autoplay playsinline muted></video>
         <span class="speaking-mic-pill">🎙️</span>
         ${editableTarget ? `<span class="direct-edit-overlay">✂️ Avatar</span>` : ""}
         ${isOnline ? '<span class="online-dot" title="Połączony online"></span>' : ""}
@@ -4992,7 +5164,10 @@
       const pMic = $("#btn-player-mic");
       const pAv = $("#btn-player-av");
       if (pCam) pCam.classList.toggle("btn-success", window.TurniejNet.isCamEnabled());
-      if (pMic) pMic.classList.toggle("btn-success", window.TurniejNet.isMicEnabled());
+      if (pMic) {
+        pMic.classList.toggle("btn-success", window.TurniejNet.isMicEnabled());
+        pMic.title = getMicButtonTooltip("Mikrofon");
+      }
       if (pAv) pAv.classList.toggle("btn-success", window.TurniejNet.isCamEnabled() && window.TurniejNet.isMicEnabled());
       const pGain = $("#player-mic-gain");
       const pGainLbl = $("#player-mic-gain-label");
@@ -5107,9 +5282,20 @@
       const scoreCls = `${bumpedIdx === idx || scoreDelta !== 0 ? "bump" : ""} ${scoreDelta > 0 ? "is-gain" : scoreDelta < 0 ? "is-loss" : ""}`;
 
       const statusIcons = [];
-      if (streak >= 1) {
-        const sLabel = streakMult > 1 ? `🔥 Seria ${streak} • ×${streakMult}` : `🔥 Seria ${streak}`;
-        statusIcons.push(`<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""}" title="Seria poprawnych odpowiedzi (2=×1.1, 3=×1.25, 4+=×1.5)">${sLabel}</span>`);
+      if (isHost || streak >= 1) {
+        const sLabel =
+          streak >= 1
+            ? streakMult > 1
+              ? `🔥 Seria ${streak} • ×${streakMult}`
+              : `🔥 Seria ${streak}`
+            : `🔥 Seria: 0`;
+        statusIcons.push(
+          `<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""} ${streak === 0 ? "is-zero" : ""} ${isHost ? "is-host-clickable" : ""}" ${
+            isHost
+              ? `data-edit-streak="${idx}" title="Seria poprawnych odpowiedzi (2=×1.1, 3=×1.25, 4+=×1.5) — kliknij, aby edytować"`
+              : `title="Seria poprawnych odpowiedzi (2=×1.1, 3=×1.25, 4+=×1.5)"`
+          }>${sLabel}</span>`
+        );
       }
       if (hasSteal) {
         statusIcons.push(`<span class="status-icon-pill status-pill-steal" title="Aktywna Kradzież / Przejęcie pola!">🦊 KRADZIEŻ (${stealsLeft}/${maxSteals})</span>`);
@@ -5162,7 +5348,7 @@
           <span class="host-studio-name">${esc(host.name || "Gospodarz")}</span>
           <div class="host-media-btns host-only">
             <button class="mini-media-btn ${camOn ? "active" : ""}" id="btn-host-cam" title="Kamerka Gospodarza (C)">📷</button>
-            <button class="mini-media-btn ${micOn ? "active" : ""}" id="btn-host-mic" title="Mikrofon Gospodarza (M)">🎙️</button>
+            <button class="mini-media-btn ${micOn ? "active" : ""}" id="btn-host-mic" title="${esc(getMicButtonTooltip("Mikrofon Gospodarza (M)"))}">🎙️</button>
             <button class="mini-media-btn ${camOn && micOn ? "active" : ""}" id="btn-host-av" title="Kamera + Mikrofon">🎥</button>
             <button class="mini-media-btn" id="btn-spotlight-host" title="Powiększ Gospodarza (G)">⛶</button>
           </div>
@@ -5354,7 +5540,13 @@
         const teamEntry = teamBuzzIdx >= 0 ? bState.entries[teamBuzzIdx] : null;
         const isTeamFirst = teamBuzzIdx === 0;
         const isTeamLater = teamBuzzIdx > 0;
-        const canClick = isHost ? !bState.locked && !teamEntry : mySlot?.teamIdx === idx && !bState.locked && !bState.entries.some((e) => e.slotKey === mySlot.slotKey);
+        const lockSec = getCluesBuzzerLockRemainingSec();
+        const isCooldown = lockSec > 0 && !isTeamFirst && !isTeamLater && !bState.locked;
+        const canClick =
+          !isCooldown &&
+          (isHost
+            ? !bState.locked && !teamEntry
+            : mySlot?.teamIdx === idx && !bState.locked && !bState.entries.some((e) => e.slotKey === mySlot.slotKey));
 
         let rbIcon = "🔔";
         let rbText = "ZGŁASZAM SIĘ!";
@@ -5374,11 +5566,16 @@
           rbIcon = "🔒";
           rbText = "BLOKADA";
           rbSub = "";
+        } else if (isCooldown) {
+          rbIcon = "⏳";
+          rbText = `🔒 ${lockSec}s`;
+          rbSub = "PODPOWIEDŹ #1";
+          rbCls = "is-cooldown";
         }
         buzzerZoneHtml = `
           <div class="dock-buzzer-zone">
             <div class="round-buzzer-bezel">
-              <button class="round-buzzer-btn ${rbCls}" data-dock-buzzer="${idx}" ${canClick ? "" : "disabled"} title="Zgłoś się do odpowiedzi (${esc(team.name)})">
+              <button class="round-buzzer-btn ${rbCls}" data-dock-buzzer="${idx}" ${canClick ? "" : "disabled"} title="${isCooldown ? `Buzzer odblokuje się za ${lockSec}s` : `Zgłoś się do odpowiedzi (${esc(team.name)})`}">
                 <span class="rb-ico">${esc(rbIcon)}</span>
                 <span class="rb-txt">${esc(rbText)}</span>
                 ${rbSub ? `<span class="rb-sub">${esc(rbSub)}</span>` : ""}
@@ -5539,6 +5736,8 @@
           activeControlTeamIdx = first.teamIdx;
           state.runtime.activeControlTeamIdx = first.teamIdx;
           state.runtime.spotlight = { kind: "team", teamIdx: first.teamIdx };
+          state.runtime.spotlightBoardPeek = false;
+          localBoardPeek = false;
           renderScoreboardBar();
           renderSpotlight();
         }
@@ -5563,7 +5762,7 @@
   }
 
   function getBingoBonusRequiredLength() {
-    return Math.max(2, Math.min(7, Math.round(Number(state.config.bingo?.bonusEveryCells || 5))));
+    return Math.max(2, Math.min(7, Math.round(Number(state.config.bingo?.bonusEveryCells || 4))));
   }
 
   function getAllBingoBoardLines(minLen = 2) {
@@ -5749,130 +5948,14 @@
     }
   }
 
-  function getBingoAlarmData() {
-    const owners = state.runtime.bingoOwners || {};
-    const cells = state.config.bingo?.cells || {};
-    const size = 7;
-    const reqLen = getBingoBonusRequiredLength();
-    const cellBonus = Number(state.config.bingo.bingoCellBonus ?? 25);
-    const lineBonus = Number(state.config.bingo.bingoLineBonus ?? 50);
-    const awardedRuns = Array.isArray(state.runtime.bingoAwardedRuns) ? state.runtime.bingoAwardedRuns : [];
-    const awardedLines = Array.isArray(state.runtime.bingoAwardedLines) ? state.runtime.bingoAwardedLines : [];
-
-    const bonusLines = getAllBingoBoardLines(reqLen);
-    const fullLines = getAllBingoBoardLines(size);
-
-    const alarms = [];
-    const alarmCellMap = new Map(); // key -> { teamIdx, badge, level }
-
-    const markCell = (k, teamIdx, badge, level) => {
-      const existing = alarmCellMap.get(k);
-      if (existing && existing.level === "critical" && level !== "critical") return;
-      alarmCellMap.set(k, { teamIdx, badge, level });
-    };
-
-    for (let ti = 0; ti < 2; ti++) {
-      const teamId = ti === 0 ? "team1" : "team2";
-      const team = state.config.teams[ti];
-      const isOwned = (k) => Boolean(cells[k]?.isFree) || owners[k] === teamId;
-
-      // 1. Alarm: seria 3 poprawnych -> następne pytanie za ×1.5!
-      const streak = getTeamStreak(ti);
-      if (streak === 3) {
-        alarms.push({
-          teamIdx: ti,
-          level: "streak",
-          text: `🔥 ${team.icon} ${team.name}: Seria 3 — kolejna trafiona odp. to ×1.5!`
-        });
-      }
-
-      // 2. Alarm: dokładnie 1 pole od bonusu K pól OBOK SIEBIE (sprawdza każde okno K we wszystkich wierszach, kolumnach i przekątnych!)
-      let bonusThreatCount = 0;
-      let sampleThreatLabel = "";
-      if (cellBonus > 0 && reqLen < 7) {
-        for (const line of bonusLines) {
-          // Jeśli ta konkretna linia już zdobyła swój bonus (dla K >= 4 max 1 bonus na tę samą prostą linię), nie ostrzegaj jej ponownie
-          if (reqLen >= 4 && awardedRuns.includes(`${teamId}:run${reqLen}:${line.id}:0`)) continue;
-
-          let lineHasThreat = false;
-          for (let start = 0; start <= line.keys.length - reqLen; start++) {
-            const winKeys = line.keys.slice(start, start + reqLen);
-            const missing = winKeys.filter((k) => !isOwned(k));
-            if (missing.length !== 1) continue;
-            const mk = missing[0];
-            if (owners[mk] === "missed") continue;
-            // Musi mieć co najmniej reqLen - 2 własnych pól (nie licząc FREE)
-            const realOwnedInWin = winKeys.filter((k) => owners[k] === teamId).length;
-            if (realOwnedInWin < Math.max(1, reqLen - 2)) continue;
-            markCell(mk, ti, `🚨 +${cellBonus}!`, "warn");
-            if (!lineHasThreat) {
-              lineHasThreat = true;
-              bonusThreatCount++;
-              if (!sampleThreatLabel) sampleThreatLabel = line.label;
-            }
-          }
-        }
-        if (bonusThreatCount > 0) {
-          alarms.push({
-            teamIdx: ti,
-            level: "warn",
-            text:
-              bonusThreatCount === 1
-                ? `🚨 ${team.icon} ${team.name}: 1 pole od bonusu ${reqLen} pod rząd (+${cellBonus} PKT, ${sampleThreatLabel})!`
-                : `🚨 ${team.icon} ${team.name}: 1 pole od bonusu ${reqLen} pod rząd w ${bonusThreatCount} liniach (+${cellBonus} PKT)!`
-          });
-        }
-      }
-
-      // 3. Alarm: 1 pole od PEŁNEJ LINII BINGO (7/7)
-      let fullLineAlert = null;
-      for (const line of fullLines) {
-        const lineKey = `${teamId}:${line.id}`;
-        if (awardedLines.includes(lineKey)) continue;
-        const missing = line.keys.filter((k) => !isOwned(k));
-        const realCount = line.keys.filter((k) => owners[k] === teamId).length;
-        if (missing.length === 1 && realCount >= size - 2 && owners[missing[0]] !== "missed") {
-          const mk = missing[0];
-          const reward = lineBonus > 0 ? lineBonus : reqLen === 7 ? cellBonus : 0;
-          markCell(mk, ti, "🚨 BINGO 7/7!", "critical");
-          fullLineAlert = {
-            teamIdx: ti,
-            level: "critical",
-            text: `👑 ${team.icon} ${team.name}: 1 POLE OD PEŁNEJ LINII BINGO 7/7 (${line.label}${reward > 0 ? `, +${reward} PKT` : ""})!`
-          };
-        }
-      }
-      if (fullLineAlert) alarms.push(fullLineAlert);
-    }
-
-    return { alarms, alarmCellMap };
-  }
-
   function renderBingo() {
     const board = $("#bingo-board");
     const cats = state.config.bingo.categories;
     const tiers = state.config.bingo.pointTiers;
     const owners = state.runtime.bingoOwners;
     const { winningCellSet } = getBingoWinningCells();
-    const { alarms, alarmCellMap } = getBingoAlarmData();
     const t0 = state.config.teams[0];
     const t1 = state.config.teams[1];
-
-    const alarmBar = $("#bingo-alarm-bar");
-    if (alarmBar) {
-      if (alarms.length) {
-        alarmBar.innerHTML = alarms
-          .map((a) => {
-            const tc = state.config.teams[a.teamIdx]?.color || "#fbbf24";
-            return `<span class="bingo-alarm-pill is-${esc(a.level)}" style="--alarm-tc:${esc(tc)}">${esc(a.text)}</span>`;
-          })
-          .join("");
-        alarmBar.classList.remove("hidden");
-      } else {
-        alarmBar.innerHTML = "";
-        alarmBar.classList.add("hidden");
-      }
-    }
 
     const t1Owned = Object.values(owners).filter((v) => v === "team1").length;
     const t2Owned = Object.values(owners).filter((v) => v === "team2").length;
@@ -5941,21 +6024,15 @@
         const justClaimedCls = lastClaimedBingoKey === key ? "just-claimed" : "";
         const bonusWaveIdx = bonusKeyIndex.has(key) ? bonusKeyIndex.get(key) : -1;
         const bonusCls = bonusWaveIdx >= 0 ? "bingo-bonus-flash" : "";
-        const alarmInfo = alarmCellMap.get(key) || null;
-        const alarmCls = alarmInfo ? `bingo-alarm-target is-${alarmInfo.level}` : "";
-        const alarmColor = alarmInfo ? state.config.teams[alarmInfo.teamIdx]?.color || "#ef4444" : "";
-        const cellStyleParts = [];
-        if (bonusWaveIdx >= 0) cellStyleParts.push(`--wave-i:${bonusWaveIdx}`);
-        if (alarmColor) cellStyleParts.push(`--alarm-tc:${alarmColor}`);
-        const cellStyleAttr = cellStyleParts.length ? `style="${cellStyleParts.join(";")}"` : "";
+        const cellStyleAttr = bonusWaveIdx >= 0 ? `style="--wave-i:${bonusWaveIdx}"` : "";
 
         html += `
-          <button class="bingo-cell ${ownerClass} ${freeClass} ${winClass} ${justClaimedCls} ${bonusCls} ${alarmCls} ${modCellCls} ${sug.cls}" ${cellStyleAttr} data-bingo-cell="${key}" ${modMeta ? `title="${esc(modMeta.title)}"` : ""}>
+          <button class="bingo-cell ${ownerClass} ${freeClass} ${winClass} ${justClaimedCls} ${bonusCls} ${modCellCls} ${sug.cls}" ${cellStyleAttr} data-bingo-cell="${key}" ${modMeta ? `title="${esc(modMeta.title)}"` : ""}>
             ${sug.badges}
             ${showRevealedMod && modMeta ? `<span class="bingo-mod-dot" title="${esc(modMeta.title)}">${modMeta.icon}</span>` : hasMedia ? '<span class="bingo-media-dot" title="Zawiera materiał">📎</span>' : ""}
             <span>${cell.isFree ? "FREE" : pts}</span>
             ${ownerBadge ? `<span class="bingo-owner-tag">${ownerBadge}</span>` : ""}
-            ${bonusWaveIdx >= 0 ? `<span class="bingo-cell-bonus-tag">★ +${bonusHl.bonusPts || "BONUS"}</span>` : alarmInfo ? `<span class="bingo-alarm-cell-tag">${esc(alarmInfo.badge)}</span>` : ""}
+            ${bonusWaveIdx >= 0 ? `<span class="bingo-cell-bonus-tag">★ +${bonusHl.bonusPts || "BONUS"}</span>` : ""}
           </button>
         `;
       }
@@ -6021,14 +6098,15 @@
       const sug = getSuggestionMeta("bingo", key);
       const focusTarget = sug.hasT0 && !sug.hasT1 ? 0 : sug.hasT1 && !sug.hasT0 ? 1 : "both";
       state.runtime.spotlight = { kind: "team", teamIdx: focusTarget };
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
 
+      const dur = getQuestionTimerDurationForItem(openCell);
       if (state.config.meta.answerTimerAutoStart !== false) {
-        const dur = Number(state.config.meta.answerTimerSeconds || 30);
         state.runtime.qTimer = { duration: dur, remaining: dur, running: true, endAt: Date.now() + dur * 1000 };
         qTimerExpiredNotified = false;
         lastQTimerWholeSec = dur;
       } else {
-        const dur = Number(state.config.meta.answerTimerSeconds || 30);
         state.runtime.qTimer = { duration: dur, remaining: dur, running: false, endAt: 0 };
       }
 
@@ -6077,6 +6155,8 @@
       if (state.runtime.spotlight?.kind === "team") {
         state.runtime.spotlight = null;
       }
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
       autoResetTimerIfIdle();
       saveState();
       renderPlayersDocks();
@@ -6099,6 +6179,8 @@
     }
     stopAllActiveMedia($("#spotlight-modal"));
     state.runtime.spotlight = null;
+    state.runtime.spotlightBoardPeek = false;
+    localBoardPeek = false;
     if (state.runtime.bingoActiveKey) {
       activeBingoCellKey = null;
       state.runtime.bingoActiveKey = null;
@@ -6156,7 +6238,7 @@
     const currentPts = ptsTable[activeTierIdx] ?? 10;
 
     $("#clues-round-indicator").textContent = `${state.runtime.cluesRoundIndex + 1} / ${rounds.length}`;
-    $("#clues-round-title").textContent = round.title || `Runda ${state.runtime.cluesRoundIndex + 1}`;
+    $("#clues-round-title").textContent = stripClueEmojis(round.title) || `Runda ${state.runtime.cluesRoundIndex + 1}`;
     $("#clues-current-pts").textContent = `${currentPts} PKT`;
     const ladderEl = $("#clues-pts-ladder");
     if (ladderEl) {
@@ -6194,7 +6276,6 @@
     `;
 
     const grid = $("#clues-grid");
-    const typeIcons = { text: "📝", image: "🖼️", video: "🎬", audio: "🎵", youtube: "▶️" };
     const isHost = window.TurniejNet?.isHost();
     const mySecretClues = !isHost ? (window.TurniejNet?.getSecretCluesForMe() || []) : [];
     const hostSecretClues = isHost ? (window.TurniejNet?.getHostSecretClues() || { 0: [], 1: [] }) : { 0: [], 1: [] };
@@ -6208,26 +6289,25 @@
         const isHostSecretOpen = Boolean(!isPublicOpen && isHost && hostSecretTeams.length > 0);
         const isOpen = isPublicOpen || isSecretOpenForMe || isHostSecretOpen;
         const clue = isSecretOpenForMe && mySecret?.clue ? mySecret.clue : rawClue;
-        const label = clue.label || `#${idx + 1}`;
-        const typeIco = typeIcons[clue.type] || "📦";
+        const neutralLabel = `#${idx + 1}`;
         const resolved = await resolveMediaUrl(clue.mediaUrl || "");
 
         let contentHtml = "";
-        if (clue.type === "image" && resolved) {
+        if (!isOpen) {
+          contentHtml = `<div class="clue-text-display">Materiał ${neutralLabel}</div>`;
+        } else if (clue.type === "image" && resolved) {
           contentHtml = `
-            <img class="clue-media-img" src="${esc(resolved)}" alt="${esc(label)}" data-zoom-media="image" data-zoom-src="${esc(resolved)}" data-zoom-title="${esc(label)}" />
+            <img class="clue-media-img" src="${esc(resolved)}" alt="Materiał ${neutralLabel}" data-zoom-media="image" data-zoom-src="${esc(resolved)}" data-zoom-title="Materiał ${neutralLabel}" />
             ${clue.content ? `<p class="muted" style="text-align:center">${esc(clue.content)}</p>` : ""}
           `;
         } else if (clue.type === "video" && resolved) {
-          contentHtml = `<video class="clue-media-video" ${isOpen ? "controls" : ""} src="${esc(resolved)}"></video>${clue.content ? `<p class="muted">${esc(clue.content)}</p>` : ""}`;
+          contentHtml = `<video class="clue-media-video" controls src="${esc(resolved)}"></video>${clue.content ? `<p class="muted">${esc(clue.content)}</p>` : ""}`;
         } else if (clue.type === "audio" && resolved) {
-          contentHtml = `<div style="font-size:2.4rem">🎧</div><audio class="clue-media-audio" ${isOpen ? "controls" : ""} src="${esc(resolved)}"></audio>${clue.content ? `<p class="muted" style="text-align:center">${esc(clue.content)}</p>` : ""}`;
+          contentHtml = `<div style="font-size:0.82rem;font-weight:900;letter-spacing:0.08em;color:#cbd5e1">AUDIO ${neutralLabel}</div><audio class="clue-media-audio" controls src="${esc(resolved)}"></audio>${clue.content ? `<p class="muted" style="text-align:center">${esc(clue.content)}</p>` : ""}`;
         } else if (clue.type === "youtube" && resolved) {
-          contentHtml = isOpen
-            ? `<iframe class="clue-media-iframe" src="${esc(extractYouTubeEmbed(resolved))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`
-            : `<div class="clue-text-display">▶️ YouTube Clip #${idx + 1}</div>`;
+          contentHtml = `<iframe class="clue-media-iframe" src="${esc(extractYouTubeEmbed(resolved))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
         } else {
-          contentHtml = `<div class="clue-text-display">${esc(clue.content || "Materiał")}</div>`;
+          contentHtml = `<div class="clue-text-display">${esc(clue.content || `Materiał ${neutralLabel}`)}</div>`;
         }
 
         const canZoom = isPublicOpen;
@@ -6243,7 +6323,7 @@
         return `
           <div class="clue-card ${isOpen ? "revealed" : "is-blurred"} ${isSecretOpenForMe || isHostSecretOpen ? "is-secret-clue" : ""} ${justCls}" ${!isPublicOpen && isHost ? `data-clue-reveal="${idx}"` : ""}>
             <div class="clue-card-top">
-              <strong>${typeIco} ${esc(label)}</strong>
+              <strong>${neutralLabel}</strong>
               <div style="display:flex;gap:6px;align-items:center">
                 ${secretBadge}
                 ${canZoom && isHost ? `<button class="btn btn-xs btn-secondary" data-spotlight-clue="${idx}" title="Powiększ kafelek na cały ekran">⛶</button>` : ""}
@@ -6303,10 +6383,10 @@
           <div class="aw-team-box ${ti === 1 ? "is-right" : ""}" style="--tc:${esc(team.color)}">
             <div class="aw-team-top">
               <strong style="color:${esc(team.color)}">${esc(team.icon)} ${esc(team.name)}</strong>
-              <span class="aw-chips-pill ${wallet < 0 ? "is-neg" : ""}">🪙 ${wallet}${ownEsc > 0 ? ` <small>(+${ownEsc} w puli)</small>` : ""}</span>
+              <span class="aw-chips-pill ${wallet < 0 ? "is-neg" : ""} ${isHost ? "wallet-edit-trigger" : ""}" ${isHost ? `data-edit-wallet="${ti}" title="Kliknij, aby edytować żetony, dług i pożyczki drużyny"` : ""}>🪙 ${wallet}${ownEsc > 0 ? ` <small>(+${ownEsc} w puli)</small>` : ""}${isHost ? ` <small style="opacity:0.75">✏️</small>` : ""}</span>
             </div>
             <div class="aw-team-sub">
-              ${debt > 0 ? `<span class="aw-debt-pill">🏦 Dług: -${debt} 🪙 (${loansTaken}/${maxLoans})</span>` : `<span class="muted">Brak pożyczek</span>`}
+              ${debt > 0 ? `<span class="aw-debt-pill ${isHost ? "wallet-edit-trigger" : ""}" ${isHost ? `data-edit-wallet="${ti}" title="Kliknij, aby edytować portfel i dług"` : ""}>🏦 Dług: -${debt} 🪙 (${loansTaken}/${maxLoans})</span>` : `<span class="muted ${isHost ? "wallet-edit-trigger" : ""}" ${isHost ? `data-edit-wallet="${ti}" title="Kliknij, aby edytować portfel"` : ""}>Brak pożyczek</span>`}
               <span class="aw-est-pill ${estPts < 0 ? "is-neg" : estPts > 0 ? "is-pos" : ""}" title="Automatycznie doliczy się na Finał">➔ ${estSign} PKT</span>
               ${
                 canLoan
@@ -6337,7 +6417,7 @@
   }
 
   function getAuctionTimer() {
-    const defSec = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    const defSec = Math.max(5, Number(state.config.auction?.timerSeconds || 10));
     if (!state.runtime.auctionTimer || typeof state.runtime.auctionTimer !== "object") {
       state.runtime.auctionTimer = { duration: defSec, remaining: defSec, running: false, endAt: 0 };
     }
@@ -6349,7 +6429,7 @@
     if (at.running && at.endAt) {
       return Math.max(0, (at.endAt - Date.now()) / 1000);
     }
-    return Math.max(0, Number(at.remaining ?? at.duration ?? 30));
+    return Math.max(0, Number(at.remaining ?? at.duration ?? 10));
   }
 
   function syncAuctionTimerDOM() {
@@ -6378,7 +6458,7 @@
 
   function resetAuctionTimer() {
     stopAuctionTimer();
-    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 10));
     state.runtime.auctionTimer = { duration: dur, remaining: dur, running: false, endAt: 0 };
     auctionTimeLeft = dur;
     lastAuctionTimerWholeSec = dur;
@@ -6387,7 +6467,7 @@
   }
 
   function startAuctionTimer() {
-    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 10));
     const at = getAuctionTimer();
     const baseRem = at.running ? getAuctionTimerRemainingSec() : Number(at.remaining || 0) > 0 ? Number(at.remaining) : dur;
     at.duration = dur;
@@ -6401,7 +6481,7 @@
   }
 
   function resetAndStartAuctionTimer() {
-    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 30));
+    const dur = Math.max(5, Number(state.config.auction?.timerSeconds || 10));
     state.runtime.auctionTimer = { duration: dur, remaining: dur, running: true, endAt: Date.now() + dur * 1000 };
     auctionTimeLeft = dur;
     lastAuctionTimerWholeSec = dur;
@@ -6459,7 +6539,7 @@
     state.runtime.auctionPassed[idx] = false;
     state.runtime.auctionBidPulseId = Number(state.runtime.auctionBidPulseId || 0) + 1;
     SoundFX.bid();
-    // Każde podbicie resetuje i automatycznie odpala 30s młotek!
+    // Każde podbicie resetuje i automatycznie odpala 10s młotek!
     resetAndStartAuctionTimer();
     const team = state.config.teams[idx];
     if (team) {
@@ -6532,7 +6612,7 @@
     if (window.TurniejNet?.isHost()) {
       activeControlTeamIdx = state.runtime.auctionLeaderIdx;
       state.runtime.activeControlTeamIdx = state.runtime.auctionLeaderIdx;
-      const dur = Number(state.config.meta.answerTimerSeconds || 30);
+      const dur = getQuestionTimerDurationForItem(cat);
       const auto = state.config.meta.answerTimerAutoStart !== false;
       state.runtime.qTimer = { duration: dur, remaining: dur, running: auto, endAt: auto ? Date.now() + dur * 1000 : 0 };
       qTimerExpiredNotified = false;
@@ -6540,6 +6620,8 @@
     }
     if (autoZoomEnabled && window.TurniejNet?.isHost()) {
       state.runtime.spotlight = { kind: "team", teamIdx: state.runtime.auctionLeaderIdx };
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
     }
     saveState();
     renderScoreboardBar();
@@ -7913,6 +7995,9 @@
     $$("[data-net-tab]").forEach((b) => b.classList.toggle("active", b.dataset.netTab === netModalTab));
     const body = $("#network-modal-body");
     const net = window.TurniejNet;
+    const isDiscordMode = Boolean(net?.isDiscordVoiceMode?.());
+    const discordChk = $("#chk-discord-voice-mode");
+    if (discordChk) discordChk.checked = isDiscordMode;
 
     if (netModalTab === "host") {
       const active = net.isRoomActive() && net.isHost();
@@ -7923,6 +8008,11 @@
       body.innerHTML = `
         <div class="ed-section">
           <h3>👑 Pokój Gospodarza</h3>
+          ${
+            isDiscordMode
+              ? `<div style="margin-bottom:10px"><span class="discord-voice-badge">🎙️ Tryb Discord: podświetlenie głosu aktywne, bez przesyłania dźwięku (0 echa)</span></div>`
+              : ""
+          }
           ${
             active
               ? `
@@ -7936,9 +8026,9 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
               <button class="btn btn-sm ${net.isCamEnabled() ? "btn-success" : "btn-secondary"}" id="btn-net-cam">📷 ${net.isCamEnabled() ? "Kamera WŁ." : "Kamera"}</button>
-              <button class="btn btn-sm ${net.isMicEnabled() ? "btn-success" : "btn-secondary"}" id="btn-net-mic">🎙️ ${net.isMicEnabled() ? "Mikrofon WŁ." : "Mikrofon"}</button>
+              <button class="btn btn-sm ${net.isMicEnabled() ? "btn-success" : "btn-secondary"}" id="btn-net-mic" title="${esc(getMicButtonTooltip("Mikrofon"))}">🎙️ ${net.isMicEnabled() ? "Mikrofon WŁ." : "Mikrofon"}</button>
               <button class="btn btn-sm btn-primary" id="btn-net-av">🎥+🎙️ Razem</button>
-              <button class="btn btn-sm ${net.isRemoteAudioOn() ? "btn-success" : "btn-ghost"}" id="btn-net-remote-audio" title="Odtwarzaj głos graczy przez stronę">🔊 Głos graczy: ${net.isRemoteAudioOn() ? "WŁ." : "WYŁ."}</button>
+              <button class="btn btn-sm ${!isDiscordMode && net.isRemoteAudioOn() ? "btn-success" : "btn-ghost"}" id="btn-net-remote-audio" ${isDiscordMode ? "disabled" : ""} title="${isDiscordMode ? "Wyłączone w Trybie Discord (dźwięk idzie przez Discord bez echa)" : "Odtwarzaj głos graczy przez stronę"}">🔊 Głos graczy: ${isDiscordMode ? "DISCORD" : net.isRemoteAudioOn() ? "WŁ." : "WYŁ."}</button>
               <button class="btn btn-sm btn-danger" id="btn-stop-room">⏹ Zamknij pokój</button>
               <button class="btn btn-sm btn-ghost" id="btn-host-logout" title="Wyloguj Gospodarza">🔒 Wyloguj Hosta</button>
             </div>
@@ -8879,7 +8969,11 @@
       body.innerHTML = `
         <div class="ed-section">
           <h3>⚙️ Balans „4 Materiały”</h3>
-          <div class="ed-grid-2">
+          <div class="ed-grid-3">
+            <div class="field">
+              <label>Czas na podpowiedź (sek.)</label>
+              <input class="input" type="number" id="ed-clues-timer-sec" min="5" max="120" step="1" value="${getFourCluesTimerDuration()}" />
+            </div>
             <div class="field">
               <label>Kara za błędną odpowiedź (% stawki)</label>
               <input class="input" type="number" id="ed-clues-penalty-pct" min="0" max="100" step="5" value="${penPct}" />
@@ -9072,6 +9166,10 @@
     stopAllActiveMedia($("#stage"));
     cancelAuctionRoulette();
     if (viewName !== "auction") stopAuctionTimer();
+    if (!fromSync && viewName !== "clues") {
+      state.runtime.cluesFirstLockUntil = 0;
+      lastCluesLockWholeSec = 0;
+    }
     if (!fromSync && window.TurniejNet?.isHost() && viewName !== "numbers" && state.runtime.captainNumbersAction) {
       cancelCaptainNumbersAction({ refund: true, reason: "phase", silent: true });
     }
@@ -9133,7 +9231,9 @@
     lastAnimatedBidPulseId = 0;
     lastAnimatedLifelinePulseId = 0;
     activeControlTeamIdx = 0;
-    auctionTimeLeft = state.config.auction.timerSeconds || 30;
+    auctionTimeLeft = state.config.auction.timerSeconds || 10;
+    localBoardPeek = false;
+    lastCluesLockWholeSec = 0;
     hostLocalPeek.bingo = false;
     hostLocalPeek.clues = false;
     hostLocalPeek.auction = false;
@@ -9181,6 +9281,71 @@
     }, 300);
   }
 
+  function syncSpotlightBoardPeekUI() {
+    const modal = $("#spotlight-modal");
+    const bar = $("#spotlight-peek-bar");
+    const hasSp = Boolean(state?.runtime?.spotlight);
+    if (!hasSp) {
+      localBoardPeek = false;
+      if (modal) modal.classList.remove("is-board-peek");
+      if (bar) {
+        bar.classList.add("hidden");
+        bar.innerHTML = "";
+      }
+      return;
+    }
+    const peeking = Boolean(state.runtime.spotlightBoardPeek || localBoardPeek);
+    if (modal) modal.classList.toggle("is-board-peek", peeking);
+    if (!bar) return;
+    if (!peeking) {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      return;
+    }
+    const isHost = Boolean(window.TurniejNet?.isHost());
+    const hostBroadcastPeek = Boolean(state.runtime.spotlightBoardPeek);
+    let ctxLabel = "Podgląd planszy — okno w toku";
+    if (state.runtime.bingoStealOffer) {
+      ctxLabel = "Podgląd planszy — kradzież pola w toku";
+    } else if (state.runtime.bingoActiveKey) {
+      ctxLabel = "Podgląd planszy — pytanie Bingo w toku";
+    } else if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") {
+      ctxLabel = "Podgląd planszy — pytanie Licytacji w toku";
+    } else if (state.runtime.view === "clues") {
+      ctxLabel = "Podgląd planszy — 4 Materiały w toku";
+    }
+    const btnHtml = isHost
+      ? `<button type="button" class="btn btn-sm btn-gold" data-toggle-board-peek="1">🔎 Wróć do pytania (B)</button>`
+      : !hostBroadcastPeek
+      ? `<button type="button" class="btn btn-sm btn-gold" data-toggle-board-peek="1">🔎 Wróć do pytania</button>`
+      : `<span class="muted" style="font-size:0.82rem">Gospodarz pokazuje planszę</span>`;
+    bar.innerHTML = `
+      <span class="peek-pulse-dot" aria-hidden="true"></span>
+      <span class="peek-bar-label">🗺️ ${esc(ctxLabel)}</span>
+      ${btnHtml}
+    `;
+    bar.classList.remove("hidden");
+  }
+
+  function toggleSpotlightBoardPeek() {
+    if (!state?.runtime?.spotlight) return;
+    if (window.TurniejNet?.isHost()) {
+      state.runtime.spotlightBoardPeek = !Boolean(state.runtime.spotlightBoardPeek);
+      localBoardPeek = false;
+      SoundFX.click();
+      saveState();
+      syncSpotlightBoardPeekUI();
+    } else {
+      if (state.runtime.spotlightBoardPeek) {
+        toast("🗺️ Gospodarz pokazuje teraz planszę wszystkim!", "#fbbf24");
+        return;
+      }
+      localBoardPeek = !localBoardPeek;
+      SoundFX.click();
+      syncSpotlightBoardPeekUI();
+    }
+  }
+
   async function renderSpotlight() {
     const seq = ++spotlightRenderSeq;
     const sp = state.runtime.spotlight;
@@ -9188,6 +9353,8 @@
     const box = $("#spotlight-content");
     if (!sp) {
       stopAllActiveMedia(modal);
+      localBoardPeek = false;
+      syncSpotlightBoardPeekUI();
       lastSpotlightKey = "";
       if (spotlightSwitchTimer) {
         clearTimeout(spotlightSwitchTimer);
@@ -9232,11 +9399,19 @@
       modal.classList.add("just-opened");
       setTimeout(() => modal.classList.remove("just-opened"), 280);
     }
+    const isHostViewer = Boolean(window.TurniejNet?.isHost());
+    const peekBtnHtml = `<button type="button" class="btn btn-xs btn-secondary spotlight-peek-btn" data-toggle-board-peek="1" title="${esc(
+      isHostViewer
+        ? "Pokaż planszę wszystkim bez zamykania pytania (B)"
+        : "Podejrzyj planszę lokalnie bez zamykania pytania"
+    )}">${isHostViewer ? "🗺️ Plansza (B)" : "🗺️ Plansza"}</button>`;
+
     if (sp.kind === "host") {
       const host = state.config.meta.host || { name: "Gospodarz", icon: "🎙️", avatar: "" };
       const isHostRole = window.TurniejNet?.isHost();
       const camOn = isHostRole && window.TurniejNet?.isCamEnabled();
       const micOn = isHostRole && window.TurniejNet?.isMicEnabled();
+      const hostSpeaking = Boolean(window.TurniejNet?.getSpeakingSlots?.()?.host);
       let fallbackHtml = `<span class="avatar-fallback-txt">${esc(host.icon || "🎙️")}</span>`;
       if (host.avatar) {
         const res = await resolveMediaUrl(host.avatar);
@@ -9245,10 +9420,13 @@
       if (seq !== spotlightRenderSeq) return;
       box.innerHTML = `
         <div class="spotlight-solo-stage">
-          <div class="section-pill">🎙️ GOSPODARZ NA ŻYWO</div>
-          <div class="spotlight-cam-wrap is-host-solo" style="--tc:#fbbf24" data-voice-slot="host">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center">
+            <div class="section-pill" style="margin-bottom:0">🎙️ GOSPODARZ NA ŻYWO</div>
+            ${peekBtnHtml}
+          </div>
+          <div class="spotlight-cam-wrap is-host-solo ${hostSpeaking ? "is-speaking" : ""}" style="--tc:#fbbf24" data-voice-slot="host">
             ${fallbackHtml}
-            <video class="cam-video hidden" data-cam-slot="host" autoplay playsinline muted></video>
+            <video class="cam-video hidden ${hostSpeaking ? "is-speaking" : ""}" data-cam-slot="host" autoplay playsinline muted></video>
             <span class="speaking-mic-pill" style="font-size:1rem;padding:4px 10px">🎙️ MÓWI</span>
           </div>
           <div class="spotlight-title" style="--tc:#fbbf24">${esc(host.name || "Gospodarz")}</div>
@@ -9256,7 +9434,7 @@
             isHostRole
               ? `<div class="spotlight-solo-controls host-only">
                   <button class="btn btn-sm ${camOn ? "btn-success" : "btn-secondary"}" data-host-media="cam">📷 ${camOn ? "Kamera WŁ." : "Kamera"}</button>
-                  <button class="btn btn-sm ${micOn ? "btn-success" : "btn-secondary"}" data-host-media="mic">🎙️ ${micOn ? "Mikrofon WŁ." : "Mikrofon"}</button>
+                  <button class="btn btn-sm ${micOn ? "btn-success" : "btn-secondary"}" data-host-media="mic" title="${esc(getMicButtonTooltip("Mikrofon"))}">🎙️ ${micOn ? "Mikrofon WŁ." : "Mikrofon"}</button>
                   <button class="btn btn-sm ${camOn && micOn ? "btn-success" : "btn-primary"}" data-host-media="av">🎥+🎙️</button>
                 </div>`
               : ""
@@ -9264,12 +9442,14 @@
         </div>
       `;
       if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
+      syncSpotlightBoardPeekUI();
       window.TurniejNet?.attachStreamsToDOM();
     } else if (sp.kind === "player") {
       const team = state.config.teams[sp.teamIdx];
       const p = team?.players[sp.playerIdx];
       if (!team || !p) return;
       const slotKey = `p-${sp.teamIdx}-${sp.playerIdx}`;
+      const pSpeaking = Boolean(window.TurniejNet?.getSpeakingSlots?.()?.[slotKey]);
       let fallbackHtml = `<span class="avatar-fallback-txt">${esc((p.name || "?").slice(0, 2).toUpperCase())}</span>`;
       if (p.avatar) {
         const res = await resolveMediaUrl(p.avatar);
@@ -9278,16 +9458,20 @@
       if (seq !== spotlightRenderSeq) return;
       box.innerHTML = `
         <div class="spotlight-solo-stage">
-          <div class="section-pill" style="border-color:${esc(team.color)};color:${esc(team.color)}">${esc(team.icon)} ${esc(team.name)}</div>
-          <div class="spotlight-cam-wrap" style="--tc:${esc(team.color)}" data-voice-slot="${esc(slotKey)}">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center">
+            <div class="section-pill" style="margin-bottom:0;border-color:${esc(team.color)};color:${esc(team.color)}">${esc(team.icon)} ${esc(team.name)}</div>
+            ${peekBtnHtml}
+          </div>
+          <div class="spotlight-cam-wrap ${pSpeaking ? "is-speaking" : ""}" style="--tc:${esc(team.color)}" data-voice-slot="${esc(slotKey)}">
             ${fallbackHtml}
-            <video class="cam-video hidden" data-cam-slot="${esc(slotKey)}" autoplay playsinline muted></video>
+            <video class="cam-video hidden ${pSpeaking ? "is-speaking" : ""}" data-cam-slot="${esc(slotKey)}" autoplay playsinline muted></video>
             <span class="speaking-mic-pill" style="font-size:1rem;padding:4px 10px">🎙️ MÓWI</span>
           </div>
           <div class="spotlight-title" style="--tc:${esc(team.color)}">${esc(p.name)}</div>
         </div>
       `;
       if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
+      syncSpotlightBoardPeekUI();
       window.TurniejNet?.attachStreamsToDOM();
     } else if (sp.kind === "clue") {
       const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
@@ -9298,17 +9482,21 @@
       let mediaHtml = "";
       if (clue.type === "image" && resolved) mediaHtml = `<div class="spotlight-clue-media"><img src="${esc(resolved)}" alt="" /></div>`;
       else if (clue.type === "video" && resolved) mediaHtml = `<div class="spotlight-clue-media"><video controls autoplay src="${esc(resolved)}"></video></div>`;
-      else if (clue.type === "audio" && resolved) mediaHtml = `<div style="font-size:5rem">🎧</div><audio style="width:min(560px,80vw)" controls autoplay src="${esc(resolved)}"></audio>`;
+      else if (clue.type === "audio" && resolved) mediaHtml = `<div style="font-size:1rem;font-weight:900;letter-spacing:0.1em;color:#cbd5e1">MATERIAŁ AUDIO #${sp.clueIdx + 1}</div><audio style="width:min(560px,80vw)" controls autoplay src="${esc(resolved)}"></audio>`;
       else if (clue.type === "youtube" && resolved) mediaHtml = `<div class="spotlight-clue-media"><iframe src="${esc(extractYouTubeEmbed(resolved))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
 
       box.innerHTML = `
         <div class="spotlight-solo-stage">
-          <div class="section-pill">${esc(clue.label || `Podpowiedź #${sp.clueIdx + 1}`)}</div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center">
+            <div class="section-pill" style="margin-bottom:0">Materiał #${sp.clueIdx + 1}</div>
+            ${peekBtnHtml}
+          </div>
           ${mediaHtml}
           ${clue.content ? `<div class="spotlight-clue-text">${esc(clue.content)}</div>` : ""}
         </div>
       `;
       if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
+      syncSpotlightBoardPeekUI();
     } else if (sp.kind === "team") {
       // ZUNIFIKOWANE OKNO STUDIO: Wyróżniony Gospodarz NA GÓRZE (w zoomie 1 drużyny) + Aktywne Pytanie + Steal Banner!
       const isBoth = sp.teamIdx === "both";
@@ -9387,7 +9575,8 @@
       } else if (state.runtime.view === "clues") {
         const round = state.config.fourClues.rounds[state.runtime.cluesRoundIndex];
         if (round) {
-          activeQBadge = `🎬 4 MATERIAŁY • ${round.title || ""}`;
+          const cleanTitle = stripClueEmojis(round.title) || `Runda ${state.runtime.cluesRoundIndex + 1}`;
+          activeQBadge = `4 MATERIAŁY • ${cleanTitle}`;
           activeQText = `Odkryte materiały w tej rundzie`;
           activeAText = round.answer || "";
           showAns = Boolean(state.runtime.cluesAnswerShown);
@@ -9397,7 +9586,6 @@
           const revealed = state.runtime.cluesRevealed || [];
           const mySecretClues = !isHost ? (window.TurniejNet?.getSecretCluesForMe() || []) : [];
           const hostSecretClues = isHost ? (window.TurniejNet?.getHostSecretClues() || { 0: [], 1: [] }) : { 0: [], 1: [] };
-          const typeIcons = { text: "📝", image: "🖼️", video: "🎬", audio: "🎵", youtube: "▶️" };
 
           const visibleCards = await Promise.all(
             (round.clues || []).slice(0, 4).map(async (rawClue, cIdx) => {
@@ -9409,13 +9597,12 @@
               if (!isPublicOpen && !isSecretForMe && !isHostSecret) return "";
 
               const clue = isSecretForMe && mySec?.clue ? mySec.clue : rawClue;
-              const label = clue.label || `Materiał #${cIdx + 1}`;
-              const ico = typeIcons[clue.type] || "📦";
+              const neutralLabel = `#${cIdx + 1}`;
               const resolved = await resolveMediaUrl(clue.mediaUrl || "");
               let bodyHtml = "";
               if (clue.type === "image" && resolved) {
                 bodyHtml = `
-                  <img src="${esc(resolved)}" alt="${esc(label)}" data-zoom-media="image" data-zoom-src="${esc(resolved)}" data-zoom-title="${esc(label)}" title="Kliknij zdjęcie, aby powiększyć na pełny ekran!" />
+                  <img src="${esc(resolved)}" alt="Materiał ${neutralLabel}" data-zoom-media="image" data-zoom-src="${esc(resolved)}" data-zoom-title="Materiał ${neutralLabel}" title="Kliknij zdjęcie, aby powiększyć na pełny ekran!" />
                   ${clue.content ? `<small class="muted">${esc(clue.content)}</small>` : ""}
                 `;
               } else if (clue.type === "video" && resolved) {
@@ -9423,7 +9610,7 @@
               } else if (clue.type === "audio" && resolved) {
                 bodyHtml = `
                   <div class="sp-clue-audio-stage">
-                    <span style="font-size:0.78rem;font-weight:900;color:#ddd6fe;letter-spacing:0.06em">🎧 MATERIAŁ AUDIO</span>
+                    <span style="font-size:0.78rem;font-weight:900;color:#ddd6fe;letter-spacing:0.06em">MATERIAŁ AUDIO ${neutralLabel}</span>
                     <audio controls src="${esc(resolved)}"></audio>
                     ${clue.content ? `<small class="muted">${esc(clue.content)}</small>` : ""}
                   </div>
@@ -9431,7 +9618,7 @@
               } else if (clue.type === "youtube" && resolved) {
                 bodyHtml = `<iframe src="${esc(extractYouTubeEmbed(resolved))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
               } else {
-                bodyHtml = `<div>${esc(clue.content || "Materiał")}</div>`;
+                bodyHtml = `<div>${esc(clue.content || `Materiał ${neutralLabel}`)}</div>`;
               }
               const tagHtml = isSecretForMe
                 ? `<span class="clue-secret-badge">🔍 TYLKO DLA WAS</span>`
@@ -9441,14 +9628,14 @@
               const zoomControls = `
                 <div style="display:flex;align-items:center;gap:4px">
                   ${tagHtml}
-                  ${clue.type === "image" && resolved ? `<button type="button" class="btn btn-xs btn-secondary" data-zoom-media="image" data-zoom-src="${esc(resolved)}" data-zoom-title="${esc(label)}" title="Powiększ zdjęcie na cały ekran">🔍</button>` : ""}
+                  ${clue.type === "image" && resolved ? `<button type="button" class="btn btn-xs btn-secondary" data-zoom-media="image" data-zoom-src="${esc(resolved)}" data-zoom-title="Materiał ${neutralLabel}" title="Powiększ zdjęcie na cały ekran">🔍</button>` : ""}
                   ${isHost && isPublicOpen ? `<button type="button" class="btn btn-xs btn-secondary host-only" data-spotlight-clue="${cIdx}" title="Pokaż tylko ten materiał wszystkim na pełny ekran">⛶</button>` : ""}
                 </div>
               `;
               return `
                 <div class="sp-clue-mini ${isSecretForMe || isHostSecret ? "is-secret" : ""}">
                   <div class="sp-clue-mini-head">
-                    <span>${ico} ${esc(label)}</span>
+                    <span>${neutralLabel}</span>
                     ${zoomControls}
                   </div>
                   <div class="sp-clue-mini-body">${bodyHtml}</div>
@@ -9540,7 +9727,13 @@
               ${team.image ? `<img class="dock-team-logo" style="width:34px;height:34px" src="${esc(team.image)}" alt="" />` : `<span style="font-size:1.5rem">${esc(team.icon || "⭐")}</span>`}
               <strong style="font-size:1.38rem;color:${esc(team.color)}">${esc(team.name)} — ${team.score} PKT</strong>
               ${isActiveCtrl ? `<span class="active-ctrl-tag host-only">🎯 AKTYWNA</span>` : isPlayerTurnHighlight ? `<span class="active-ctrl-tag">🎯 TURA</span>` : ""}
-              ${streak >= 1 ? `<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""}">🔥 ${streak}${streakMult > 1 ? ` • ×${streakMult}` : ""}</span>` : ""}
+              ${
+                isHost || streak >= 1
+                  ? `<span class="status-icon-pill status-pill-streak ${streak >= 2 ? "hot" : ""} ${streak === 0 ? "is-zero" : ""} ${isHost ? "is-host-clickable" : ""}" ${
+                      isHost ? `data-edit-streak="${tIdx}" title="Kliknij, aby edytować serię drużyny"` : ""
+                    }>🔥 ${streak >= 1 ? `${streak}${streakMult > 1 ? ` • ×${streakMult}` : ""}` : "0"}</span>`
+                  : ""
+              }
               ${has2x ? `<span class="active-2x-pill">⚡ 2×</span>` : ""}
               ${hasShield ? `<span class="active-shield-pill">🛡️</span>` : ""}
             </div>
@@ -9649,6 +9842,7 @@
               }
               ${activeAbcdCount > 0 ? `<span><kbd>1</kbd>–<kbd>${Math.min(9, activeAbcdCount)}</kbd> Opcje</span>` : ""}
               ${activeAText ? `<span><kbd>K</kbd> Podgląd</span>` : ""}
+              <span><kbd>B</kbd> Plansza</span>
               <span><kbd>T</kbd> Losuj</span>
               <span><kbd>H</kbd> Skróty</span>
             </div>
@@ -9680,6 +9874,7 @@
                     <span class="section-pill" style="margin-bottom:0">${esc(activeQBadge)}</span>
                     ${isBingoQ && (state.runtime.bingoStealMode || stealOffer) ? `<span class="steal-badge">🦊 KRADZIEŻ</span>` : ""}
                     ${hintBadge}
+                    ${peekBtnHtml}
                   </div>
                   ${hiddenModBannerHtml}
                   <div class="qtimer-mount" id="spotlight-qtimer">${buildQTimerHtml()}</div>
@@ -9691,7 +9886,7 @@
                   ${showHostPeek && activeAText ? `<div class="host-peek-answer-box host-only" id="sp-peek-box"><span class="peek-tag">🔒 TYLKO HOST</span><div class="answer-formatted-wrap">${formatAnswerDisplayHtml(activeAText)}</div></div>` : ""}
                   ${showAns && activeAText ? `<div class="answer-reveal-box" id="sp-answer-box"><div class="answer-formatted-wrap">${formatAnswerDisplayHtml(activeAText)}</div></div>` : ""}
                 </div>`
-              : ""
+              : `<div style="display:flex;justify-content:center;margin-bottom:4px">${peekBtnHtml}</div>`
           }
           ${broadcastHtml}
           ${hostDockHtml}
@@ -9699,6 +9894,7 @@
       `;
       if (estSnap && estSnap.inSpotlight) restoreFocusedEstimateInput(estSnap);
       if (didSwitchTarget) triggerSpotlightSwitchAnim(box);
+      syncSpotlightBoardPeekUI();
       window.TurniejNet?.attachStreamsToDOM();
     }
   }
@@ -9723,9 +9919,19 @@
     window.TurniejNet.init({
       getPublicState: buildPublicState,
       getTeamsMeta: () => state.config.teams.map((t) => ({ name: t.name, icon: t.icon, color: t.color })),
-      isBuzzerAllowed: () => state.runtime.view === "clues",
+      isBuzzerAllowed: () => state.runtime.view === "clues" && !state.runtime.cluesAnswerShown && getCluesBuzzerLockRemainingMs() <= 0,
       onToast: (m, c) => toast(m, c),
       onRemoteToast: (m, c) => toast(m, c),
+      onVoiceActivity: (slotKey, speaking, _level) => {
+        if (!slotKey) return;
+        const safeKey = String(slotKey).replace(/"/g, '\\"');
+        const isSp = Boolean(speaking);
+        $$(`[data-voice-slot="${safeKey}"], [data-cam-slot="${safeKey}"]`).forEach((el) => {
+          el.classList.toggle("is-speaking", isSp);
+          const frame = el.closest(".cam-avatar-frame, .spotlight-cam-wrap, .cam-box");
+          if (frame) frame.classList.toggle("is-speaking", isSp);
+        });
+      },
       onMicLevel: (pct) => {
         const meter = $("#gate-mic-meter");
         if (meter) meter.style.width = `${pct}%`;
@@ -9846,6 +10052,7 @@
           orderDragIdx = null;
           pairSelectedLeft = null;
           lastLocalEstimateInputAt = 0;
+          localBoardPeek = false;
         } else {
           if (orderSelectedIdx !== null && (!Array.isArray(state.runtime.orderBlocks) || !state.runtime.orderBlocks[orderSelectedIdx] || state.runtime.orderBlocks[orderSelectedIdx].locked)) {
             orderSelectedIdx = null;
@@ -9854,6 +10061,13 @@
             pairSelectedLeft = null;
           }
         }
+        if (!state.runtime.spotlight) localBoardPeek = false;
+        if (Number(state.runtime?.cluesFirstLockRemainingMs || 0) > 0) {
+          state.runtime.cluesFirstLockUntil = Date.now() + Number(state.runtime.cluesFirstLockRemainingMs);
+        } else if (!state.runtime?.cluesFirstLockUntil || Number(state.runtime.cluesFirstLockUntil) <= Date.now()) {
+          state.runtime.cluesFirstLockUntil = 0;
+        }
+        lastCluesLockWholeSec = getCluesBuzzerLockRemainingSec();
         const remQ = getQTimerRemainingSec();
         if (remQ > 0.5 || !state.runtime.qTimer?.running) qTimerExpiredNotified = false;
         lastQTimerWholeSec = Math.ceil(remQ);
@@ -9966,6 +10180,7 @@
       micBtn.textContent = micOn ? "🎙️ Mikrofon WŁ." : "🎙️ Mikrofon";
       micBtn.classList.toggle("btn-success", micOn);
       micBtn.classList.toggle("btn-secondary", !micOn);
+      micBtn.title = getMicButtonTooltip("Mikrofon");
     }
     if (avBtn) {
       avBtn.classList.toggle("btn-success", camOn && micOn);
@@ -10493,7 +10708,8 @@
     window.TurniejNet?.unlockHostRole();
     state = loadState();
     activeControlTeamIdx = Number(state.runtime?.activeControlTeamIdx || 0);
-    auctionTimeLeft = state.config.auction.timerSeconds || 30;
+    auctionTimeLeft = state.config.auction.timerSeconds || 10;
+    localBoardPeek = false;
     renderAll();
     switchView(state.runtime.view || "lobby", true);
     SoundFX.correct();
@@ -10508,7 +10724,7 @@
     }
 
     const target = e.target.closest(
-      "button, [data-bingo-cell], [data-clue-reveal], [data-auction-pick-cat], [data-num-tile], [data-toggle-lifeline], [data-zoom-media], [data-goto], [data-score-custom], [data-select-active-team], [data-abcd-pick], [data-order-slot], [data-direct-edit-avatar], [data-direct-edit-logo], [data-edit-steals], [data-score-nudge]"
+      "button, [data-bingo-cell], [data-clue-reveal], [data-auction-pick-cat], [data-num-tile], [data-toggle-lifeline], [data-zoom-media], [data-goto], [data-score-custom], [data-select-active-team], [data-abcd-pick], [data-order-slot], [data-direct-edit-avatar], [data-direct-edit-logo], [data-edit-steals], [data-score-nudge], [data-edit-wallet], [data-edit-streak], [data-wallet-nudge], [data-streak-nudge], [data-streak-set], [data-toggle-board-peek]"
     );
     if (!target) return;
     // Zawsze zdejmuj fokus z klikniętych przycisków, żeby skróty (Enter/Tab/Spacja) działały OD RAZU!
@@ -10562,6 +10778,66 @@
     }
     if (target.id === "btn-score-edit-save") {
       saveScoreEditModal();
+      return;
+    }
+
+    // Podgląd planszy bez zamykania pytania w Spotlight
+    if (target.dataset.toggleBoardPeek) {
+      toggleSpotlightBoardPeek();
+      return;
+    }
+
+    // Modal edycji Portfela Licytacji (Host)
+    if (target.dataset.editWallet !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      openWalletEditModal(Number(target.dataset.editWallet));
+      return;
+    }
+    if (target.dataset.walletNudge) {
+      const inp = $("#wallet-edit-chips");
+      if (!inp) return;
+      if (target.dataset.walletNudge === "zero") inp.value = "0";
+      else inp.value = String(Math.round(Number(inp.value || 0) + Number(target.dataset.walletNudge)));
+      inp.focus();
+      return;
+    }
+    if (target.id === "btn-wallet-edit-save") {
+      saveWalletEditModal();
+      return;
+    }
+    if (target.id === "btn-wallet-edit-cancel" || target.id === "btn-close-wallet-edit") {
+      closeWalletEditModal();
+      return;
+    }
+
+    // Modal edycji Serii (Streak) drużyny (Host)
+    if (target.dataset.editStreak !== undefined) {
+      if (!window.TurniejNet?.isHost()) return;
+      openStreakEditModal(Number(target.dataset.editStreak));
+      return;
+    }
+    if (target.dataset.streakNudge) {
+      const inp = $("#streak-edit-val");
+      if (!inp) return;
+      const next = Math.max(0, Math.min(20, Math.round(Number(inp.value || 0) + Number(target.dataset.streakNudge))));
+      inp.value = String(next);
+      inp.focus();
+      return;
+    }
+    if (target.dataset.streakSet !== undefined) {
+      const inp = $("#streak-edit-val");
+      if (!inp) return;
+      const next = Math.max(0, Math.min(20, Math.round(Number(target.dataset.streakSet || 0))));
+      inp.value = String(next);
+      inp.focus();
+      return;
+    }
+    if (target.id === "btn-streak-edit-save") {
+      saveStreakEditModal();
+      return;
+    }
+    if (target.id === "btn-streak-edit-cancel" || target.id === "btn-close-streak-edit") {
+      closeStreakEditModal();
       return;
     }
 
@@ -10738,6 +11014,12 @@
       return;
     }
     if (target.dataset.dockBuzzer !== undefined) {
+      const lockSec = getCluesBuzzerLockRemainingSec();
+      if (lockSec > 0) {
+        SoundFX.wrong();
+        toast(`🔒 Buzzer odblokuje się za ${lockSec}s!`, "#fbbf24");
+        return;
+      }
       window.TurniejNet?.pressBuzzer(Number(target.dataset.dockBuzzer));
       return;
     }
@@ -10772,6 +11054,8 @@
         state.runtime.activeControlTeamIdx = tVal;
       }
       state.runtime.spotlight = { kind: "team", teamIdx: tVal };
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
       SoundFX.spotlight();
       saveState();
       renderScoreboardBar();
@@ -10975,6 +11259,8 @@
     if (target.id === "btn-spotlight-host") {
       if (!window.TurniejNet?.isHost()) return;
       state.runtime.spotlight = { kind: "host" };
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
       SoundFX.spotlight();
       saveState();
       renderSpotlight();
@@ -10984,6 +11270,8 @@
       if (!window.TurniejNet?.isHost()) return;
       const [teamIdx, playerIdx] = target.dataset.spotlightPlayer.split(":").map(Number);
       state.runtime.spotlight = { kind: "player", teamIdx, playerIdx };
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
       SoundFX.flip();
       saveState();
       renderSpotlight();
@@ -10992,6 +11280,8 @@
     if (target.dataset.spotlightClue !== undefined) {
       if (!window.TurniejNet?.isHost()) return;
       state.runtime.spotlight = { kind: "clue", clueIdx: Number(target.dataset.spotlightClue) };
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
       SoundFX.flip();
       saveState();
       renderSpotlight();
@@ -11147,15 +11437,22 @@
       return;
     }
 
-    // 4 MATERIAŁY (TYLKO Host odsłania — każda odsłona automatycznie uruchamia/resetuje licznik do kolejnej auto-odsłony!)
+    // 4 MATERIAŁY (TYLKO Host odsłania — każda odsłona automatycznie uruchamia/resetuje licznik 15s + 5s blokady buzzera na #1!)
     if (target.dataset.clueReveal !== undefined) {
       if (!window.TurniejNet?.isHost()) return;
       const idx = Number(target.dataset.clueReveal);
       state.runtime.cluesRevealed[idx] = true;
       lastUnblurredClueIdx = idx;
+      const openCount = (state.runtime.cluesRevealed || []).filter(Boolean).length;
+      if (idx === 0 && openCount === 1 && state.runtime.cluesRevealed[0]) {
+        state.runtime.cluesFirstLockUntil = Date.now() + 5000;
+      } else {
+        state.runtime.cluesFirstLockUntil = 0;
+      }
+      lastCluesLockWholeSec = getCluesBuzzerLockRemainingSec();
       SoundFX.clueUnblur();
       if (!state.runtime.cluesAnswerShown && state.config.meta.answerTimerAutoStart !== false) {
-        const dur = Number(state.config.meta.answerTimerSeconds || 30);
+        const dur = getFourCluesTimerDuration();
         state.runtime.qTimer = { duration: dur, remaining: dur, running: true, endAt: Date.now() + dur * 1000 };
         qTimerExpiredNotified = false;
         lastQTimerWholeSec = dur;
@@ -11168,7 +11465,12 @@
     if (target.dataset.clueHide !== undefined) {
       if (!window.TurniejNet?.isHost()) return;
       stopAllActiveMedia($("#view-clues"));
-      state.runtime.cluesRevealed[Number(target.dataset.clueHide)] = false;
+      const hideIdx = Number(target.dataset.clueHide);
+      state.runtime.cluesRevealed[hideIdx] = false;
+      if (hideIdx === 0 || !state.runtime.cluesRevealed[0]) {
+        state.runtime.cluesFirstLockUntil = 0;
+        lastCluesLockWholeSec = 0;
+      }
       autoResetTimerIfIdle();
       SoundFX.click();
       saveState();
@@ -11262,6 +11564,8 @@
         state.runtime.auctionPassed = [false, false];
         if (state.runtime.spotlight) {
           state.runtime.spotlight = null;
+          state.runtime.spotlightBoardPeek = false;
+          localBoardPeek = false;
           renderSpotlight();
         }
         resetAuctionTimer();
@@ -12169,7 +12473,7 @@
       return;
     }
     if (el.id === "input-bingo-every") {
-      state.config.bingo.bonusEveryCells = Math.max(2, Math.min(7, Math.round(Number(el.value || 5))));
+      state.config.bingo.bonusEveryCells = Math.max(2, Math.min(7, Math.round(Number(el.value || 4))));
       saveState();
       renderBingo();
       return;
@@ -12201,6 +12505,13 @@
           window.TurniejNet.sendCaptainAnswerInput({ kind: "estimate", value: res.value });
         }
       }
+      return;
+    }
+    if (el.id === "ed-clues-timer-sec") {
+      const sec = Math.max(5, Math.min(120, Math.round(Number(el.value || 15))));
+      state.config.meta.fourCluesTimerSeconds = sec;
+      if (state.runtime.view === "clues" && !isQuestionActive()) resetQuestionTimer(sec, false);
+      else saveState();
       return;
     }
     if (el.id === "ed-clues-penalty-pct") {
@@ -12382,7 +12693,7 @@
       saveState();
       renderFourClues();
     } else if (el.id === "ed-auction-timer") {
-      state.config.auction.timerSeconds = Math.max(5, Number(el.value || 30));
+      state.config.auction.timerSeconds = Math.max(5, Number(el.value || 10));
       saveState();
     } else if (el.id === "ed-auction-minbid") {
       state.config.auction.minBid = Math.max(1, Number(el.value || 5));
@@ -12431,6 +12742,21 @@
     const el = e.target;
     if (el.id === "input-estimate-guess" || el.dataset?.estimateInput) {
       flushCaptainEstimateInput(el);
+      return;
+    }
+    if (el.id === "chk-discord-voice-mode") {
+      const enabled = Boolean(el.checked);
+      await window.TurniejNet?.setDiscordVoiceMode?.(enabled);
+      updateNetworkButtonStatus();
+      updateGateMediaButtons();
+      renderScoreboardBar();
+      if (!$("#network-modal").classList.contains("hidden")) renderNetworkModal();
+      toast(
+        enabled
+          ? "🎙️ Tryb Discord WŁĄCZONY — tylko podświetlenie głosu (0 echa)"
+          : "🔊 Pełne audio przez stronę WŁĄCZONE",
+        enabled ? "#10b981" : "#38bdf8"
+      );
       return;
     }
     if (el.id === "chk-auto-zoom") {
@@ -12653,7 +12979,9 @@
         lastAnimatedBidPulseId = 0;
         lastAnimatedLifelinePulseId = 0;
         activeControlTeamIdx = 0;
-        auctionTimeLeft = state.config.auction.timerSeconds || 30;
+        auctionTimeLeft = state.config.auction.timerSeconds || 10;
+        localBoardPeek = false;
+        lastCluesLockWholeSec = 0;
         hostLocalPeek.bingo = false;
         hostLocalPeek.clues = false;
         hostLocalPeek.auction = false;
@@ -12736,13 +13064,21 @@
     state.runtime.cluesRoundIndex--;
     state.runtime.cluesRevealed = [false, false, false, false];
     state.runtime.cluesAnswerShown = false;
+    state.runtime.cluesFirstLockUntil = 0;
+    state.runtime.activeShieldTeams = [false, false];
+    lastCluesLockWholeSec = 0;
     hostLocalPeek.clues = false;
-    if (state.runtime.spotlight?.kind === "clue") state.runtime.spotlight = null;
+    if (state.runtime.spotlight?.kind === "clue") {
+      state.runtime.spotlight = null;
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
+    }
     window.TurniejNet?.hostClearSecretClues();
     window.TurniejNet?.resetBuzzer();
     autoResetTimerIfIdle();
     SoundFX.click();
     saveState();
+    renderScoreboardBar();
     renderFourClues();
     renderPlayersDocks();
     if (state.runtime.spotlight) renderSpotlight();
@@ -12752,13 +13088,21 @@
     state.runtime.cluesRoundIndex++;
     state.runtime.cluesRevealed = [false, false, false, false];
     state.runtime.cluesAnswerShown = false;
+    state.runtime.cluesFirstLockUntil = 0;
+    state.runtime.activeShieldTeams = [false, false];
+    lastCluesLockWholeSec = 0;
     hostLocalPeek.clues = false;
-    if (state.runtime.spotlight?.kind === "clue") state.runtime.spotlight = null;
+    if (state.runtime.spotlight?.kind === "clue") {
+      state.runtime.spotlight = null;
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
+    }
     window.TurniejNet?.hostClearSecretClues();
     window.TurniejNet?.resetBuzzer();
     autoResetTimerIfIdle();
     SoundFX.flip();
     saveState();
+    renderScoreboardBar();
     renderFourClues();
     renderPlayersDocks();
     if (state.runtime.spotlight) renderSpotlight();
@@ -12767,12 +13111,20 @@
     stopAllActiveMedia($("#view-clues"));
     state.runtime.cluesRevealed = [false, false, false, false];
     state.runtime.cluesAnswerShown = false;
+    state.runtime.cluesFirstLockUntil = 0;
+    state.runtime.activeShieldTeams = [false, false];
+    lastCluesLockWholeSec = 0;
     hostLocalPeek.clues = false;
-    if (state.runtime.spotlight?.kind === "clue") state.runtime.spotlight = null;
+    if (state.runtime.spotlight?.kind === "clue") {
+      state.runtime.spotlight = null;
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
+    }
     window.TurniejNet?.hostClearSecretClues();
     autoResetTimerIfIdle();
     SoundFX.click();
     saveState();
+    renderScoreboardBar();
     renderFourClues();
     renderPlayersDocks();
     if (state.runtime.spotlight) renderSpotlight();
@@ -12859,6 +13211,12 @@
     if (e.code === "Space" && window.TurniejNet && !window.TurniejNet.isHost()) {
       if (state.runtime.view === "clues") {
         e.preventDefault();
+        const lockSec = getCluesBuzzerLockRemainingSec();
+        if (lockSec > 0) {
+          SoundFX.wrong();
+          toast(`🔒 Buzzer odblokuje się za ${lockSec}s!`, "#fbbf24");
+          return;
+        }
         window.TurniejNet.pressBuzzer();
       }
       return;
@@ -12873,6 +13231,14 @@
       }
       if (!$("#score-edit-modal").classList.contains("hidden")) {
         $("#score-edit-modal").classList.add("hidden");
+        return;
+      }
+      if ($("#wallet-edit-modal") && !$("#wallet-edit-modal").classList.contains("hidden")) {
+        closeWalletEditModal();
+        return;
+      }
+      if ($("#streak-edit-modal") && !$("#streak-edit-modal").classList.contains("hidden")) {
+        closeStreakEditModal();
         return;
       }
       if (state.runtime.podiumOpen && window.TurniejNet?.isHost()) {
@@ -12907,6 +13273,16 @@
         closeToolsModal();
         return;
       }
+      if (!window.TurniejNet?.isHost() && localBoardPeek && state.runtime.spotlight) {
+        localBoardPeek = false;
+        SoundFX.click();
+        syncSpotlightBoardPeekUI();
+        return;
+      }
+      if (state.runtime.spotlight && state.runtime.spotlightBoardPeek && window.TurniejNet?.isHost()) {
+        toggleSpotlightBoardPeek();
+        return;
+      }
       if (state.runtime.spotlight && window.TurniejNet?.isHost()) {
         closeSpotlightWindow();
         return;
@@ -12928,6 +13304,8 @@
       !$("#editor-modal").classList.contains("hidden") ||
       !$("#network-modal").classList.contains("hidden") ||
       !$("#score-edit-modal").classList.contains("hidden") ||
+      Boolean($("#wallet-edit-modal") && !$("#wallet-edit-modal").classList.contains("hidden")) ||
+      Boolean($("#streak-edit-modal") && !$("#streak-edit-modal").classList.contains("hidden")) ||
       !$("#crop-modal").classList.contains("hidden") ||
       !$("#podium-modal").classList.contains("hidden") ||
       !$("#hotkeys-modal").classList.contains("hidden") ||
@@ -12939,6 +13317,8 @@
         !$("#editor-modal").classList.contains("hidden") ||
         !$("#network-modal").classList.contains("hidden") ||
         !$("#score-edit-modal").classList.contains("hidden") ||
+        Boolean($("#wallet-edit-modal") && !$("#wallet-edit-modal").classList.contains("hidden")) ||
+        Boolean($("#streak-edit-modal") && !$("#streak-edit-modal").classList.contains("hidden")) ||
         !$("#crop-modal").classList.contains("hidden") ||
         !$("#podium-modal").classList.contains("hidden");
       if (!blockingModal) {
@@ -13111,7 +13491,7 @@
       return;
     }
 
-    // S / V / B : Sterowanie licznikiem czasu odpowiedzi (Start-Pauza / +15s / Reset)
+    // S / V / B : Licznik czasu (Start-Pauza / +15s / Reset); B przy otwartym Spotlight = Podgląd Planszy!
     if (k === "s") {
       toggleQuestionTimer();
       SoundFX.click();
@@ -13121,7 +13501,12 @@
       addQuestionTimerSeconds(15);
       return;
     }
-    if (k === "b") {
+    if (k === "b" || e.code === "KeyB") {
+      if (state.runtime.spotlight) {
+        e.preventDefault();
+        toggleSpotlightBoardPeek();
+        return;
+      }
       resetQuestionTimer(null, false);
       SoundFX.click();
       return;
@@ -13133,6 +13518,8 @@
     }
     if (k === "g") {
       state.runtime.spotlight = state.runtime.spotlight?.kind === "host" ? null : { kind: "host" };
+      state.runtime.spotlightBoardPeek = false;
+      localBoardPeek = false;
       if (state.runtime.spotlight) SoundFX.spotlight();
       saveState();
       renderSpotlight();
@@ -13145,6 +13532,8 @@
         closeSpotlightWindow();
       } else {
         state.runtime.spotlight = { kind: "team", teamIdx: tVal };
+        state.runtime.spotlightBoardPeek = false;
+        localBoardPeek = false;
         if (tVal === 0 || tVal === 1) {
           activeControlTeamIdx = tVal;
           state.runtime.activeControlTeamIdx = tVal;
@@ -13214,6 +13603,20 @@
     if (e.key === "Enter") {
       e.preventDefault();
       saveScoreEditModal();
+    }
+  });
+  ["#wallet-edit-chips", "#wallet-edit-debt", "#wallet-edit-loans"].forEach((sel) => {
+    $(sel)?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveWalletEditModal();
+      }
+    });
+  });
+  $("#streak-edit-val")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveStreakEditModal();
     }
   });
 
