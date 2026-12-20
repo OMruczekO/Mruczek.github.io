@@ -144,6 +144,7 @@ window.TurniejNet = (() => {
     onJoinRejected: () => {},
     onBuzzerUpdate: () => {},
     onSuggestionUpdate: () => {},
+    isSuggestionAllowed: () => true,
     onCaptainAuctionAction: () => {},
     onCaptainAnswerInput: () => {},
     onCaptainNumbersPick: () => {},
@@ -1864,6 +1865,9 @@ window.TurniejNet = (() => {
       if (peerInfo.teamIdx !== 0 && peerInfo.teamIdx !== 1) return;
       if (msg.teamIdx !== undefined && toStrictInt(msg.teamIdx, 0, 1) !== peerInfo.teamIdx) return;
       if (!ALLOWED_SUGGEST_KINDS.has(msg.kind)) return;
+      if (typeof callbacks.isSuggestionAllowed === "function" && !callbacks.isSuggestionAllowed(peerInfo.teamIdx, msg.kind)) {
+        return;
+      }
       const now = Date.now();
       const lastAt = lastSuggestAtBySender.get(senderId) || 0;
       if (now - lastAt < 420) return;

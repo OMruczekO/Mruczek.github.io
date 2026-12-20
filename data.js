@@ -1013,7 +1013,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
   // Obsługuje: text, image, video, audio, youtube
   // ==========================================================================
   fourClues: {
-    schemaVersion: 6,
+    schemaVersion: 7,
     // Punkty w zależności od tego, ile podpowiedzi odkryto (1, 2, 3 lub 4)
     pointsByRevealed: [40, 30, 20, 10],
     // Kara za błędny strzał = 50% aktualnej stawki (-20/-15/-10/-5) — zachęca do odważnego strzelania wcześnie!
@@ -1022,310 +1022,310 @@ window.DEFAULT_TOURNAMENT_DATA = {
       {
         id: "fc1",
         title: "Runda 1 — Gry",
-        answer: "Minecraft",
+        answer: "Tetris",
         clues: [
           {
             label: "Podpowiedź #1",
             type: "image",
             content: "",
-            mediaUrl: "assets/clues/r01_c1.jpg"
+            mediaUrl: "assets/clues/v2_r01_c1.jpg"
           },
           {
             label: "Podpowiedź #2",
             type: "text",
-            content: "W 2009 roku pewien Szwed udowodnił, że do zbudowania całego świata wystarczą zwykłe sześciany.",
+            content: "Powstała w połowie lat 80. na komputerze niezdolnym do wyświetlania grafiki, jej twórca przez lata nie zarobił na niej ani dolara, a nazwa łączy grecki liczebnik z jego ulubionym sportem.",
             mediaUrl: ""
           },
           {
             label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
-            mediaUrl: "assets/clues/r01_c3.mp3"
+            mediaUrl: "assets/clues/v2_r01_c3.ogg"
           },
           {
             label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
-            mediaUrl: "assets/clues/r01_c4.jpg"
+            mediaUrl: "assets/clues/v2_r01_c4.jpg"
           }
         ]
       },
       {
         id: "fc2",
         title: "Runda 2 — Film",
-        answer: "Titanic",
+        answer: "2001: Odyseja kosmiczna",
         clues: [
           {
             label: "Podpowiedź #1",
             type: "image",
             content: "",
-            mediaUrl: "assets/clues/r02_c1.jpg"
+            mediaUrl: "assets/clues/v2_r02_c1.jpg"
           },
           {
             label: "Podpowiedź #2",
             type: "text",
-            content: "Miał być niezatapialny, a w 1997 roku jego filmowa historia zgarnęła aż 11 statuetek Oscara.",
+            content: "Reżyser pracował nad scenariuszem równolegle z powieściopisarzem oraz inżynierami agencji rządowej, a pierwsze i ostatnie dwadzieścia minut produkcji rozgrywa się bez ani jednego wypowiedzianego słowa.",
             mediaUrl: ""
           },
           {
             label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
-            mediaUrl: "assets/clues/r02_c3.mp3"
+            mediaUrl: "assets/clues/v2_r02_c3.ogg"
           },
           {
             label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
-            mediaUrl: "assets/clues/r02_c4.jpg"
+            mediaUrl: "assets/clues/v2_r02_c4.jpg"
           }
         ]
       },
       {
         id: "fc3",
         title: "Runda 3 — Serial",
-        answer: "Breaking Bad",
+        answer: "Dom z papieru (La Casa de Papel)",
         clues: [
           {
             label: "Podpowiedź #1",
             type: "image",
             content: "",
-            mediaUrl: "assets/clues/r03_c1.jpg"
-          },
-          {
-            label: "Podpowiedź #2 — Zbliżenie",
-            type: "image",
-            content: "Wszystko zaczyna się w słonecznym Nowym Meksyku od bardzo nietypowej spółki nauczyciela z byłym uczniem.",
-            mediaUrl: "assets/clues/r03_c2.jpg"
-          },
-          {
-            label: "Podpowiedź #3 — Audio",
-            type: "audio",
-            content: "",
-            mediaUrl: "assets/clues/r03_c3.mp3"
-          },
-          {
-            label: "Podpowiedź #4 — Całość",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r03_c4.jpg"
-          }
-        ]
-      },
-      {
-        id: "fc4",
-        title: "Runda 4 — Anime",
-        answer: "Dragon Ball",
-        clues: [
-          {
-            label: "Podpowiedź #1",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r04_c1.jpg"
-          },
-          {
-            label: "Podpowiedź #2 — Zbliżenie",
-            type: "image",
-            content: "Legendarna japońska seria z lat 80., w której poszukiwanie siedmiu artefaktów pozwala spełnić każde życzenie.",
-            mediaUrl: "assets/clues/r04_c2.jpg"
-          },
-          {
-            label: "Podpowiedź #3 — Audio",
-            type: "audio",
-            content: "",
-            mediaUrl: "assets/clues/r04_c3.mp3"
-          },
-          {
-            label: "Podpowiedź #4 — Całość",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r04_c4.jpg"
-          }
-        ]
-      },
-      {
-        id: "fc5",
-        title: "Runda 5 — Geografia / Zabytek",
-        answer: "Wieża Eiffla (Paryż)",
-        clues: [
-          {
-            label: "Podpowiedź #1",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r05_c1.jpg"
-          },
-          {
-            label: "Podpowiedź #2 — Zbliżenie",
-            type: "image",
-            content: "Powstała w 1889 roku na Wystawę Światową i według pierwotnych planów miała zostać rozebrana po 20 latach.",
-            mediaUrl: "assets/clues/r05_c2.jpg"
-          },
-          {
-            label: "Podpowiedź #3 — Audio",
-            type: "audio",
-            content: "",
-            mediaUrl: "assets/clues/r05_c3.mp3"
-          },
-          {
-            label: "Podpowiedź #4 — Całość",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r05_c4.jpg"
-          }
-        ]
-      },
-      {
-        id: "fc6",
-        title: "Runda 6 — Historia",
-        answer: "Apollo 11 (Lądowanie na Księżycu)",
-        clues: [
-          {
-            label: "Podpowiedź #1",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r06_c1.jpg"
-          },
-          {
-            label: "Podpowiedź #2 — Zbliżenie",
-            type: "image",
-            content: "20 lipca 1969 roku ponad pół miliarda ludzi na całym świecie wstrzymało oddech przed telewizorami.",
-            mediaUrl: "assets/clues/r06_c2.jpg"
-          },
-          {
-            label: "Podpowiedź #3 — Audio",
-            type: "audio",
-            content: "",
-            mediaUrl: "assets/clues/r06_c3.mp3"
-          },
-          {
-            label: "Podpowiedź #4 — Całość",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r06_c4.jpg"
-          }
-        ]
-      },
-      {
-        id: "fc7",
-        title: "Runda 7 — Muzyka",
-        answer: "Ludwig van Beethoven",
-        clues: [
-          {
-            label: "Podpowiedź #1",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r07_c1.jpg"
-          },
-          {
-            label: "Podpowiedź #2 — Zbliżenie",
-            type: "image",
-            content: "Skomponował swoją najsłynniejszą IX Symfonię, mimo że niemal całkowicie stracił już słuch.",
-            mediaUrl: "assets/clues/r07_c2.jpg"
-          },
-          {
-            label: "Podpowiedź #3 — Audio",
-            type: "audio",
-            content: "",
-            mediaUrl: "assets/clues/r07_c3.mp3"
-          },
-          {
-            label: "Podpowiedź #4 — Całość",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r07_c4.jpg"
-          }
-        ]
-      },
-      {
-        id: "fc8",
-        title: "Runda 8 — Sport",
-        answer: "Formuła 1",
-        clues: [
-          {
-            label: "Podpowiedź #1",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r08_c1.jpg"
-          },
-          {
-            label: "Podpowiedź #2 — Zbliżenie",
-            type: "image",
-            content: "Pięć czerwonych świateł gaśnie naraz, a wymiana wszystkich czterech kół trwa tu krócej niż 2 sekundy.",
-            mediaUrl: "assets/clues/r08_c2.jpg"
-          },
-          {
-            label: "Podpowiedź #3 — Audio",
-            type: "audio",
-            content: "",
-            mediaUrl: "assets/clues/r08_c3.mp3"
-          },
-          {
-            label: "Podpowiedź #4 — Całość",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r08_c4.jpg"
-          }
-        ]
-      },
-      {
-        id: "fc9",
-        title: "Runda 9 — Przyroda / Zwierzęta",
-        answer: "Wieloryb",
-        clues: [
-          {
-            label: "Podpowiedź #1",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r09_c1.jpg"
-          },
-          {
-            label: "Podpowiedź #2 — Zbliżenie",
-            type: "image",
-            content: "Największe zwierzęta, jakie kiedykolwiek żyły na Ziemi — ich podwodne pieśni niosą się na setki kilometrów.",
-            mediaUrl: "assets/clues/r09_c2.jpg"
-          },
-          {
-            label: "Podpowiedź #3 — Audio",
-            type: "audio",
-            content: "",
-            mediaUrl: "assets/clues/r09_c3.ogg"
-          },
-          {
-            label: "Podpowiedź #4 — Całość",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r09_c4.jpg"
-          }
-        ]
-      },
-      {
-        id: "fc10",
-        title: "Runda 10 — Mitologia",
-        answer: "Zeus",
-        clues: [
-          {
-            label: "Podpowiedź #1",
-            type: "image",
-            content: "",
-            mediaUrl: "assets/clues/r10_c1.jpg"
+            mediaUrl: "assets/clues/v2_r03_c1.jpg"
           },
           {
             label: "Podpowiedź #2",
             type: "text",
-            content: "Władca najwyższego szczytu antycznej Grecji, którego atrybutami są orzeł, egida oraz wykute przez cyklopów gromy.",
+            content: "Produkcja była początkowo klapą oglądalnościową w rodzimej telewizji naziemnej, a globalny sukces wybuchł dopiero po zakupie praw przez serwis streamingowy i przemontowaniu odcinków na krótsze.",
             mediaUrl: ""
           },
           {
             label: "Podpowiedź #3 — Audio",
             type: "audio",
             content: "",
-            mediaUrl: "assets/clues/r10_c3.mp3"
+            mediaUrl: "assets/clues/v2_r03_c3.ogg"
           },
           {
             label: "Podpowiedź #4 — Całość",
             type: "image",
             content: "",
-            mediaUrl: "assets/clues/r10_c4.jpg"
+            mediaUrl: "assets/clues/v2_r03_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc4",
+        title: "Runda 4 — Zabytek / Architektura",
+        answer: "Big Ben (Wieża Elżbiety)",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r04_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Powszechnie używane określenie dotyczy w rzeczywistości nie samej 96-metrowej budowli, lecz ważącego ponad 13 ton obiektu w jej wnętrzu, który pękł już dwa miesiące po oddaniu do użytku.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r04_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r04_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc5",
+        title: "Runda 5 — Historia / Kosmos",
+        answer: "Sputnik 1",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r05_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Ważył zaledwie 83,6 kilograma, miał średnicę piłki plażowej i przez trzy tygodnie wysyłał prosty sygnał, który mogli odbierać amatorzy na całym świecie, wywołując ogromny szok polityczny.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r05_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r05_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc6",
+        title: "Runda 6 — Muzyka / Postać",
+        answer: "Fryderyk Chopin",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r06_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Niemal połowę życia spędził na emigracji, zmagając się od młodości z ciężką chorobą płuc, a po jego śmierci jedno z naczyń z relikwią trafiło potajemnie przez granicę z powrotem do ojczyzny.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r06_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r06_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc7",
+        title: "Runda 7 — Wynalazek / Technika",
+        answer: "Alfabet Morse'a",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r07_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Jego pomysłodawca był z zawodu malarzem portrecistą, a strukturę opracował tak, by najczęściej powtarzające się w języku angielskim znaki miały jak najkrótszą postać.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r07_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r07_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc8",
+        title: "Runda 8 — Geografia / Kultura",
+        answer: "Szkocja (Dudy szkockie)",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r08_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Narodowym zwierzęciem tej krainy jest mityczny jednorożec, a jej niezwykle donośny tradycyjny atrybut przez pewien czas był prawnie klasyfikowany przez sąsiednie mocarstwo jako broń wojenna.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r08_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r08_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc9",
+        title: "Runda 9 — Transport / Historia",
+        answer: "Lokomotywa parowa",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r09_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Na początku XIX wieku prasa i część lekarzy ostrzegali, że przemieszczanie się tym wynalazkiem z zawrotną wówczas prędkością 50 km/h pozbawi podróżnych możliwości oddychania.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r09_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r09_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc10",
+        title: "Runda 10 — Przyroda / Zwierzęta",
+        answer: "Wilk",
+        clues: [
+          {
+            label: "Podpowiedź #1",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r10_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Podczas długich nocnych wędrówek potrafi pokonać nawet 60 kilometrów, stawiając łapy precyzyjnie w śladach poprzednika, a jego donośny głos przy sprzyjającej pogodzie niesie się na kilkanaście kilometrów.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r10_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r10_c4.jpg"
           }
         ]
       }
@@ -1540,48 +1540,48 @@ window.DEFAULT_TOURNAMENT_DATA = {
   },
 
   // ==========================================================================
-  // GRA 6: NUMERKI — WIELKI FINAŁ (25 zbalansowanych kart wysokich stawek!)
-  // Rozkład: 8× Dobre (+50..+350) • 8× Minusowe (-50..-200 / Prezenty / Cięcie -50%)
-  //          6× Extra/Swing (Zamiana, x2, Kradzieże 100/175, Extra Ruch +75/+120) • 3× Puste (0)
+  // GRA 6: NUMERKI — WIELKI FINAŁ (25 kart PROCENTOWYCH — prawdziwy Game Changer!)
+  // Rozkład: 7× Procentowe Plusy (+20%..+75%, x2) • 8× Procentowe Minusy (-15%..-50%, Prezenty +20%/+35%)
+  //          7× Game-Changery / Swingi (Zamiana, Wyrównanie, Kradzież 15%/25%/35%, Extra +20%/+30%) • 3× Puste (0)
   // ==========================================================================
   numbersGame: {
-    schemaVersion: 3,
+    schemaVersion: 4,
     title: "NUMERKI — WIELKI FINAŁ",
-    subtitle: "Ostatnia gra o wysoką stawkę — wybierz numer i sprawdź, czy odwróci losy finału!",
+    subtitle: "Ostatnia gra o wszystko — procentowe karty skalują się do wyników i mogą odwrócić cały mecz!",
     picksPerTeam: 4,
     tiles: [
-      // --- 8× DOBRE / PLUSOWE ---
-      { id: 1,  type: "points",   value: 50,   label: "+50 PKT",             desc: "Bezpieczny zastrzyk punktów.", icon: "⭐" },
-      { id: 2,  type: "points",   value: 75,   label: "+75 PKT",             desc: "Solidna paczka punktów!", icon: "💰" },
-      { id: 3,  type: "points",   value: 100,  label: "+100 PKT",            desc: "Równa setka na konto!", icon: "💰" },
-      { id: 4,  type: "points",   value: 125,  label: "+125 PKT",            desc: "Srebrna skrzynia finałowa!", icon: "💎" },
-      { id: 5,  type: "points",   value: 150,  label: "+150 PKT",            desc: "Złota skrzynia finałowa!", icon: "💎" },
-      { id: 6,  type: "points",   value: 200,  label: "+200 PKT",            desc: "Ogromny zastrzyk punktów!", icon: "🏆" },
-      { id: 7,  type: "points",   value: 250,  label: "+250 PKT",            desc: "MEGA SKARB!", icon: "🔥" },
-      { id: 8,  type: "points",   value: 350,  label: "JACKPOT +350!",       desc: "GŁÓWNA NAGRODA FINAŁU!", icon: "👑" },
+      // --- 7× PROCENTOWE PLUSY ---
+      { id: 1,  type: "pct_gain",  value: 20,  min: 60,  label: "+20% WYNIKU",        desc: "Zwiększa Twój obecny wynik o +20% (min. +60 PKT)!", icon: "📈" },
+      { id: 2,  type: "pct_gain",  value: 25,  min: 80,  label: "+25% WYNIKU",        desc: "Solidny finałowy skok o +25% (min. +80 PKT)!", icon: "💰" },
+      { id: 3,  type: "pct_gain",  value: 35,  min: 100, label: "+35% WYNIKU",        desc: "Mocne doładowanie konta o +35% (min. +100 PKT)!", icon: "💎" },
+      { id: 4,  type: "pct_gain",  value: 40,  min: 120, label: "+40% WYNIKU",        desc: "Złota premia finałowa +40% (min. +120 PKT)!", icon: "🏆" },
+      { id: 5,  type: "pct_gain",  value: 50,  min: 150, label: "+50% WYNIKU!",       desc: "Dodaje aż POŁOWĘ Twojego wyniku (min. +150 PKT)!", icon: "🔥" },
+      { id: 6,  type: "pct_gain",  value: 75,  min: 220, label: "JACKPOT +75%!",      desc: "POTĘŻNY SKOK FINAŁOWY +75% (min. +220 PKT)!", icon: "👑" },
+      { id: 7,  type: "double",    value: 2,   min: 150, label: "x2 DO WYNIKU!",      desc: "PODWAJA Twój aktualny wynik (min. +150 PKT)!", icon: "⚡" },
 
-      // --- 8× MINUSOWE / RYZYKOWNE (wyrównane 8:8 z dobrymi!) ---
-      { id: 9,  type: "trap",     value: -50,  label: "-50 PKT",             desc: "Bolesne potknięcie!", icon: "🍌" },
-      { id: 10, type: "trap",     value: -75,  label: "-75 PKT",             desc: "Pułapka finałowa!", icon: "💣" },
-      { id: 11, type: "trap",     value: -100, label: "-100 PKT",            desc: "Potężna mina — tracisz setkę!", icon: "💥" },
-      { id: 12, type: "trap",     value: -150, label: "-150 PKT",            desc: "Ciężki cios w tabeli!", icon: "☄️" },
-      { id: 13, type: "impostor", value: -200, label: "IMPOSTOR -200!",      desc: "Wyrzucony w kosmos! -200 PKT!", icon: "ඞ" },
-      { id: 14, type: "gift",     value: 100,  label: "PREZENT +100",        desc: "Ups! Oddajesz +100 pkt drużynie przeciwnej!", icon: "🎁" },
-      { id: 15, type: "gift",     value: 150,  label: "WIELKI PREZENT +150", desc: "Katastrofa! Dajesz rywalom aż +150 PKT!", icon: "🎁" },
-      { id: 16, type: "halve",    value: 50,   label: "CIĘCIE -50% WYNIKU!", desc: "Odcina POŁOWĘ Twoich punktów (min. -100, maks. -350 PKT)!", icon: "✂️" },
+      // --- 8× PROCENTOWE MINUSY / PUŁAPKI ---
+      { id: 8,  type: "pct_loss",  value: 15,  min: 50,  label: "-15% WYNIKU",        desc: "Bolesne potknięcie — tracisz 15% punktów (min. -50 PKT)!", icon: "🍌" },
+      { id: 9,  type: "pct_loss",  value: 20,  min: 70,  label: "-20% WYNIKU",        desc: "Pułapka finałowa — tracisz 20% punktów (min. -70 PKT)!", icon: "💣" },
+      { id: 10, type: "pct_loss",  value: 25,  min: 90,  label: "-25% WYNIKU",        desc: "Odbiera ćwierć Twojego dorobku (min. -90 PKT)!", icon: "💥" },
+      { id: 11, type: "pct_loss",  value: 35,  min: 120, label: "-35% WYNIKU!",       desc: "Ciężki cios w tabeli — minus 35% (min. -120 PKT)!", icon: "☄️" },
+      { id: 12, type: "pct_loss",  value: 45,  min: 150, isImpostor: true, label: "IMPOSTOR -45%!", desc: "Wyrzucony w kosmos! Tracisz aż 45% wyniku (min. -150 PKT)!", icon: "ඞ" },
+      { id: 13, type: "halve",     value: 50,  min: 120, label: "CIĘCIE -50%!",       desc: "Odcina dokładnie POŁOWĘ Twoich punktów (min. -120 PKT)!", icon: "✂️" },
+      { id: 14, type: "pct_gift",  value: 20,  min: 80,  label: "PREZENT +20%",       desc: "Ups! Oddajesz rywalom premię +20% puli lidera (min. +80 PKT)!", icon: "🎁" },
+      { id: 15, type: "pct_gift",  value: 35,  min: 130, label: "WIELKI PREZENT +35%", desc: "Katastrofa! Dajesz rywalom aż +35% wyniku lidera (min. +130 PKT)!", icon: "🎁" },
 
-      // --- 6× EXTRA / SWINGOWE (odwracają losy meczu!) ---
-      { id: 17, type: "swap",     value: 0,    label: "ZAMIANA PUNKTÓW!",    desc: "Drużyny zamieniają się CAŁYMI wynikami!", icon: "🔄" },
-      { id: 18, type: "double",   value: 2,    label: "x2 DO WYNIKU!",       desc: "PODWAJA Twoje punkty (min. +150, maks. +400 PKT)!", icon: "⚡" },
-      { id: 19, type: "steal",    value: 100,  label: "KRADZIEŻ 100",        desc: "Zabierasz 100 pkt rywalom i dodajesz sobie!", icon: "🦝" },
-      { id: 20, type: "steal",    value: 175,  label: "WIELKI SKOK 175",     desc: "Kradniesz aż 175 pkt rywalom (swing 350 pkt)!", icon: "🥷" },
-      { id: 21, type: "extra",    value: 75,   label: "+75 & EXTRA RUCH",    desc: "Zgarniasz +75 pkt i dobierasz dodatkowy numer z planszy!", icon: "🎲" },
-      { id: 22, type: "extra",    value: 120,  label: "+120 & EXTRA RUCH",   desc: "Zgarniasz +120 pkt i dobierasz dodatkowy numer z planszy!", icon: "🃏" },
+      // --- 7× GAME-CHANGERY / SWINGI / EXTRA ---
+      { id: 16, type: "swap",      value: 0,   label: "ZAMIANA PUNKTÓW!",   desc: "Drużyny zamieniają się CAŁYMI wynikami!", icon: "🔄" },
+      { id: 17, type: "equalize",  value: 0,   label: "WYRÓWNANIE (REMIS)!", desc: "Ustawia obie drużyny na dokładną średnią obu wyników!", icon: "⚖️" },
+      { id: 18, type: "pct_steal", value: 15,  min: 75,  label: "KRADZIEŻ 15%",       desc: "Kradniesz 15% punktów rywali i dodajesz sobie (min. 75 PKT)!", icon: "🦝" },
+      { id: 19, type: "pct_steal", value: 25,  min: 110, label: "KRADZIEŻ 25%!",      desc: "Zabierasz ćwierć wyniku rywali i dopisujesz sobie (min. 110 PKT)!", icon: "🥷" },
+      { id: 20, type: "pct_steal", value: 35,  min: 150, label: "WIELKI SKOK 35%!",   desc: "Kradniesz aż 35% punktów rywali — totalny zwrot akcji!", icon: "🏴‍☠️" },
+      { id: 21, type: "pct_extra", value: 20,  min: 70,  label: "+20% & EXTRA RUCH",  desc: "Zgarniasz +20% wyniku i dobierasz dodatkowy numer z planszy!", icon: "🎲" },
+      { id: 22, type: "pct_extra", value: 30,  min: 100, label: "+30% & EXTRA RUCH",  desc: "Zgarniasz +30% wyniku i dobierasz dodatkowy numer z planszy!", icon: "🃏" },
 
       // --- 3× PUSTE ---
-      { id: 23, type: "empty",    value: 0,    label: "PUSTO (0)",           desc: "Nic tu nie ma... przynajmniej nie ma miny!", icon: "💨" },
-      { id: 24, type: "empty",    value: 0,    label: "PUSTO (0)",           desc: "Tylko pajęczyny — 0 punktów.", icon: "🕸️" },
-      { id: 25, type: "empty",    value: 0,    label: "PUSTO (0)",           desc: "Cisza przed burzą — 0 punktów.", icon: "🧊" }
+      { id: 23, type: "empty",     value: 0,   label: "PUSTO (0)",          desc: "Nic tu nie ma... przynajmniej nie ma miny!", icon: "💨" },
+      { id: 24, type: "empty",     value: 0,   label: "PUSTO (0)",          desc: "Tylko pajęczyny — 0 punktów.", icon: "🕸️" },
+      { id: 25, type: "empty",     value: 0,   label: "PUSTO (0)",          desc: "Cisza przed burzą — 0 punktów.", icon: "🧊" }
     ]
   }
 };

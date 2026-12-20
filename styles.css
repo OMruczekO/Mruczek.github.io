@@ -2625,12 +2625,14 @@ body.host-preview-mode .exit-preview-btn { display: inline-flex !important; }
   gap: 3px;
   padding: 25px 10px 10px;
 }
-.num-back.type-points {
+.num-back.type-points,
+.num-back.type-pct_gain {
   background: linear-gradient(145deg, rgba(16, 185, 129, 0.38), rgba(10, 32, 28, 0.98)), #0a1f1c;
   border-color: var(--green);
   box-shadow: 0 0 18px rgba(16, 185, 129, 0.22), inset 0 1px 0 rgba(167, 243, 208, 0.25);
 }
-.num-back.type-trap {
+.num-back.type-trap,
+.num-back.type-pct_loss {
   background: linear-gradient(145deg, rgba(239, 68, 68, 0.36), rgba(38, 12, 18, 0.98)), #210b10;
   border-color: var(--red);
   box-shadow: 0 0 18px rgba(239, 68, 68, 0.24);
@@ -2652,23 +2654,27 @@ body.host-preview-mode .exit-preview-btn { display: inline-flex !important; }
   box-shadow: 0 0 28px rgba(251, 191, 36, 0.56), inset 0 0 18px rgba(254, 240, 138, 0.28);
   animation: specialDoubleGlow 2.2s ease-in-out infinite;
 }
-.num-back.type-swap {
+.num-back.type-swap,
+.num-back.type-equalize {
   background: linear-gradient(135deg, color-mix(in srgb, var(--team1) 38%, #0f172a), rgba(139, 92, 246, 0.36), color-mix(in srgb, var(--team2) 38%, #0f172a)), #0f172a;
   border-color: #38bdf8;
   box-shadow: 0 0 26px rgba(56, 189, 248, 0.48), 0 0 26px rgba(255, 42, 109, 0.32), inset 0 0 18px rgba(167, 139, 250, 0.26);
   animation: specialSwapGlow 2.4s ease-in-out infinite;
 }
-.num-back.type-steal {
+.num-back.type-steal,
+.num-back.type-pct_steal {
   background: linear-gradient(145deg, rgba(168, 85, 247, 0.42), rgba(236, 72, 153, 0.26), rgba(24, 15, 48, 0.98)), #180f30;
   border-color: #c084fc;
   box-shadow: 0 0 22px rgba(168, 85, 247, 0.4);
 }
-.num-back.type-extra {
+.num-back.type-extra,
+.num-back.type-pct_extra {
   background: linear-gradient(145deg, rgba(0, 229, 255, 0.34), rgba(16, 185, 129, 0.34), rgba(12, 28, 42, 0.98)), #0c1c2a;
   border-color: #22d3ee;
   box-shadow: 0 0 24px rgba(34, 211, 238, 0.42), inset 0 0 14px rgba(167, 243, 208, 0.2);
 }
-.num-back.type-gift {
+.num-back.type-gift,
+.num-back.type-pct_gift {
   background: linear-gradient(145deg, rgba(245, 158, 11, 0.36), rgba(38, 24, 10, 0.98)), #26180a;
   border-color: var(--gold);
 }
@@ -2685,6 +2691,7 @@ body.host-preview-mode .exit-preview-btn { display: inline-flex !important; }
 }
 .num-back.type-double::after,
 .num-back.type-swap::after,
+.num-back.type-equalize::after,
 .num-back.is-jackpot::after,
 .num-tile.is-jackpot .num-back::after {
   content: "";

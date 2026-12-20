@@ -1119,12 +1119,12 @@
     const prevCluesVer = Number(cfg.fourClues?.schemaVersion || 0);
     cfg.fourClues = { ...defConfig.fourClues, ...(cfg.fourClues || {}) };
     let migratedFourClues = false;
-    if (migrateBingoV3 && prevCluesVer < 6) {
+    if (migrateBingoV3 && prevCluesVer < 7) {
       cfg.fourClues.rounds = deepClone(defConfig.fourClues.rounds);
       cfg.fourClues.pointsByRevealed = deepClone(defConfig.fourClues.pointsByRevealed || [40, 30, 20, 10]);
       cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
       cfg.meta.fourCluesTimerSeconds = Number(defConfig.meta.fourCluesTimerSeconds ?? 15);
-      cfg.fourClues.schemaVersion = 6;
+      cfg.fourClues.schemaVersion = 7;
       migratedFourClues = true;
     }
     if (!Number.isFinite(Number(cfg.meta.fourCluesTimerSeconds))) {
@@ -1148,23 +1148,11 @@
     const prevNumVer = Number(cfg.numbersGame?.schemaVersion || 0);
     cfg.numbersGame = { ...defConfig.numbersGame, ...(cfg.numbersGame || {}) };
     let migratedNumbers = false;
-    if (migrateBingoV3 && prevNumVer < 2) {
+    if (migrateBingoV3 && prevNumVer < 4) {
       cfg.numbersGame.tiles = deepClone(defConfig.numbersGame.tiles);
       cfg.numbersGame.subtitle = defConfig.numbersGame.subtitle;
-      cfg.numbersGame.schemaVersion = 3;
+      cfg.numbersGame.schemaVersion = 4;
       migratedNumbers = true;
-    } else if (migrateBingoV3 && prevNumVer < 3) {
-      const defTilesById = new Map((defConfig.numbersGame.tiles || []).map((t) => [t.id, t]));
-      if (Array.isArray(cfg.numbersGame.tiles)) {
-        cfg.numbersGame.tiles = cfg.numbersGame.tiles.map((t) => {
-          const dt = defTilesById.get(t.id);
-          if (dt && dt.type === t.type && ["halve", "double", "extra"].includes(t.type)) {
-            return { ...t, desc: dt.desc };
-          }
-          return t;
-        });
-      }
-      cfg.numbersGame.schemaVersion = 3;
     }
     delete cfg.numbersGame.autoApplyScore;
     return { config: cfg, migratedBingo, upgradedBingoV5, migratedFourClues, migratedAuction, migratedNumbers };
@@ -1420,14 +1408,18 @@
   function switchActiveControlTeam(explicitIdx = null) {
     activeControlTeamIdx = explicitIdx !== null ? (Number(explicitIdx) === 1 ? 1 : 0) : activeControlTeamIdx === 0 ? 1 : 0;
     state.runtime.activeControlTeamIdx = activeControlTeamIdx;
+    if (state.runtime.view === "numbers") {
+      state.runtime.numbersTurnIdx = activeControlTeamIdx;
+    }
     const t = state.config.teams[activeControlTeamIdx];
     SoundFX.click();
     saveState();
     renderScoreboardBar();
     renderPlayersDocks();
+    if (state.runtime.view === "numbers") renderNumbersGame();
     if (state.runtime.spotlight?.kind === "team") renderSpotlight();
     if (state.runtime.view === "auction" && state.runtime.auctionStage === "question") renderAuction();
-    if (t) toast(`🎯 Aktywna drużyna: ${t.icon} ${t.name} (Enter = +, Bksp = -)`, t.color);
+    if (t) toast(`🎯 Aktywna drużyna (Tab): ${t.icon} ${t.name} (Enter = +, Bksp = -)`, t.color);
   }
 
   function hasTeamDouble(teamIdx) {
@@ -1562,9 +1554,8 @@
     }
     if (state.runtime.view === "auction" && state.runtime.auctionStage === "question" && state.runtime.auctionActiveCatId) {
       if (state.runtime.auctionAnswerShown) return -1;
-      if (state.runtime.auctionLeaderIdx === 0 || state.runtime.auctionLeaderIdx === 1) {
-        return Number(state.runtime.auctionLeaderIdx);
-      }
+      const ctrl = Number(state.runtime.activeControlTeamIdx ?? state.runtime.auctionLeaderIdx ?? -1);
+      if (ctrl === 0 || ctrl === 1) return ctrl;
       return -1;
     }
     return -1;
@@ -1862,13 +1853,16 @@
       }
     } else if (mode === "auction") {
       if (state.runtime.auctionStage === "question") {
-        if (state.runtime.auctionLeaderIdx !== null && Number(state.runtime.auctionLeaderIdx) !== tIdx) {
+        const qCtrlIdx = Number(state.runtime.activeControlTeamIdx ?? state.runtime.auctionLeaderIdx ?? -1);
+        if ((qCtrlIdx === 0 || qCtrlIdx === 1) && qCtrlIdx !== tIdx) {
           return {
             allowed: false,
             reason: "turn-locked",
             lockCls: "is-turn-locked",
             badgeHtml: `<span class="ll-lock-tag is-turn">⏳ Tura rywala</span>`,
-            tip: "⏳ Odpowiada zwycięzca licytacji — poczekaj na swoją kolej!"
+            tip: asHost
+              ? "⏳ Aktywna jest druga drużyna — wciśnij TAB, aby przełączyć!"
+              : "⏳ Odpowiada aktywna drużyna (Tab) — poczekaj na swoją kolej!"
           };
         }
         // ⚡ PRZED (Punkty x2, Bezpieczny Zakład) — zablokowane, gdy pytanie jest już widoczne!
@@ -1926,6 +1920,18 @@
           tip: isOther
             ? "⏳ Rywal właśnie wybiera kartę kołem ratunkowym — poczekaj chwilę!"
             : "⏳ Najpierw dokończ wybór karty na Stole Targowania!"
+        };
+      }
+      const ctrlIdx = Number(state.runtime.activeControlTeamIdx ?? activeControlTeamIdx ?? 0);
+      if (ctrlIdx !== tIdx) {
+        return {
+          allowed: false,
+          reason: "turn-locked",
+          lockCls: "is-turn-locked",
+          badgeHtml: `<span class="ll-lock-tag is-turn">⏳ Tura rywala</span>`,
+          tip: asHost
+            ? "⏳ Tura drugiej drużyny — wciśnij TAB, aby przełączyć aktywną drużynę!"
+            : "⏳ Tura rywala — aktywna drużyna (Tab) używa kół na Stole Targowania!"
         };
       }
     }
@@ -5275,7 +5281,11 @@
       );
       const escrowAmt = state.runtime.auctionEscrow?.teamIdx === idx ? Number(state.runtime.auctionEscrow.amount || 0) : 0;
       const isActiveCtrl = isHost && activeControlTeamIdx === idx;
-      const isPlayerTurnHighlight = !isHost && state.runtime.view === "bingo" && !offer && ctrlIdx === idx;
+      const showTabTurnView =
+        state.runtime.view === "bingo" ||
+        state.runtime.view === "numbers" ||
+        (state.runtime.view === "auction" && state.runtime.auctionStage === "question");
+      const isPlayerTurnHighlight = !isHost && showTabTurnView && !offer && ctrlIdx === idx;
       const canEditLogo = isHost || (isCap && mySlot?.teamIdx === idx);
       const targetScore = Number(team.score || 0);
       const scoreDelta = targetScore - prevDisplayed[idx];
@@ -6902,7 +6912,11 @@
 
   function isJackpotNumberTile(tile) {
     if (!tile) return false;
-    return (tile.type === "points" && Number(tile.value || 0) >= 250) || /jackpot/i.test(String(tile.label || ""));
+    return (
+      (tile.type === "points" && Number(tile.value || 0) >= 250) ||
+      (tile.type === "pct_gain" && Number(tile.value || 0) >= 70) ||
+      /jackpot/i.test(String(tile.label || ""))
+    );
   }
 
   function renderNumbersActionBanner() {
@@ -7569,6 +7583,7 @@
     const team = state.config.teams[teamIdx];
     const other = state.config.teams[otherIdx];
     const val = Number(tile.value || 0);
+    const minFloor = Math.max(0, Number(tile.min || 0));
 
     switch (tile.type) {
       case "points":
@@ -7579,6 +7594,31 @@
           confetti.burst(115, [team.color, "#fbbf24"]);
         } else SoundFX.correct();
         break;
+      case "pct_gain": {
+        const cur = Number(team.score || 0);
+        const pct = Math.max(5, Math.min(200, Math.abs(val || 25)));
+        const floor = minFloor || Math.max(50, pct * 3);
+        const rawGain = cur > 0 ? Math.round((cur * pct) / 100) : floor;
+        const gain = Math.max(floor, rawGain);
+        recordBestNumbersHit(teamIdx, gain, `${tile.icon || "📈"} ${tile.label} (+${gain})`);
+        changeTeamScore(teamIdx, gain, `NUMERKI +${pct}% (+${gain} PKT)!`, true, "numbers");
+        if (pct >= 50) {
+          SoundFX.jackpot();
+          confetti.burst(125, [team.color, "#fbbf24"]);
+        } else SoundFX.correct();
+        break;
+      }
+      case "pct_loss": {
+        const cur = Number(team.score || 0);
+        const pct = Math.max(5, Math.min(95, Math.abs(val || 25)));
+        const floor = minFloor || Math.max(50, pct * 3);
+        const rawLoss = cur > 0 ? Math.round((cur * pct) / 100) : floor;
+        const loss = Math.max(floor, rawLoss);
+        const reasonTag = tile.isImpostor ? `IMPOSTOR -${pct}% (-${loss} PKT)!` : `PUŁAPKA -${pct}% (-${loss} PKT)!`;
+        changeTeamScore(teamIdx, -loss, reasonTag, true, "numbers");
+        SoundFX.trap();
+        break;
+      }
       case "trap":
       case "impostor":
         changeTeamScore(teamIdx, -Math.abs(val), tile.type === "impostor" ? "IMPOSTOR!" : "PUŁAPKA", true, "numbers");
@@ -7587,9 +7627,10 @@
       case "halve": {
         const cur = Number(team.score || 0);
         const pct = Math.max(10, Math.min(90, Math.abs(val || 50)));
-        const rawCut = cur > 0 ? Math.round((cur * pct) / 100) : 100;
-        const loss = Math.min(350, Math.max(100, rawCut));
-        changeTeamScore(teamIdx, -loss, `CIĘCIE -${pct}% WYNIKU!`, true, "numbers");
+        const floor = minFloor || 120;
+        const rawCut = cur > 0 ? Math.round((cur * pct) / 100) : floor;
+        const loss = Math.max(floor, rawCut);
+        changeTeamScore(teamIdx, -loss, `CIĘCIE -${pct}% (-${loss} PKT)!`, true, "numbers");
         SoundFX.trap();
         break;
       }
@@ -7600,6 +7641,48 @@
         SoundFX.lifeline();
         confetti.burst(65, [team.color, "#8b5cf6"]);
         break;
+      case "pct_steal": {
+        const otherCur = Number(other.score || 0);
+        const pct = Math.max(5, Math.min(75, Math.abs(val || 25)));
+        const floor = minFloor || Math.max(70, pct * 4);
+        const amt = Math.max(floor, otherCur > 0 ? Math.round((otherCur * pct) / 100) : floor);
+        recordBestNumbersHit(teamIdx, amt, `${tile.icon || "🥷"} Kradzież ${pct}% (+${amt})`);
+        changeTeamScore(otherIdx, -amt, `SKRADZIONO ${pct}% (-${amt} PKT)`, false, "numbers");
+        changeTeamScore(teamIdx, amt, `KRADZIEŻ ${pct}% OD ${other.name.toUpperCase()} (+${amt} PKT)!`, true, "numbers");
+        SoundFX.lifeline();
+        confetti.burst(pct >= 30 ? 110 : 75, [team.color, "#8b5cf6", "#fbbf24"]);
+        break;
+      }
+      case "equalize": {
+        const oldTeam = Number(team.score || 0);
+        const oldOther = Number(other.score || 0);
+        const avg = Math.round((oldTeam + oldOther) / 2);
+        team.score = avg;
+        other.score = avg;
+        const deltaTeam = avg - oldTeam;
+        const deltaOther = avg - oldOther;
+        if (deltaTeam !== 0) recordModePoints("numbers", teamIdx, deltaTeam);
+        if (deltaOther !== 0) recordModePoints("numbers", otherIdx, deltaOther);
+        if (deltaTeam > 0) recordBestNumbersHit(teamIdx, deltaTeam, `⚖️ Wyrównanie wyników (+${deltaTeam})`);
+        if (deltaOther > 0) recordBestNumbersHit(otherIdx, deltaOther, `⚖️ Wyrównanie wyników (+${deltaOther})`);
+        saveState();
+        renderScoreboardBar();
+        if (deltaTeam !== 0) spawnScoreShower(teamIdx, deltaTeam);
+        if (deltaOther !== 0) spawnScoreShower(otherIdx, deltaOther);
+        renderLobby();
+        if (state.runtime.podiumOpen) renderPodiumModal(false);
+        SoundFX.lifeline();
+        confetti.burst(95, [team.color, other.color, "#38bdf8"]);
+        showAnswerRevealSplash({
+          tag: "⚖️ WYRÓWNANIE WYNIKÓW!",
+          answerText: `${team.icon} ${team.name}: ${avg} PKT  =  ${other.icon} ${other.name}: ${avg} PKT`,
+          subText: "Obie drużyny zrównały się na dokładnej średniej!",
+          color: "#38bdf8",
+          sound: "lifeline"
+        });
+        announceAll(`⚖️ WYRÓWNANIE! Obie drużyny mają teraz po ${avg} PKT!`, "#38bdf8");
+        break;
+      }
       case "swap": {
         const oldTeam = Number(team.score || 0);
         const oldOther = Number(other.score || 0);
@@ -7635,11 +7718,12 @@
       }
       case "double": {
         const cur = Number(team.score || 0);
-        const gain = cur > 0 ? Math.min(400, Math.max(150, cur)) : 150;
+        const floor = minFloor || 150;
+        const gain = cur > 0 ? Math.max(floor, cur) : floor;
         recordBestNumbersHit(teamIdx, gain, `⚡ Mnożnik x2 (+${gain})`);
-        changeTeamScore(teamIdx, gain, "MNOŻNIK x2!", true, "numbers");
+        changeTeamScore(teamIdx, gain, `MNOŻNIK x2 (+${gain} PKT)!`, true, "numbers");
         SoundFX.jackpot();
-        confetti.burst(110, [team.color, "#fbbf24"]);
+        confetti.burst(130, [team.color, "#fbbf24"]);
         break;
       }
       case "gift":
@@ -7647,6 +7731,42 @@
         changeTeamScore(otherIdx, Math.abs(val), `PREZENT OD ${team.name.toUpperCase()}!`, true, "numbers");
         SoundFX.wrong();
         break;
+      case "pct_gift": {
+        const base = Math.max(Number(team.score || 0), Number(other.score || 0));
+        const pct = Math.max(5, Math.min(75, Math.abs(val || 20)));
+        const floor = minFloor || Math.max(70, pct * 4);
+        const amt = Math.max(floor, base > 0 ? Math.round((base * pct) / 100) : floor);
+        recordBestNumbersHit(otherIdx, amt, `🎁 Prezent +${pct}% (+${amt})`);
+        changeTeamScore(otherIdx, amt, `PREZENT +${pct}% OD ${team.name.toUpperCase()} (+${amt} PKT)!`, true, "numbers");
+        SoundFX.wrong();
+        break;
+      }
+      case "pct_extra": {
+        const cur = Number(team.score || 0);
+        const pct = Math.max(5, Math.min(100, Math.abs(val || 20)));
+        const floor = minFloor || Math.max(60, pct * 3);
+        const gain = Math.max(floor, cur > 0 ? Math.round((cur * pct) / 100) : floor);
+        recordBestNumbersHit(teamIdx, gain, `🎲 Extra Ruch +${pct}% (+${gain})`);
+        changeTeamScore(teamIdx, gain, `EXTRA RUCH +${pct}% (+${gain} PKT)!`, true, "numbers");
+        SoundFX.jackpot();
+        confetti.burst(95, [team.color, "#fbbf24"]);
+        const freeLeft = getUnclaimedUnrevealedNumberIds().length;
+        if (freeLeft > 0) {
+          if (!Array.isArray(state.runtime.numbersExtraPickQueue)) state.runtime.numbersExtraPickQueue = [];
+          state.runtime.numbersExtraPickQueue.push(teamIdx);
+          if (state.runtime.numbersPhase === "trade") {
+            state.runtime.numbersExtraPickReturnToTrade = true;
+          }
+          announceAll(
+            `🎲 EXTRA RUCH! ${team.icon} ${team.name} zgarnia +${pct}% (+${gain} PKT) i dobiera dodatkowy numer z planszy!`,
+            "#fbbf24",
+            "jackpot"
+          );
+        } else {
+          announceAll(`🎲 ${team.icon} ${team.name} zgarnia +${pct}% (+${gain} PKT, brak wolnych kart na Extra Ruch)!`, team.color, "correct");
+        }
+        break;
+      }
       case "extra": {
         recordBestNumbersHit(teamIdx, val, `🎲 Extra Ruch (+${val})`);
         changeTeamScore(teamIdx, val, "EXTRA RUCH!", true, "numbers");
@@ -7693,6 +7813,12 @@
             return;
           }
           window.TurniejNet.sendCaptainNumbersPick(tileId);
+          return;
+        }
+        const ctrlIdx = Number(state.runtime.activeControlTeamIdx ?? activeControlTeamIdx ?? 0);
+        if (myTeamIdx !== ctrlIdx) {
+          SoundFX.wrong();
+          toast("⏳ Tura drugiej drużyny — poczekaj na swoją kolej (Tab)!", "#fbbf24");
           return;
         }
         const visualNum = state.runtime.numbersOrder.indexOf(tileId) + 1;
@@ -7857,7 +7983,12 @@
           renderPlayersDocks();
         } else {
           const next = activeTeam === 0 ? 1 : 0;
-          state.runtime.numbersTurnIdx = (next === 0 ? newC0 : newC1) < limit ? next : activeTeam;
+          const nextTurn = (next === 0 ? newC0 : newC1) < limit ? next : activeTeam;
+          state.runtime.numbersTurnIdx = nextTurn;
+          activeControlTeamIdx = nextTurn;
+          state.runtime.activeControlTeamIdx = nextTurn;
+          renderScoreboardBar();
+          renderPlayersDocks();
         }
       }
       saveState();
@@ -9119,16 +9250,22 @@
             <div class="ed-item-row">
               <strong style="width:28px">#${idx + 1}</strong>
               <input class="input" style="width:50px;text-align:center" data-num-field="${idx}:icon" value="${esc(t.icon || "🎁")}" />
-              <select class="select" style="width:140px" data-num-field="${idx}:type">
+              <select class="select" style="width:155px" data-num-field="${idx}:type">
+                <option value="pct_gain" ${t.type === "pct_gain" ? "selected" : ""}>📈 Procent (+%)</option>
+                <option value="pct_loss" ${t.type === "pct_loss" ? "selected" : ""}>📉 Procent (-%)</option>
+                <option value="pct_steal" ${t.type === "pct_steal" ? "selected" : ""}>🥷 Kradzież %</option>
+                <option value="pct_gift" ${t.type === "pct_gift" ? "selected" : ""}>🎁 Prezent +%</option>
+                <option value="pct_extra" ${t.type === "pct_extra" ? "selected" : ""}>🎲 Extra +%</option>
+                <option value="double" ${t.type === "double" ? "selected" : ""}>⚡ Podwojenie (x2)</option>
+                <option value="halve" ${t.type === "halve" ? "selected" : ""}>✂️ Cięcie -50%</option>
+                <option value="swap" ${t.type === "swap" ? "selected" : ""}>🔄 Zamiana</option>
+                <option value="equalize" ${t.type === "equalize" ? "selected" : ""}>⚖️ Wyrównanie</option>
                 <option value="points" ${t.type === "points" ? "selected" : ""}>💰 Punkty (+)</option>
                 <option value="trap" ${t.type === "trap" ? "selected" : ""}>💣 Pułapka (-)</option>
-                <option value="steal" ${t.type === "steal" ? "selected" : ""}>🦝 Kradzież</option>
-                <option value="double" ${t.type === "double" ? "selected" : ""}>⚡ Podwojenie</option>
-                <option value="swap" ${t.type === "swap" ? "selected" : ""}>🔄 Zamiana</option>
-                <option value="gift" ${t.type === "gift" ? "selected" : ""}>🎁 Prezent</option>
+                <option value="steal" ${t.type === "steal" ? "selected" : ""}>🦝 Kradzież (pkt)</option>
+                <option value="gift" ${t.type === "gift" ? "selected" : ""}>🎁 Prezent (pkt)</option>
                 <option value="impostor" ${t.type === "impostor" ? "selected" : ""}>ඞ IMPOSTOR</option>
-                <option value="halve" ${t.type === "halve" ? "selected" : ""}>✂️ Cięcie -50%</option>
-                <option value="extra" ${t.type === "extra" ? "selected" : ""}>🎲 Extra</option>
+                <option value="extra" ${t.type === "extra" ? "selected" : ""}>🎲 Extra (pkt)</option>
                 <option value="empty" ${t.type === "empty" ? "selected" : ""}>💨 Pusto</option>
               </select>
               <input class="input" type="number" style="width:78px" data-num-field="${idx}:value" value="${t.value}" />
@@ -9920,6 +10057,22 @@
       getPublicState: buildPublicState,
       getTeamsMeta: () => state.config.teams.map((t) => ({ name: t.name, icon: t.icon, color: t.color })),
       isBuzzerAllowed: () => state.runtime.view === "clues" && !state.runtime.cluesAnswerShown && getCluesBuzzerLockRemainingMs() <= 0,
+      isSuggestionAllowed: (teamIdx, kind) => {
+        if (teamIdx !== 0 && teamIdx !== 1) return false;
+        const view = state.runtime.view;
+        const ctrlIdx = Number(state.runtime.activeControlTeamIdx ?? activeControlTeamIdx ?? 0);
+        if (kind === "bingo" || (view === "bingo" && kind !== "lifeline")) {
+          if (state.runtime.bingoStealOffer?.phase === "offer") return false;
+          if (state.runtime.bingoStealOffer?.phase === "answering") {
+            return Number(state.runtime.bingoStealOffer.rivalTeamIdx) === teamIdx;
+          }
+          return ctrlIdx === teamIdx;
+        }
+        if (kind === "numbers" || view === "numbers") {
+          return ctrlIdx === teamIdx;
+        }
+        return true;
+      },
       onToast: (m, c) => toast(m, c),
       onRemoteToast: (m, c) => toast(m, c),
       onVoiceActivity: (slotKey, speaking, _level) => {
@@ -11421,11 +11574,18 @@
       return;
     }
 
-    // BINGO: Host otwiera pytanie, Kapitan wysyła sugestię pola!
+    // BINGO: Host otwiera pytanie, Kapitan AKTYWNEJ drużyny (Tab) wysyła sugestię pola!
     if (target.dataset.bingoCell) {
       const key = target.dataset.bingoCell;
       if (!window.TurniejNet?.isHost()) {
         if (window.TurniejNet?.isCaptain()) {
+          const myTeamIdx = Number(window.TurniejNet.getMySlot()?.teamIdx ?? -1);
+          const ctrlIdx = Number(state.runtime.activeControlTeamIdx ?? activeControlTeamIdx ?? 0);
+          if (myTeamIdx !== ctrlIdx) {
+            SoundFX.wrong();
+            toast("⏳ Tura drugiej drużyny — poczekaj na swoją kolej (Tab)!", "#fbbf24");
+            return;
+          }
           const [r, c] = key.split("-").map(Number);
           const cat = state.config.bingo.categories[c] || "Kat";
           const pts = state.config.bingo.pointTiers[r] ?? 5;
@@ -11627,9 +11787,14 @@
     }
     if (target.dataset.turn !== undefined) {
       if (!window.TurniejNet?.isHost()) return;
-      state.runtime.numbersTurnIdx = Number(target.dataset.turn);
+      const nextT = Number(target.dataset.turn) === 1 ? 1 : 0;
+      state.runtime.numbersTurnIdx = nextT;
+      activeControlTeamIdx = nextT;
+      state.runtime.activeControlTeamIdx = nextT;
       SoundFX.click();
       saveState();
+      renderScoreboardBar();
+      renderPlayersDocks();
       renderNumbersGame();
       return;
     }
