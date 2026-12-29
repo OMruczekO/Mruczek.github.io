@@ -1013,7 +1013,7 @@ window.DEFAULT_TOURNAMENT_DATA = {
   // Obsługuje: text, image, video, audio, youtube
   // ==========================================================================
   fourClues: {
-    schemaVersion: 7,
+    schemaVersion: 8,
     // Punkty w zależności od tego, ile podpowiedzi odkryto (1, 2, 3 lub 4)
     pointsByRevealed: [40, 30, 20, 10],
     // Kara za błędny strzał = 50% aktualnej stawki (-20/-15/-10/-5) — zachęca do odważnego strzelania wcześnie!
@@ -1326,6 +1326,316 @@ window.DEFAULT_TOURNAMENT_DATA = {
             type: "image",
             content: "",
             mediaUrl: "assets/clues/v2_r10_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc11",
+        title: "Runda 11 — Zabytek / Świat",
+        answer: "Statua Wolności",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Detal",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r11_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Przez pierwsze kilkanaście lat po odsłonięciu miała zupełnie inny, czerwonobrązowy kolor, a jej wewnętrzny stalowy szkielet zaprojektował słynny francuski inżynier od żelaznych konstrukcji.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Archiwum",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r11_c3.jpg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r11_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc12",
+        title: "Runda 12 — Muzyka / Klasyka",
+        answer: "Antonio Vivaldi",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Detal",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r12_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Z powodu koloru włosów nazywano go w rodzinnym mieście „Rudym Księdzem”, a przez większość kariery uczył gry osierocone dziewczęta w weneckim przytułku.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r12_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r12_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc13",
+        title: "Runda 13 — Przyroda / Zwierzęta",
+        answer: "Słoń afrykański",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Faktura",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r13_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Ciąża u tego gatunku trwa niemal dwa lata, a jako jeden z nielicznych ssaków potrafi rozpoznawać własne odbicie w lustrze oraz opłakiwać zmarłych członków grupy.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r13_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r13_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc14",
+        title: "Runda 14 — Technika / Morze",
+        answer: "Okręt podwodny",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Wnętrze",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r14_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Pierwszą bojową jednostkę tego typu zbudowano już w XVIII wieku z drewna — napędzał ją ręcznie pojedynczy operator kręcący korbą w całkowitej ciemności.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r14_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r14_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc15",
+        title: "Runda 15 — Sztuka / Arcydzieło",
+        answer: "Mona Lisa",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Tło",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r15_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Globalną sławę zdobyło dopiero w 1911 roku po zuchwałej kradzieży, o którą przez chwilę podejrzewano nawet młodego Pabla Picassa, a całość ma zaskakująco niewielkie wymiary — zaledwie 77 na 53 centymetry.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Fragment",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r15_c3.jpg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r15_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc16",
+        title: "Runda 16 — Geografia / Zabytek",
+        answer: "Tadż Mahal",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Ornament",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r16_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Cztery narożne wieże tego kompleksu celowo wybudowano z minimalnym odchyleniem na zewnątrz, by w razie trzęsienia ziemi runęły z dala od głównego gmachu.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Architektura",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r16_c3.jpg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r16_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc17",
+        title: "Runda 17 — Nauka / Zjawisko",
+        answer: "Zorza polarna",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Fragment",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r17_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Jej barwy zależą od wysokości i rodzaju pobudzanych atomów — na pułapie około 100 kilometrów dominuje jeden odcień, a znacznie wyżej pojawia się rzadki karmazyn.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Przyczyna",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r17_c3.jpg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r17_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc18",
+        title: "Runda 18 — Przyroda / Ptaki",
+        answer: "Sowa (Puchacz)",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Zbliżenie",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r18_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Ma niesymetrycznie rozmieszczone kanały słuchowe — jeden położony wyżej od drugiego — co pozwala błyskawicznie określić dokładne położenie celu w pionie i poziomie nawet bez użycia wzroku.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Audio",
+            type: "audio",
+            content: "",
+            mediaUrl: "assets/clues/v2_r18_c3.ogg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r18_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc19",
+        title: "Runda 19 — Gry / Łamigłówka",
+        answer: "Kostka Rubika",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Wzór",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r19_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "Węgierski wykładowca architektury skonstruował ten przedmiot w 1974 roku wyłącznie jako pomoc dydaktyczną dla studentów — a kiedy sam go pierwszy raz pomieszał, powrót do stanu wyjściowego zajął mu cały miesiąc.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Detal",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r19_c3.jpg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r19_c4.jpg"
+          }
+        ]
+      },
+      {
+        id: "fc20",
+        title: "Runda 20 — Lotnictwo / Historia",
+        answer: "Concorde",
+        clues: [
+          {
+            label: "Podpowiedź #1 — Panel",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r20_c1.jpg"
+          },
+          {
+            label: "Podpowiedź #2",
+            type: "text",
+            content: "W trakcie regularnej eksploatacji konstrukcja nagrzewała się od tarcia tak mocno, że wydłużała się o kilkanaście centymetrów, a dziób musiał mechanicznie opadać w dół, by załoga cokolwiek widziała przed sobą.",
+            mediaUrl: ""
+          },
+          {
+            label: "Podpowiedź #3 — Zjawisko",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r20_c3.jpg"
+          },
+          {
+            label: "Podpowiedź #4 — Całość",
+            type: "image",
+            content: "",
+            mediaUrl: "assets/clues/v2_r20_c4.jpg"
           }
         ]
       }

@@ -1119,12 +1119,12 @@
     const prevCluesVer = Number(cfg.fourClues?.schemaVersion || 0);
     cfg.fourClues = { ...defConfig.fourClues, ...(cfg.fourClues || {}) };
     let migratedFourClues = false;
-    if (migrateBingoV3 && prevCluesVer < 7) {
+    if (migrateBingoV3 && prevCluesVer < 8) {
       cfg.fourClues.rounds = deepClone(defConfig.fourClues.rounds);
       cfg.fourClues.pointsByRevealed = deepClone(defConfig.fourClues.pointsByRevealed || [40, 30, 20, 10]);
       cfg.fourClues.wrongPenaltyRatio = Number(defConfig.fourClues.wrongPenaltyRatio ?? 0.5);
       cfg.meta.fourCluesTimerSeconds = Number(defConfig.meta.fourCluesTimerSeconds ?? 15);
-      cfg.fourClues.schemaVersion = 7;
+      cfg.fourClues.schemaVersion = 8;
       migratedFourClues = true;
     }
     if (!Number.isFinite(Number(cfg.meta.fourCluesTimerSeconds))) {
